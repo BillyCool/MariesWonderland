@@ -30,6 +30,10 @@
     {
         <p class="error">This page has expired. Close it and tap Data Transfer again.</p>
     }
+    else if (Accounts.RegistrationMode == RegistrationMode.Closed)
+    {
+        <p class="error">Transfers are closed right now. Close this window to continue.</p>
+    }
     else
     {
         @if (DevMode.Value.IsTransferSeedSaveEnabled)

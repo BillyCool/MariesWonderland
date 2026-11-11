@@ -550,7 +550,8 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     {
         if (_accounts != null && _accounts.RegistrationMode != RegistrationMode.Open && !_store.IsKnownDevice(uuid))
         {
-            throw new RpcException(new Status(StatusCode.PermissionDenied, SystemErrors.RegistrationClosed));
+            // Not PermissionDenied: the client shows its "present country or region" text for that status.
+            throw GameError.Refuse(SystemErrors.RegistrationClosed, NetworkCode.ProcessFailedToTitle, ScreenTransition.Title);
         }
 
         (long userId, bool isNew) = _store.RegisterOrGetUser(uuid, _masterDb);

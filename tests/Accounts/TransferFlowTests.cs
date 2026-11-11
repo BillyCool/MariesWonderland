@@ -228,7 +228,7 @@ public sealed class TransferFlowTests : IDisposable
         _accounts.SetDisabled(userId, true);
 
         RpcException error = await Assert.ThrowsAsync<RpcException>(() => Service().Auth(new AuthUserRequest { Uuid = "phone" }, FakeServerCallContext.Anonymous()));
-        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
         // "Process failed. Returning to title screen."
         Assert.Equal("3", error.Trailers.GetValue("x-apb-screen-transition-type"));
         Assert.Equal("900000", error.Trailers.GetValue("x-apb-message-code"));
@@ -237,7 +237,7 @@ public sealed class TransferFlowTests : IDisposable
 
     private static void AssertBanDialog(RpcException error)
     {
-        Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
+        Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
         Assert.Equal("3", error.Trailers.GetValue("x-apb-screen-transition-type"));
         Assert.Equal("102002", error.Trailers.GetValue("x-apb-message-code"));
         Assert.Equal("102002", error.Trailers.GetValue("x-apb-message-text-id"));
@@ -303,7 +303,7 @@ public sealed class TransferFlowTests : IDisposable
         _accounts.RegistrationMode = RegistrationMode.InviteOnly;
 
         RpcException refused = await Assert.ThrowsAsync<RpcException>(() => Service().RegisterUser(new RegisterUserRequest { Uuid = "stranger" }, FakeServerCallContext.Anonymous()));
-        Assert.Equal(StatusCode.PermissionDenied, refused.StatusCode);
+        Assert.Equal(StatusCode.FailedPrecondition, refused.StatusCode);
         Assert.False(_store.IsKnownDevice("stranger"));
 
         // The administrator makes an empty account and sends its code.
