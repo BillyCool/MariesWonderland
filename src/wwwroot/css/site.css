@@ -102,6 +102,7 @@ button { margin-top: 14px; min-height: 46px; padding: 10px 18px; font: inherit; 
     color: var(--bg); background: var(--fg); border: 1px solid var(--fg); border-radius: 0; cursor: pointer; }
 button:hover, button:focus-visible { color: var(--fg); background: transparent; outline: none; }
 @media (min-width: 520px) { button { justify-self: start; } }
+form.centered button { justify-self: center; }
 
 /* --------------------------------------------------------------------------------------------------------------- notes */
 /* A transfer code or ticket: large, spaced, selectable in one tap. */

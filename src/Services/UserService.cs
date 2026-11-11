@@ -22,10 +22,10 @@ namespace MariesWonderland.Services;
 /// Bridge pages, <c>Web/Public</c>). Without one (older tests), transfer loads the seed save.
 /// </summary>
 public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterMemoryDatabase masterDb, MissionTracker missions, TimeProvider timeProvider,
-    AccountStore? accounts = null, IOptions<DevModeOptions>? devMode = null) : MariesWonderland.Proto.User.UserService.UserServiceBase
+    AccountStore? accounts = null) : MariesWonderland.Proto.User.UserService.UserServiceBase
 {
     private readonly AccountStore? _accounts = accounts;
-    private readonly bool _transferSeedSave = accounts == null || (devMode?.Value.IsTransferSeedSaveEnabled ?? false);
+    private readonly bool _transferSeedSave = accounts == null;
 
     private readonly TimeProvider _timeProvider = timeProvider;
 
@@ -498,9 +498,10 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
 
     /// <summary>
     /// Signs the calling (new) device into the account the player linked on the transfer page, and signs every other
-    /// device of that account out. Without a link, dev mode (or a server without the transfer site) transfers the save
-    /// in the seed files (<c>Server:Data:UserDataPath</c>) instead, under the save's user id, so transferring again
-    /// resets it to the save; otherwise the transfer fails and the client shows its Bridge error.
+    /// device of that account out. Without a link (the player closed the page without linking), a server without the
+    /// transfer site transfers the save in the seed files (<c>Server:Data:UserDataPath</c>) instead, under the save's
+    /// user id; with the site the call fails silently, which restarts the client to its title screen. The dev button on
+    /// the transfer page (<see cref="SeedTransfer"/>) is how a dev server gets the seed save.
     /// </summary>
     public override Task<TransferUserResponse> TransferUser(TransferUserRequest request, ServerCallContext context)
     {
@@ -530,7 +531,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         }
         else
         {
-            throw new RpcException(new Status(StatusCode.FailedPrecondition, SystemErrors.NoLinkedTransfer));
+            throw GameError.Refuse(SystemErrors.NoLinkedTransfer, transition: ScreenTransition.None);
         }
 
         TransferUserResponse response = new()

@@ -82,11 +82,11 @@ public sealed class TransferFlowTests : IDisposable
         File.Delete(_path);
     }
 
-    private UserServiceImpl Service(bool devMode = false)
+    private static UserDataSeeder Seeder() => new(Options.Create(new ServerOptions { Data = new DataOptions { UserDataPath = "Data/UserData" } }));
+
+    private UserServiceImpl Service()
     {
-        UserDataSeeder seeder = new(Options.Create(new ServerOptions { Data = new DataOptions { UserDataPath = "Data/UserData" } }));
-        return new UserServiceImpl(_store, seeder, _masterDb, new MissionTracker(_masterDb, new MissionCatalog(_masterDb, MissionFilterTable.Empty)), _time,
-            _accounts, Options.Create(new DevModeOptions { Enabled = devMode }));
+        return new UserServiceImpl(_store, Seeder(), _masterDb, new MissionTracker(_masterDb, new MissionCatalog(_masterDb, MissionFilterTable.Empty)), _time, _accounts);
     }
 
     /// <summary>An account with a device and a session, as a player who has been playing.</summary>
@@ -128,16 +128,31 @@ public sealed class TransferFlowTests : IDisposable
         RpcException error = await Assert.ThrowsAsync<RpcException>(() => Service().TransferUser(new TransferUserRequest { Uuid = "new-phone" }, FakeServerCallContext.Anonymous()));
 
         Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
+        Assert.Equal("5", error.Trailers.GetValue("x-apb-screen-transition-type"));
         Assert.False(_store.IsKnownDevice("new-phone"));
     }
 
     [Fact]
-    public async Task TransferUser_WithoutALink_InDevMode_StillLoadsTheSeedSave()
+    public async Task SeedTransfer_LinksTheTokenToTheSeedSave_AndTransferUserSignsTheDeviceIn()
     {
-        TransferUserResponse transfer = await Service(devMode: true).TransferUser(new TransferUserRequest { Uuid = "dev-phone" }, FakeServerCallContext.Anonymous());
+        GetBackupTokenResponse token = await Service().GetBackupToken(new GetBackupTokenRequest { Uuid = "dev-phone" }, FakeServerCallContext.Anonymous());
 
+        LinkResult link = new SeedTransfer(_store, Seeder(), _accounts).Link(token.BackupToken);
+        TransferUserResponse transfer = await Service().TransferUser(new TransferUserRequest { Uuid = "dev-phone" }, FakeServerCallContext.Anonymous());
+
+        Assert.Equal(LinkOutcome.Linked, link.Outcome);
+        Assert.Equal(link.UserId, transfer.UserId);
         Assert.True(_store.TryGet(transfer.UserId, out _));
         Assert.Equal(AccountOrigin.Seed, _accounts.Find(transfer.UserId)!.Origin);
+        Assert.Equal(["dev-phone"], _store.DevicesOf(transfer.UserId));
+    }
+
+    [Fact]
+    public void SeedTransfer_WithAnUnknownToken_DoesNothing()
+    {
+        LinkResult link = new SeedTransfer(_store, Seeder(), _accounts).Link("not-a-token");
+
+        Assert.Equal(LinkOutcome.TokenUnknown, link.Outcome);
     }
 
     [Fact]

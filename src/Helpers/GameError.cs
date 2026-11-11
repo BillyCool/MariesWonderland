@@ -13,6 +13,8 @@ public enum ScreenTransition
 
     /// <summary>Dialog, then back to the title screen.</summary>
     Title = 3,
+    /// <summary>The error handler does nothing at all: no dialog and no screen change.</summary>
+    None = 5,
 }
 
 /// <summary>

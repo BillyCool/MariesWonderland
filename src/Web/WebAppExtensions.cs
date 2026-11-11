@@ -55,6 +55,7 @@ public static class WebAppExtensions
         services.AddSingleton<AccountStatusInterceptor>();
         services.AddHostedService<ActivityFlusher>();
         services.AddSingleton<SaveImportService>();
+        services.AddSingleton<SeedTransfer>();
         services.AddSingleton<AttemptLimiter>();
         services.AddSingleton<AdminSetup>();
         services.AddSingleton<GameText>();

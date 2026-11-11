@@ -29,6 +29,8 @@ public enum LinkOutcome
     AccountDisabled,
     AccountBanned,
     TransfersClosed,
+    /// <summary>The dev button found no seed save to transfer.</summary>
+    NoSeedSave,
 }
 
 /// <summary>Why an account may not play.</summary>
@@ -374,6 +376,43 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
 
             string newCode = IssueTransferCode(account.UserId);
             return new LinkResult(LinkOutcome.Linked, account.UserId, newCode);
+        }
+    }
+
+    /// <summary>Why a transfer token can't be linked right now, or null when it can.</summary>
+    public LinkOutcome? TransferTokenProblem(string tokenValue)
+    {
+        if (RegistrationMode == RegistrationMode.Closed)
+        {
+            return LinkOutcome.TransfersClosed;
+        }
+
+        BridgeToken? token = FindToken(tokenValue);
+        return token == null || token.Kind != BridgeTokenKind.Transfer ? LinkOutcome.TokenUnknown
+            : token.UsedAt != null ? LinkOutcome.TokenUsed
+            : token.ExpiresAt <= Now ? LinkOutcome.TokenExpired
+            : null;
+    }
+
+    /// <summary>
+    /// Points a transfer token at an account without a code: the dev button on the transfer page, which has just put
+    /// the seed save under <paramref name="userId"/>. The account gets a new code, as after a typed one.
+    /// </summary>
+    public LinkResult LinkTransferDirect(string tokenValue, long userId)
+    {
+        lock (_linkLock)
+        {
+            if (TransferTokenProblem(tokenValue) is { } problem)
+            {
+                return new LinkResult(problem);
+            }
+
+            using UserDbContext db = createContext();
+            BridgeToken token = db.BridgeTokens.AsTracking().First(t => t.Token == tokenValue);
+            token.UserId = userId;
+            token.LinkedAt = Now;
+            db.SaveChanges();
+            return new LinkResult(LinkOutcome.Linked, userId, IssueTransferCode(userId));
         }
     }
 

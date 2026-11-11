@@ -4,6 +4,8 @@
 @inject AccountStore Accounts
 @inject UserDataStore Store
 @inject AttemptLimiter Limiter
+@inject SeedTransfer Seed
+@inject IOptions<DevModeOptions> DevMode
 
 <PageTitle>Data Transfer</PageTitle>
 
@@ -30,12 +32,20 @@
     }
     else
     {
+        @if (DevMode.Value.IsTransferSeedSaveEnabled)
+        {
+            <form method="post" class="centered" @formname="seed" @onsubmit="LinkSeed">
+                <AntiforgeryToken />
+                <input type="hidden" name="token" value="@Token" />
+                <button type="submit">Dev: use the seed save</button>
+            </form>
+        }
         <p>Enter the transfer code of the account you want to play on this device.</p>
         @if (_error != null)
         {
             <p class="error">@_error</p>
         }
-        <form method="post" @formname="link" @onsubmit="Link">
+        <form method="post" class="centered" @formname="link" @onsubmit="Link">
             <AntiforgeryToken />
             <input type="hidden" name="token" value="@Token" />
             <label for="code">Transfer code</label>
@@ -64,13 +74,26 @@
     [SupplyParameterFromForm(Name = "password", FormName = "link")]
     private string? Password { get; set; }
 
-    private string? Token => FormToken ?? QueryToken;
+    [SupplyParameterFromForm(Name = "token", FormName = "seed")]
+    private string? SeedFormToken { get; set; }
+
+    private string? Token => FormToken ?? SeedFormToken ?? QueryToken;
 
     private BridgeToken? _token;
     private string? _error;
     private (string Name, int Level, string NewCode)? _linked;
 
     protected override void OnInitialized() => _token = Accounts.FindToken(Token);
+
+    private void LinkSeed()
+    {
+        if (_token == null || !DevMode.Value.IsTransferSeedSaveEnabled)
+        {
+            return;
+        }
+
+        Show(Seed.Link(_token.Token));
+    }
 
     private void Link()
     {
@@ -92,6 +115,11 @@
             Limiter.Fail(client);
         }
 
+        Show(result);
+    }
+
+    private void Show(LinkResult result)
+    {
         if (result.Outcome == LinkOutcome.Linked)
         {
             PlayerCard? card = Store.PlayerCards([result.UserId]).FirstOrDefault();
@@ -109,6 +137,7 @@
             LinkOutcome.AccountBanned => "This account is banned. Contact the server's administrator.",
             LinkOutcome.TransfersClosed => "Transfers are closed right now.",
             LinkOutcome.TokenUsed => "This page was already used. Close it to continue.",
+            LinkOutcome.NoSeedSave => "No seed save found in Server:Data:UserDataPath.",
             _ => "This page has expired. Close it and tap Data Transfer again.",
         };
     }
