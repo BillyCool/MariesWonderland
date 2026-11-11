@@ -298,6 +298,31 @@ public sealed class TransferFlowTests : IDisposable
     }
 
     [Fact]
+    public async Task ACbtAccount_GetsTheCbtDialog_CantBeTransferred_AndAClearedFlagLetsThePlayerBack()
+    {
+        (long userId, string session) = await PlayingAccount("phone");
+        string code = _accounts.IssueTransferCode(userId);
+        _accounts.SetCbt(userId, true);
+
+        RpcException error = await Assert.ThrowsAsync<RpcException>(() => new AccountStatusInterceptor(_accounts).UnaryServerHandler(new AuthUserRequest(), FakeServerCallContext.For(userId, session),
+            (_, _) => Task.FromResult(new AuthUserResponse())));
+        Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
+        Assert.Equal("3", error.Trailers.GetValue("x-apb-screen-transition-type"));
+        Assert.Equal("1020013", error.Trailers.GetValue("x-apb-message-code"));
+        Assert.Equal(LinkOutcome.AccountCbt, _accounts.LinkTransfer(_accounts.MintTransferToken("new"), code, null).Outcome);
+        Assert.Equal(AccountBlock.Cbt, new AccountStore(_createContext, _time).BlockOf(userId));
+
+        // A ban still wins.
+        _accounts.SetBanned(userId, true);
+        Assert.Equal(AccountBlock.Banned, _accounts.BlockOf(userId));
+        _accounts.SetBanned(userId, false);
+
+        _accounts.SetCbt(userId, false);
+        Assert.Equal(AccountBlock.None, _accounts.BlockOf(userId));
+        Assert.Equal(userId, (await Service().Auth(new AuthUserRequest { Uuid = "phone" }, FakeServerCallContext.Anonymous())).UserId);
+    }
+
+    [Fact]
     public async Task InviteOnly_RefusesNewInstalls_ButAnInviteGetsInByTransfer()
     {
         _accounts.RegistrationMode = RegistrationMode.InviteOnly;

@@ -28,6 +28,7 @@ public enum LinkOutcome
     TooManyAttempts,
     AccountDisabled,
     AccountBanned,
+    AccountCbt,
     TransfersClosed,
     /// <summary>The dev button found no seed save to transfer.</summary>
     NoSeedSave,
@@ -39,6 +40,8 @@ public enum AccountBlock
     None,
     Disabled,
     Banned,
+    /// <summary>Closed-beta data (<see cref="AccountRecord.CbtAt"/>).</summary>
+    Cbt,
 }
 
 public sealed record LinkResult(LinkOutcome Outcome, long UserId = 0, string NewCode = "");
@@ -208,7 +211,11 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
 
     public bool IsBanned(long userId) => BlockOf(userId) == AccountBlock.Banned;
 
-    /// <summary>Whether the account may play; a ban wins over disabled. Kept in memory, so cheap on every call.</summary>
+    /// <summary>Flags the account as closed-beta data (or clears the flag).</summary>
+    public void SetCbt(long userId, bool cbt)
+        => Update(userId, r => r.CbtAt = cbt ? Now : null);
+
+    /// <summary>Whether the account may play; a ban wins over closed-beta, which wins over disabled. Kept in memory, so cheap on every call.</summary>
     public AccountBlock BlockOf(long userId)
     {
         LoadBlocks();
@@ -217,6 +224,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
 
     private static AccountBlock BlockOf(AccountRecord record)
         => record.BannedAt != null ? AccountBlock.Banned
+            : record.CbtAt != null ? AccountBlock.Cbt
             : record.DisabledAt != null ? AccountBlock.Disabled
             : AccountBlock.None;
 
@@ -249,7 +257,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
             }
 
             using UserDbContext db = createContext();
-            foreach (AccountRecord record in db.Accounts.AsNoTracking().Where(a => a.DisabledAt != null || a.BannedAt != null))
+            foreach (AccountRecord record in db.Accounts.AsNoTracking().Where(a => a.DisabledAt != null || a.BannedAt != null || a.CbtAt != null))
             {
                 _blocks[record.UserId] = BlockOf(record);
             }
@@ -356,6 +364,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
             AccountRecord? account = FindByCode(typedCode);
             LinkOutcome? failure = account == null ? LinkOutcome.BadCode
                 : account.BannedAt != null ? LinkOutcome.AccountBanned
+                : account.CbtAt != null ? LinkOutcome.AccountCbt
                 : account.DisabledAt != null ? LinkOutcome.AccountDisabled
                 : account.PasswordHash.Length > 0 && string.IsNullOrEmpty(password) ? LinkOutcome.PasswordRequired
                 : account.PasswordHash.Length > 0 && !PasswordHashing.Verify(password!, account.PasswordHash) ? LinkOutcome.BadPassword

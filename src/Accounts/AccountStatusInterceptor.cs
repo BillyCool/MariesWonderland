@@ -37,6 +37,7 @@ public sealed class AccountStatusInterceptor(AccountStore accounts) : Intercepto
     public static RpcException? Refusal(AccountBlock block) => block switch
     {
         AccountBlock.Banned => GameError.Refuse(SystemErrors.AccountBanned, NetworkCode.UserBanned, ScreenTransition.Title),
+        AccountBlock.Cbt => GameError.Refuse(SystemErrors.AccountCbt, NetworkCode.UserCbtBanned, ScreenTransition.Title),
         AccountBlock.Disabled => GameError.Refuse(SystemErrors.AccountDisabled, NetworkCode.ProcessFailedToTitle, ScreenTransition.Title),
         _ => null,
     };

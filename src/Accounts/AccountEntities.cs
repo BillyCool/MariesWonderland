@@ -42,6 +42,13 @@ public sealed class AccountRecord
     /// </summary>
     public DateTime? BannedAt { get; set; }
 
+    /// <summary>
+    /// Set when the account is flagged as closed-beta data: like disabled, but the game shows its "This play data is
+    /// exclusively for CBT use only. Please uninstall this app and reinstall…" dialog. For beta testers once the server
+    /// goes live.
+    /// </summary>
+    public DateTime? CbtAt { get; set; }
+
     /// <summary>Why it was banned, for administrators only (the player sees the game's fixed text).</summary>
     public string BanReason { get; set; } = "";
 }

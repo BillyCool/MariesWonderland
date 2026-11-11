@@ -10,7 +10,7 @@ namespace MariesWonderland.Web.Services;
 
 /// <summary>One account in the admin user list.</summary>
 public sealed record UserRow(long UserId, long PlayerId, string Name, int Level, int MaxDeckPower, DateTime? LastSeen, AccountOrigin Origin,
-    string Note, bool Disabled, bool Banned, bool HasCode, DateTime? CreatedAt);
+    string Note, bool Disabled, bool Banned, bool Cbt, bool HasCode, DateTime? CreatedAt);
 
 /// <summary>What the admin user page shows about one account.</summary>
 public sealed record UserDetail(
@@ -53,7 +53,7 @@ public sealed class UserAdmin(
             AccountRecord? record = records.GetValueOrDefault(id);
             DateTime? lastSeen = activity.LastSeen(id) ?? (card?.LastLoginDatetime > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(card.LastLoginDatetime).UtcDateTime : null);
             return new UserRow(id, card?.PlayerId ?? 0, card?.Name ?? "", card?.Level ?? 0, card?.MaxDeckPower ?? 0, lastSeen,
-                record?.Origin ?? AccountOrigin.Device, record?.Note ?? "", record?.DisabledAt != null, record?.BannedAt != null, !string.IsNullOrEmpty(record?.TransferCodeHash),
+                record?.Origin ?? AccountOrigin.Device, record?.Note ?? "", record?.DisabledAt != null, record?.BannedAt != null, record?.CbtAt != null, !string.IsNullOrEmpty(record?.TransferCodeHash),
                 record?.CreatedAt);
         }).OrderByDescending(r => r.LastSeen ?? DateTime.MinValue)];
     }
@@ -218,6 +218,12 @@ public sealed class UserAdmin(
     {
         accounts.SetBanned(userId, banned, reason);
         accounts.Audit(admin, banned ? "user.ban" : "user.unban", userId.ToString(), banned ? reason.Trim() : "");
+    }
+
+    public void SetCbt(long userId, bool cbt, string admin)
+    {
+        accounts.SetCbt(userId, cbt);
+        accounts.Audit(admin, cbt ? "user.cbt" : "user.uncbt", userId.ToString());
     }
 
     public void SetNote(long userId, string note, string admin)

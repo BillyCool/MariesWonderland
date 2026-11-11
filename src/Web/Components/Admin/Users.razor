@@ -52,6 +52,10 @@
                 {
                     <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled">Banned</MudChip>
                 }
+                @if (context.Item.Cbt)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">CBT</MudChip>
+                }
                 @if (context.Item.Disabled)
                 {
                     <MudChip T="string" Size="Size.Small" Color="Color.Error">Disabled</MudChip>

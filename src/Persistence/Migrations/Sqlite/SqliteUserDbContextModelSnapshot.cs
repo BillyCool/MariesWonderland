@@ -29,6 +29,9 @@ namespace MariesWonderland.Persistence.Migrations.Sqlite
                     b.Property<DateTime?>("BannedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("CbtAt")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 

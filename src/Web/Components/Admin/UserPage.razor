@@ -21,6 +21,10 @@
     {
         <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Filled">Banned</MudChip>
     }
+    @if (_detail.Account?.CbtAt != null)
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled">CBT</MudChip>
+    }
     @if (_detail.Account?.DisabledAt != null)
     {
         <MudChip T="string" Size="Size.Small" Color="Color.Error">Disabled</MudChip>
@@ -121,6 +125,22 @@
                 <MudTextField @bind-Value="_banReason" Label="Reason" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
                 <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="() => SetBanned(true)">Ban account</MudButton>
             </MudStack>
+        }
+
+        <MudText Typo="Typo.h6" Class="mt-6 mb-2">Closed beta</MudText>
+        <MudText Typo="Typo.body2" Class="mb-2">
+            For beta testers once the server goes live. Like disabling, but the game shows "This play data is exclusively for
+            CBT use only. Please uninstall this app and reinstall NieR Re[in]carnation to play the official version." on the
+            player's next action and every sign-in. The account can't play or be transferred until you clear the flag.
+        </MudText>
+        @if (_detail.Account?.CbtAt is DateTime cbtAt)
+        {
+            <MudText Typo="Typo.body2" Class="mb-2">Flagged @When(cbtAt).</MudText>
+            <MudButton Variant="Variant.Outlined" Color="Color.Success" OnClick="() => SetCbt(false)">Clear the CBT flag</MudButton>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="() => SetCbt(true)">Flag as CBT</MudButton>
         }
     </MudTabPanel>
 
@@ -288,6 +308,15 @@
         {
             Run(() => UserAdmin.SetBanned(UserId, banned, _banReason, AdminName), banned ? "Account banned." : "Ban lifted.");
             _banReason = "";
+            Reload();
+        }
+    }
+
+    private async Task SetCbt(bool cbt)
+    {
+        if (!cbt || await Confirm("Flag as CBT", "The game shows its closed-beta dialog on the player's next action. They can't play, sign in or transfer until you clear the flag."))
+        {
+            Run(() => UserAdmin.SetCbt(UserId, cbt, AdminName), cbt ? "Account flagged as CBT." : "CBT flag cleared.");
             Reload();
         }
     }

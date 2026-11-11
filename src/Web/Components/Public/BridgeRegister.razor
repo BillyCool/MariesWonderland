@@ -13,7 +13,7 @@
     }
     else if (_block != AccountBlock.None)
     {
-        <p class="error">This account is @(_block == AccountBlock.Banned ? "banned" : "disabled"). Contact the server's administrator.</p>
+        <p class="error">This account is @(_block switch { AccountBlock.Banned => "banned", AccountBlock.Cbt => "closed-beta data", _ => "disabled" }). Contact the server's administrator.</p>
     }
     else
     {
