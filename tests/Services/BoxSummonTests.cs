@@ -101,6 +101,38 @@ public class BoxSummonTests(MasterDatabaseFixture fixture) : ServiceTestBase(fix
     }
 
     [Fact]
+    public async Task GachaList_BoxScreenListsTheFeaturedPrizesWithHowManyWereWon()
+    {
+        DarkUserMemoryDatabase userDb = UserWithTickets(Chapter1Ticket, 10);
+        GachaServiceImpl service = CreateService(CreateStore(UserId, userDb), GemFirstTable(BoxSummonKind.CHAPTER, Chapter1Summon, Chapter1Ticket, stock: 2), new FakeTimeProvider(Now));
+        userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = UserId, QuestId = ChapterOneQuestId(), QuestStateType = (int)QuestStateType.ACTIVE });
+        await service.Draw(new DrawRequest { GachaId = Chapter1Summon, GachaPricePhaseId = Chapter1Summon * 10 + 1, ExecCount = 1 }, ContextFor(UserId));
+
+        GetGachaListResponse list = await service.GetGachaList(new GetGachaListRequest(), ContextFor(UserId));
+
+        GachaOddsItem featured = Assert.Single(Assert.Single(list.Gacha, g => g.GachaId == Chapter1Summon).GachaModeBoxComposition.PromotionGachaOddsItem);
+        Assert.Equal(((int)PossessionType.FREE_GEM, 500), (featured.GachaItem.PossessionType, featured.GachaItem.Count));
+        Assert.Equal((2, 1, true), (featured.MaxDrawableCount, featured.DrewCount, featured.IsTarget));
+    }
+
+    [Fact]
+    public async Task GachaList_WithFreeGacha_BoxSummonsKeepTheirTicketPrices()
+    {
+        DarkUserMemoryDatabase userDb = UserWithTickets(Chapter1Ticket, 10);
+        GachaServiceImpl service = new(MasterDb, CreateStore(UserId, userDb), GameConfig, new MissionTracker(MasterDb, new MissionCatalog(MasterDb, MissionFilterTable.Empty)),
+            RealTable, new FakeTimeProvider(Now), Options.Create(new DevModeOptions { FreeGacha = true }));
+
+        GetGachaListResponse list = await service.GetGachaList(new GetGachaListRequest(), ContextFor(UserId));
+
+        Proto.Gacha.Gacha mamasDream = Assert.Single(list.Gacha, g => g.GachaId == 200003);
+        Assert.Equal([1, 10, 100], mamasDream.GachaPricePhase.Select(p => p.Price));
+    }
+
+    private int ChapterOneQuestId() => MasterDb.EntityMMainQuestSequence.Where(s => MasterDb.EntityMMainQuestSequenceGroup
+        .Any(g => g.MainQuestSequenceGroupId == MasterDb.EntityMMainQuestChapter.Single(c => c.MainQuestChapterId == 2).MainQuestSequenceGroupId && g.MainQuestSequenceId == s.MainQuestSequenceId))
+        .OrderBy(s => s.SortOrder).First().QuestId;
+
+    [Fact]
     public async Task Draw_SpendsOneTicketPerPrize_CappedAtTheTicketsOwned()
     {
         DarkUserMemoryDatabase userDb = UserWithTickets(Chapter1Ticket, 15);

@@ -649,7 +649,8 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             entries.Add(entry with { PricePhases = phases, MaxStepNumber = maxStep });
         }
 
-        return _devMode.IsFreeGachaEnabled ? [.. entries.Select(e => e with { PricePhases = [.. e.PricePhases.Select(Free)] })] : entries;
+        // Box summons keep their ticket prices: with a price of 0 the client offers "0 summons".
+        return _devMode.IsFreeGachaEnabled ? [.. entries.Select(e => e.BoxSummon != null ? e : e with { PricePhases = [.. e.PricePhases.Select(Free)] })] : entries;
     }
 
     private static PricePhaseEntry Free(PricePhaseEntry phase) => new()
@@ -879,10 +880,33 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     #region Proto Conversion
 
     /// <summary>
+    /// What the client's box screen lists: the box's featured (limited) prizes as targets with how many can be won
+    /// and how many were (per player for chapter summons, server-wide for Mama's Dream).
+    /// </summary>
+    private List<GachaOddsItem> BuildBoxPromotionItems(BoxSummon box, EntitySGachaBannerState? bannerState)
+    {
+        bool isShared = box.Kind == BoxSummonKind.MAMAS_DREAM;
+        return [.. box.Pool.Limited.Select((prize, index) => new GachaOddsItem
+        {
+            GachaItem = new GachaItem
+            {
+                PossessionType = (int)prize.PossessionType,
+                PossessionId = prize.PossessionId,
+                Count = prize.Count,
+                PromotionOrder = index + 1
+            },
+            GachaItemBonus = new GachaItem(),
+            MaxDrawableCount = prize.Stock,
+            DrewCount = isShared ? _store.SharedPrizeClaimed(box.GachaId, index) : bannerState?.BoxDrewCounts.GetValueOrDefault(index) ?? 0,
+            IsTarget = true
+        })];
+    }
+
+    /// <summary>
     /// Converts a GachaEntry to the protobuf Gacha message with proper price phases, mode,
     /// and user banner state.
     /// </summary>
-    private static Gacha ToProtoGacha(GachaEntry entry, EntitySGachaBannerState? bannerState = null)
+    private Gacha ToProtoGacha(GachaEntry entry, EntitySGachaBannerState? bannerState = null)
     {
         Gacha gacha = new()
         {
@@ -961,6 +985,11 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
                     GachaAssetName = entry.BannerAssetName,
                     GachaPricePhaseId = entry.PricePhases.Count > 0 ? entry.PricePhases[0].PhaseId : 0
                 };
+                if (entry.BoxSummon is BoxSummon box)
+                {
+                    gacha.GachaModeBoxComposition.PromotionGachaOddsItem.AddRange(BuildBoxPromotionItems(box, bannerState));
+                }
+
                 break;
             case GachaModeType.STEPUP:
                 gacha.GachaModeStepupComposition = new GachaModeStepupComposition
