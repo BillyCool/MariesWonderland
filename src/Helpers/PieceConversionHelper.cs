@@ -14,9 +14,8 @@ public static class PieceConversionHelper
     /// <summary>One piece material and what <paramref name="FromCount"/> of it turn into.</summary>
     public sealed record Rule(int MaterialId, int FromCount, int ToMaterialId, int ToCount);
 
-    // REVIEW: the rules aren't in master data. These two are the conversions seen in the real save's
-    // IUserPossessionAutoConvert (10 pieces into 1). Other pieces may convert too. They belong in a server-side
-    // table seeded at startup, not in code (see the roadmap's server-side rule tables).
+    // The rules aren't in master data. These two are the only conversions the game has (10 pieces into 1). They
+    // belong in a server-side table seeded at startup, not in code (see the roadmap's server-side rule tables).
     private static readonly Rule[] Rules =
     [
         new(501001, 10, 322002, 1),

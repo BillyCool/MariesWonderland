@@ -757,8 +757,6 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
         db.EntityIUserPvpStatus.Add(new EntityIUserPvpStatus { UserId = db.UserId, StaminaMilliValue = maxBattlePoints * 1000, StaminaUpdateDatetime = nowMs });
         db.EntityIUserPvpDefenseDeck.Add(new EntityIUserPvpDefenseDeck { UserId = db.UserId });
         db.EntityIUserQuestAutoOrbit.Add(new EntityIUserQuestAutoOrbit { UserId = db.UserId });
-
-        // REVIEW: seed the first mission record (missionId=1, IN_PROGRESS) once missions are implemented.
     }
 }
 
