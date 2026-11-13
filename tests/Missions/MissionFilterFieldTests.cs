@@ -313,6 +313,22 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
     }
 
     [Fact]
+    public void DynastFloorTenWithSaryu_CountsABattleClearButNotASkip()
+    {
+        QuestCampaignTarget target = new(210010, QuestType.EVENT_QUEST, 0, EventQuestType.DUNGEON);
+        (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
+        MissionDefinition mission = catalog.Find(500007)!;
+        tracker.Refresh(userDb, NowMs);
+
+        // A skip carries no loadout, so a mission that needs a character in it can't count one.
+        tracker.RecordQuestClear(userDb, new MissionQuestEvent(target, []), 1, isSkipped: true, NowMs);
+        Assert.Equal(0, Progress(userDb, mission));
+
+        tracker.RecordQuestClear(userDb, new MissionQuestEvent(target, [1022]), 1, isSkipped: false, NowMs);
+        Assert.Equal(1, Progress(userDb, mission));
+    }
+
+    [Fact]
     public void Load_RejectsUnknownFieldsAndAmbiguousKeys()
     {
         string path = Path.Combine(Path.GetTempPath(), $"mission-filters-{Guid.NewGuid():N}.json");
