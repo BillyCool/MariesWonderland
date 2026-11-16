@@ -36,8 +36,13 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     private const int StepUpFreeCost = 0;
     private const int ConsumableIdPremiumTicket = 1;
     private const int MedalCountCap = 9999;
-    private const int DupGradeMin = 2;
-    private const int DupGradeRange = 4;
+    /// <summary>
+    /// Duplicate costume ranks (prize_1 to prize_5 in ui/gacha_prize/icon): a duplicate draws one at random and its battle
+    /// text depends on it, from 20 at rank 1 down to 10 at rank 5 (amounts from the administrator). REVIEW: the odds of each
+    /// rank aren't known (equal odds for now).
+    /// </summary>
+    private static readonly int[] DupBattleTextByRank = [0, 20, 16, 14, 12, 10];
+    private const int BattleTextMaterialGroup = 311;
 
     /// <summary>
     /// Returns the filtered and sorted gacha banner catalog, including user gacha state.
@@ -222,7 +227,10 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         foreach (EntityIUserCostume c in userDb.EntityIUserCostume)
             ownedCostumeIds.Add(c.CostumeId);
 
+        // "New" means never obtained before: the weapon notes keep every weapon ever owned, even after it was used up.
         HashSet<int> ownedWeaponIds = [];
+        foreach (EntityIUserWeaponNote note in userDb.EntityIUserWeaponNote)
+            ownedWeaponIds.Add(note.WeaponId);
         foreach (EntityIUserWeapon w in userDb.EntityIUserWeapon)
             ownedWeaponIds.Add(w.WeaponId);
 
@@ -259,9 +267,26 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
                 if (!isNew)
                 {
-                    // Costume duplicate
-                    int dupGrade = Random.Shared.Next(DupGradeRange) + DupGradeMin;
-                    gachaResults.Add(new DrawGachaOddsItem
+                    // Costume duplicate: it turns into the costume's exchange items (m_costume_duplication_exchange_possession_group), sent to the gift box
+                    int dupGrade = Random.Shared.Next(1, DupBattleTextByRank.Length);
+
+                    // The paired weapon still comes with the costume (weapons stack); the client's result screen needs it
+                    // next to the costume, and without it the result screen hangs.
+                    GachaItem dupWeaponItem = new();
+                    if (costumeWeaponMap.TryGetValue(item.PossessionId, out int dupWeaponId) && dupWeaponId > 0)
+                    {
+                        WeaponHelper.GrantWeapon(userDb, dupWeaponId, _masterDb, nowMs);
+                        dupWeaponItem = new GachaItem
+                        {
+                            PossessionType = (int)PossessionType.WEAPON,
+                            PossessionId = dupWeaponId,
+                            Count = 1,
+                            IsNew = !ownedWeaponIds.Contains(dupWeaponId)
+                        };
+                        ownedWeaponIds.Add(dupWeaponId);
+                    }
+
+                    DrawGachaOddsItem duplicate = new()
                     {
                         GachaItem = new GachaItem
                         {
@@ -270,9 +295,16 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
                             Count = 1,
                             IsNew = false
                         },
-                        GachaItemBonus = new GachaItem(),
+                        GachaItemBonus = dupWeaponItem,
                         DuplicationBonusGrade = dupGrade
-                    });
+                    };
+                    foreach (EntityMCostumeDuplicationExchangePossessionGroup exchange in _masterDb.EntityMCostumeDuplicationExchangePossessionGroup.Where(e => e.CostumeId == item.PossessionId))
+                    {
+                        int exchangeCount = exchange.PossessionId / 1000 == BattleTextMaterialGroup ? DupBattleTextByRank[dupGrade] : exchange.Count;
+                        GiftBoxHelper.Add(userDb, exchange.PossessionType, exchange.PossessionId, exchangeCount, nowMs);
+                        duplicate.DuplicationBonus.Add(new GachaBonus { PossessionType = (int)exchange.PossessionType, PossessionId = exchange.PossessionId, Count = exchangeCount });
+                    }
+                    gachaResults.Add(duplicate);
                 }
                 else
                 {
@@ -1092,10 +1124,15 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         // Build evolved weapon exclusion set
         HashSet<int> evolvedWeapons = BuildEvolvedWeaponSet();
 
+        // REVIEW: a costume with duplicate exchange items counts as summonable; those without (starter, story or event
+        // costumes) are kept out of the pool. The pool itself still has to be reviewed so that event costumes and the like
+        // are never handed out.
+        HashSet<int> summonableCostumes = [.. _masterDb.EntityMCostumeDuplicationExchangePossessionGroup.Select(e => e.CostumeId)];
+
         Dictionary<RarityType, List<PoolItem>> costumesByRarity = [];
         foreach (EntityMCostume c in _masterDb.EntityMCostume)
         {
-            if (!catalogCostumes.Contains(c.CostumeId))
+            if (!catalogCostumes.Contains(c.CostumeId) || !summonableCostumes.Contains(c.CostumeId))
                 continue;
             if (c.RarityType < RarityType.S_RARE)
                 continue;
