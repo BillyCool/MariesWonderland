@@ -1,0 +1,202 @@
+using MariesWonderland.Models.Type;
+using MariesWonderland.Persistence;
+using MariesWonderland.Summons;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace MariesWonderland.Tests.Services;
+
+/// <summary>
+/// The seeded admin tables: the general pool, the costume to weapon pairing and the banner setups. The seed is fixed: it
+/// fills missing rows, never changes one, "customized" is worked out against it, and a reset rewrites from it.
+/// </summary>
+public sealed class GeneralPoolStoreTests : IDisposable
+{
+    private readonly string _db = Path.Combine(Path.GetTempPath(), $"mw-pool-{Guid.NewGuid():N}.db");
+    private readonly string _seed = Path.Combine(Path.GetTempPath(), $"mw-pool-seed-{Guid.NewGuid():N}.json");
+    private readonly Func<UserDbContext> _create;
+    private readonly GeneralPool _pool = new();
+    private readonly GeneralPoolStore _store;
+
+    public GeneralPoolStoreTests()
+    {
+        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.Options($"Data Source={_db}");
+        _create = () => new SqliteUserDbContext(options);
+        new EfUserPersistence(_create).Migrate();
+        _store = new GeneralPoolStore(_create, _pool, NullLogger<GeneralPoolStore>.Instance);
+    }
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        File.Delete(_db);
+        File.Delete(_seed);
+    }
+
+    private void WriteSeed(params (string Type, int Id, string Reason)[] rows)
+        => File.WriteAllText(_seed, "{\"rows\":[" + string.Join(",", rows.Select(r => $"{{\"type\":\"{r.Type}\",\"id\":{r.Id},\"reason\":\"{r.Reason}\"}}")) + "]}");
+
+    [Fact]
+    public void Seed_SwitchesTheSeededItemsOffAndLeavesTheRestIn()
+    {
+        WriteSeed(("COSTUME", 10, "series: Summer"), ("WEAPON", 20, "freebie"));
+
+        _store.Seed(_seed);
+
+        Assert.True(_pool.Current.IsCostumeOff(10));
+        Assert.True(_pool.Current.IsWeaponOff(20));
+        Assert.False(_pool.Current.IsCostumeOff(11));
+        Assert.False(_pool.Current.IsWeaponOff(10));
+        Assert.Equal(2, _store.Entries().Count);
+        Assert.Equal("series: Summer", _store.SeedReason(PossessionType.COSTUME, 10));
+        Assert.All(_store.Entries(), e => Assert.False(_store.IsCustomized(e)));
+    }
+
+    [Fact]
+    public void Set_CustomizesARow_AndASeedNeverChangesAnExistingRow()
+    {
+        WriteSeed(("COSTUME", 10, "series: Summer"));
+        _store.Seed(_seed);
+
+        _store.Set(PossessionType.COSTUME, 10, inPool: true);
+        _store.Set(PossessionType.WEAPON, 30, inPool: false, note: "event weapon");
+
+        Assert.False(_pool.Current.IsCostumeOff(10));
+        Assert.True(_pool.Current.IsWeaponOff(30));
+        Assert.True(_store.IsCustomized(_store.Entries().Single(e => e.PossessionId == 10)));
+        Assert.Equal("event weapon", _store.Entries().Single(e => e.PossessionId == 30).AdminNote);
+
+        // A restart, even with a seed that now also lists the administrator's item, keeps every choice.
+        WriteSeed(("COSTUME", 10, "series: Summer, renamed"), ("WEAPON", 30, "freebie"));
+        _store.Seed(_seed);
+        Assert.False(_pool.Current.IsCostumeOff(10));
+        Assert.True(_pool.Current.IsWeaponOff(30));
+
+        // The administrator's out row now matches the seed: it isn't customized any more (no stale flag).
+        Assert.False(_store.IsCustomized(_store.Entries().Single(e => e.PossessionId == 30)));
+        Assert.Equal("series: Summer, renamed", _store.SeedReason(PossessionType.COSTUME, 10));
+    }
+
+    [Fact]
+    public void Seed_AddsNewSeedRows_AndKeepsARowTheSeedDropped()
+    {
+        WriteSeed(("COSTUME", 10, "a"), ("COSTUME", 11, "b"));
+        _store.Seed(_seed);
+
+        WriteSeed(("COSTUME", 10, "a"), ("COSTUME", 12, "c"));
+        _store.Seed(_seed);
+
+        Assert.True(_pool.Current.IsCostumeOff(12));
+        Assert.True(_pool.Current.IsCostumeOff(11));   // never altered; it now differs from the seed's default
+        Assert.True(_store.IsCustomized(_store.Entries().Single(e => e.PossessionId == 11)));
+    }
+
+    [Fact]
+    public void Reset_RewritesFromTheSeedFile()
+    {
+        WriteSeed(("COSTUME", 10, "series: Summer"));
+        _store.Seed(_seed);
+        _store.Set(PossessionType.COSTUME, 10, inPool: true);
+        _store.Set(PossessionType.WEAPON, 30, inPool: false);
+
+        _store.Reset(PossessionType.COSTUME, 10);
+        Assert.True(_pool.Current.IsCostumeOff(10));
+        Assert.True(_pool.Current.IsWeaponOff(30));
+
+        _store.Reset();
+        Assert.False(_pool.Current.IsWeaponOff(30));
+        Assert.Single(_store.Entries());
+
+        // Switching an administrator row back on removes it.
+        _store.Set(PossessionType.WEAPON, 30, inPool: false);
+        _store.Set(PossessionType.WEAPON, 30, inPool: true);
+        Assert.Single(_store.Entries());
+    }
+
+    [Fact]
+    public void SetRefresh_IsOffByDefaultAndTheLivePoolFollowsIt()
+    {
+        _store.Seed(_seed);
+        long start = DateTimeOffset.Parse("2022-03-01T00:00:00Z").ToUnixTimeMilliseconds();
+        Assert.Equal(start, _pool.Current.CutoffFor(start));
+        int version = _pool.Current.Version;
+
+        _store.SetRefresh(6, DateTimeOffset.Parse("2021-07-28T22:00:00Z"));
+
+        Assert.Equal(DateTimeOffset.Parse("2022-01-28T22:00:00Z").ToUnixTimeMilliseconds(), _pool.Current.CutoffFor(start));
+        Assert.Equal(6, _store.Refresh().Months);
+        Assert.True(_pool.Current.Version > version);
+    }
+
+    [Fact]
+    public void Pairs_SeedFillsMissingRows_SetCustomizes_ResetRewrites()
+    {
+        File.WriteAllText(_seed, "{\"pairs\":[{\"costume\":1,\"weapon\":11},{\"costume\":2,\"weapon\":12}],\"unpaired\":[3]}");
+        CostumeWeaponPairs pairs = new();
+        CostumeWeaponPairStore store = new(_create, pairs, NullLogger<CostumeWeaponPairStore>.Instance);
+
+        store.Seed(_seed);
+        Assert.Equal(11, pairs.Current.WeaponOf(1));
+        Assert.True(pairs.Current.IsPaired(12));
+
+        store.Set(1, 13);
+        store.Set(2, 0);
+        store.Seed(_seed);
+        Assert.Equal(13, pairs.Current.WeaponOf(1));
+        Assert.Equal(0, pairs.Current.WeaponOf(2));
+        Assert.True(store.IsCustomized(1, 13));
+
+        store.Reset(1);
+        Assert.Equal(11, pairs.Current.WeaponOf(1));
+        Assert.Equal(0, pairs.Current.WeaponOf(2));
+        store.Reset();
+        Assert.Equal(12, pairs.Current.WeaponOf(2));
+    }
+
+    [Fact]
+    public void Banners_SeedSaveResetAndDifferences()
+    {
+        File.WriteAllText(_seed, """
+            {
+              "profiles": { "standard": { "tiers": [ { "rarity": "RARE", "kind": "WEAPON", "weight": 1 } ] },
+                            "boosted": { "tiers": [ { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 1 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 9 } ] } },
+              "phasePresets": { "freeDaily": [ { "slot": 2, "kind": "MULTI", "priceType": "GEM", "price": 0, "draws": 10, "limitScope": "PER_DAY", "limit": 1 } ] },
+              "banners": [
+                { "gachaId": 7, "title": "Seven", "featured": [ { "type": "WEAPON", "id": 201, "share": 0.5 } ] },
+                { "gachaId": 8, "profile": "boosted", "phasePreset": "freeDaily" }
+              ]
+            }
+            """);
+        GachaBanners banners = new();
+        GachaBannerStore store = new(_create, banners, NullLogger<GachaBannerStore>.Instance);
+
+        store.Seed(_seed);
+        BannerSetup seven = banners.Current.Find(7)!;
+        Assert.Equal("Seven", seven.Title);
+        Assert.Equal(4, seven.Phases.Count);
+        Assert.Equal(1, banners.Current.Find(8)!.Phases.Single().EffectiveLimit);
+        Assert.False(store.IsCustomized(seven));
+        Assert.False(store.IsCustomized(banners.Current.Find(8)!));
+
+        // An edit is kept across a restart and differs from the seed in the parts that changed.
+        store.Save(seven with { Featured = [], Profile = banners.Current.Profiles["boosted"], Enabled = false }, "admin");
+        store.Seed(_seed);
+        BannerSetup edited = banners.Current.Find(7)!;
+        Assert.Empty(edited.Featured);
+        Assert.False(edited.Enabled);
+        Assert.Equal([BannerPart.RATES, BannerPart.FEATURED, BannerPart.FLAGS], store.Differences(edited));
+
+        // A part reset puts only that part back; a full reset the whole banner (rows replaced together).
+        store.Reset(7, BannerPart.FEATURED);
+        Assert.Single(banners.Current.Find(7)!.Featured);
+        Assert.Equal("boosted", banners.Current.Find(7)!.Profile.Name);
+        store.Reset(7);
+        Assert.False(store.IsCustomized(banners.Current.Find(7)!));
+
+        // A banner the seed doesn't have can be added and deleted.
+        store.Save(new BannerSetup { GachaId = 9, Profile = banners.Current.Profiles["standard"] }, "admin");
+        Assert.NotNull(banners.Current.Find(9));
+        store.Delete(9);
+        Assert.Null(banners.Current.Find(9));
+    }
+}

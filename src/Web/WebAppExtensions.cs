@@ -59,6 +59,8 @@ public static class WebAppExtensions
         services.AddSingleton<AttemptLimiter>();
         services.AddSingleton<AdminSetup>();
         services.AddSingleton<GameText>();
+        services.AddSingleton<GeneralPoolCatalog>();
+        services.AddSingleton<GachaBannerEditor>();
         services.AddSingleton<UserAdmin>();
         services.AddSingleton<ServerStats>();
         services.AddSingleton<MasterDraft>();

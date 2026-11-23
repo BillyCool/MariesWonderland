@@ -34,6 +34,12 @@ public sealed class DevModeOptions
     public bool? FreeGacha { get; init; }
 
     /// <summary>
+    /// Every premium and step-up banner is listed as running now, whatever its dates in master data. Off, a banner is
+    /// listed only between its master-data start and end.
+    /// </summary>
+    public bool? AllBanners { get; init; }
+
+    /// <summary>
     /// A transfer with no account linked on the Bridge page loads the seed save (<c>Server:Data:UserDataPath</c>)
     /// instead of failing, as transfers did before the transfer site.
     /// </summary>
@@ -46,4 +52,5 @@ public sealed class DevModeOptions
     public bool IsMasterDataHotReloadEnabled => MasterDataHotReload ?? Enabled;
     public bool IsFreeStaminaEnabled => FreeStamina ?? Enabled;
     public bool IsFreeGachaEnabled => FreeGacha ?? Enabled;
+    public bool IsAllBannersEnabled => AllBanners ?? Enabled;
 }

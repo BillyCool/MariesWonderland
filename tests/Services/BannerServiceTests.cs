@@ -1,10 +1,12 @@
-﻿using MariesWonderland.Data;
+﻿using MariesWonderland.Configuration;
+using MariesWonderland.Data;
 using MariesWonderland.Missions;
 using MariesWonderland.Models.Entities;
 using MariesWonderland.Models.Type;
 using MariesWonderland.Proto.Banner;
 using MariesWonderland.Summons;
 using MariesWonderland.Tests.Infrastructure;
+using Microsoft.Extensions.Options;
 using BannerServiceImpl = MariesWonderland.Services.BannerService;
 
 namespace MariesWonderland.Tests.Services;
@@ -50,6 +52,11 @@ public class BannerServiceTests
                 Assert.Equal("another_limited", banner.GachaAssetName);
                 Assert.Equal(1002, banner.GachaId);
                 Assert.Equal((int)GachaLabelType.PREMIUM, banner.GachaLabelType);
+            },
+            banner =>
+            {
+                Assert.Equal("missing_medal", banner.GachaAssetName);
+                Assert.Equal(1003, banner.GachaId);
             },
             banner =>
             {
@@ -124,7 +131,7 @@ public class BannerServiceTests
     }
 
     [Fact]
-    public async Task GetMamaBanner_OnlyExcludedBanners_ReturnsEmptyResult()
+    public async Task GetMamaBanner_ExcludedBanners_AreSkippedButOneWithoutAMedalIsListed()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
         AddMedal(masterDb, 7001);
@@ -141,14 +148,29 @@ public class BannerServiceTests
             new GetMamaBannerRequest(),
             FakeServerCallContext.For(UserId));
 
-        Assert.Empty(response.TermLimitedGacha);
+        // A shard is optional, so the banner without a medal row is still listed.
+        GachaBanner banner = Assert.Single(response.TermLimitedGacha);
+        Assert.Equal("missing_medal", banner.GachaAssetName);
         Assert.Null(response.LatestChapterGacha);
         Assert.False(response.IsExistUnreadPop);
     }
 
+    [Fact]
+    public async Task GetMamaBanner_ListsOnlyRunningBanners_LikeTheSummonList()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        AddBanner(masterDb, "limited_running", 1001);
+        AddBanner(masterDb, "limited_ended", 1002);
+        masterDb.EntityMMomBanner[^1].EndDatetime = DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeMilliseconds();
+
+        GetMamaBannerResponse response = await CreateService(masterDb).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
+
+        Assert.Equal(["limited_running"], response.TermLimitedGacha.Select(b => b.GachaAssetName));
+    }
+
     private static BannerServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, BoxSummonTable? summons = null, UserDataStore? store = null)
         => new(store ?? new UserDataStore(TimeProvider.System), masterDb, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)),
-            summons ?? BoxSummonTable.Empty, TimeProvider.System);
+            summons ?? BoxSummonTable.Empty, GachaTestKit.Catalogs(masterDb), TimeProvider.System, Options.Create(new DevModeOptions()));
 
     private static BoxSummon Summon(int gachaId, BoxSummonKind kind, string assetName, int mainQuestChapterId)
         => new(gachaId, kind, assetName, 0, mainQuestChapterId, new BoxSummonPool("pool", [], []));
@@ -180,7 +202,9 @@ public class BannerServiceTests
         {
             DestinationDomainType = domainType,
             DestinationDomainId = gachaId,
-            BannerAssetName = assetName
+            BannerAssetName = assetName,
+            StartDatetime = DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeMilliseconds(),
+            EndDatetime = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds()
         });
     }
 }

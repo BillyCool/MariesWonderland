@@ -1,0 +1,553 @@
+@page "/admin/gacha/banners/{GachaId:int}"
+@attribute [Authorize]
+@layout AdminLayout
+@inherits AdminPage
+@inject GachaBannerEditor Editor
+
+<PageTitle>Banner @GachaId</PageTitle>
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-2">
+    <MudButton Href="/admin/gacha/banners" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Banners</MudButton>
+    <MudText Typo="Typo.h4">Banner @GachaId</MudText>
+    @if (_saved != null && Editor.Store.IsCustomized(_saved))
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">changed from the seed: @string.Join(", ", Editor.Store.Differences(_saved).Select(p => p.ToString().ToLowerInvariant()))</MudChip>
+    }
+    @if (_saved == null)
+    {
+        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">not saved yet (uses the defaults)</MudChip>
+    }
+</MudStack>
+<MudText Typo="Typo.body2" Class="mb-3">Master data: @Date(_dates.Start) to @Date(_dates.End). Changes apply to the next summon once saved.</MudText>
+
+@if (_problems.Count > 0)
+{
+    <MudAlert Severity="@(_problems.Any(p => p.IsError) ? Severity.Error : Severity.Warning)" Class="mb-3">
+        @foreach (GachaProblem problem in _problems)
+        {
+            <div>@(problem.IsError ? "Error" : "Warning"): @problem.Message</div>
+        }
+    </MudAlert>
+}
+
+<MudPaper Class="pa-3 mb-3">
+    <MudText Typo="Typo.h6" Class="mb-2">Banner</MudText>
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+        <MudTextField @bind-Value="_draft.Title" Label="Title" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:320px" />
+        <MudSelect T="BannerSource" @bind-Value="_draft.Source" Label="Source" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:180px">
+            @foreach (BannerSource source in Enum.GetValues<BannerSource>())
+            {
+                <MudSelectItem Value="@source">@source</MudSelectItem>
+            }
+        </MudSelect>
+        <MudTextField @bind-Value="_draft.SourceRef" Label="Source reference" Variant="Variant.Outlined" Margin="Margin.Dense" />
+        <MudSwitch T="bool" @bind-Value="_draft.Enabled" Label="Listed" Color="Color.Success" />
+    </MudStack>
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
+        <MudSelect T="string" @bind-Value="_draft.Profile" Label="Rate preset" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:260px">
+            @foreach (string key in Editor.Current.Profiles.Keys.Order())
+            {
+                <MudSelectItem Value="@key">@key</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="string" @bind-Value="_draft.Attribute" Label="Only weapons of the element" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px">
+            <MudSelectItem Value="@("")">any</MudSelectItem>
+            @foreach (AttributeType element in Enum.GetValues<AttributeType>().Where(a => a != AttributeType.UNKNOWN))
+            {
+                <MudSelectItem Value="@element.ToString()">@element</MudSelectItem>
+            }
+        </MudSelect>
+        <MudSelect T="string" @bind-Value="_draft.Skill" Label="Only weapons with a skill of" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px">
+            <MudSelectItem Value="@("")">any</MudSelectItem>
+            @foreach (SkillBehaviourType behaviour in Enum.GetValues<SkillBehaviourType>())
+            {
+                <MudSelectItem Value="@behaviour.ToString()">@behaviour</MudSelectItem>
+            }
+        </MudSelect>
+        <MudTextField @bind-Value="_draft.SharesMedalOf" Label="Shard of banner (empty = its own)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px" />
+        <MudTextField @bind-Value="_draft.ListingAsset" Label="Listing image (only without a master banner row)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:300px" />
+        <MudTextField @bind-Value="_draft.ListingStart" Label="Listing start (ISO, empty = open)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" />
+        <MudTextField @bind-Value="_draft.ListingEnd" Label="Listing end (ISO, empty = open)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" />
+        <MudTextField @bind-Value="_draft.DuplicateRankWeights" Label="Duplicate rank odds (5 weights, rank 1 first; empty = equal)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:340px" />
+        <MudNumericField T="int" @bind-Value="_draft.AwakeningGrant" Label="Awakenings granted as materials (0 = none)" Min="0" Max="5" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:260px" />
+    </MudStack>
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
+        <MudCheckBox T="bool" @bind-Value="_draft.UnownedCostumes" Label="Leave out 4★ costumes the user owns" />
+        <MudCheckBox T="bool" @bind-Value="_draft.GuaranteeFeatured" Label="Last slot is a featured costume" />
+        <MudCheckBox T="bool" @bind-Value="_draft.StepUp" Label="Step-up (the phases are the steps; needs a listing)" />
+        <MudNumericField T="int" @bind-Value="_draft.MaxRounds" Label="Step-up rounds (0 = no limit)" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:260px" />
+    </MudStack>
+    @if (_seed != null)
+    {
+        <MudStack Row="true" Spacing="1" Class="mt-2">
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => ResetPart(BannerPart.FLAGS)">Reset these to the seed</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => ResetPart(BannerPart.RATES)">Reset the preset to the seed</MudButton>
+        </MudStack>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3">
+    <MudText Typo="Typo.h6" Class="mb-1">Featured</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        A share is the item's fraction of its own tier (rarity and costume or weapon); the other items of the tier split what is left. An exclusive tier holds only
+        its featured items (shares normalized, nothing else can come up). Feature a costume, never its weapon: the weapon always comes with it. Slide order 0 = no slide.
+    </MudText>
+    <MudSimpleTable Dense="true">
+        <thead><tr><th>Kind</th><th>Id</th><th>Name</th><th>Share</th><th>Slide</th><th></th></tr></thead>
+        <tbody>
+            @foreach (FeaturedDraft item in _draft.Featured)
+            {
+                <tr>
+                    <td>
+                        <MudSelect T="PossessionType" @bind-Value="item.Type" Margin="Margin.Dense" Dense="true">
+                            <MudSelectItem Value="PossessionType.COSTUME">Costume</MudSelectItem>
+                            <MudSelectItem Value="PossessionType.WEAPON">Weapon</MudSelectItem>
+                        </MudSelect>
+                    </td>
+                    <td><MudNumericField T="int" @bind-Value="item.Id" Margin="Margin.Dense" HideSpinButtons="true" /></td>
+                    <td>@Editor.Name(item.Type, item.Id)</td>
+                    <td><MudNumericField T="double" @bind-Value="item.Share" Margin="Margin.Dense" Step="0.01" Min="0" Max="1" /></td>
+                    <td><MudNumericField T="int" @bind-Value="item.PromotionOrder" Margin="Margin.Dense" Min="0" /></td>
+                    <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => _draft.Featured.Remove(item)" /></td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+    <MudButton Size="Size.Small" OnClick="() => _draft.Featured.Add(new FeaturedDraft())">Add an item</MudButton>
+
+    <MudText Typo="Typo.subtitle1" Class="mt-3">Rules</MudText>
+    <MudText Typo="Typo.body2" Class="mb-1">Every summonable costume of the costume emblems (series) or characters, of the rarity, released by the banner's start.</MudText>
+    <MudSimpleTable Dense="true">
+        <thead><tr><th>Series (emblem ids)</th><th>Characters</th><th>Also (costume ids)</th><th>Except (costume ids)</th><th>Rarity</th><th>Exclusive</th><th>Share (not exclusive)</th><th>Weight</th><th>Matches</th><th></th></tr></thead>
+        <tbody>
+            @foreach (RuleDraft rule in _draft.Rules)
+            {
+                <tr>
+                    <td><MudTextField @bind-Value="rule.Series" Margin="Margin.Dense" /></td>
+                    <td><MudTextField @bind-Value="rule.Characters" Margin="Margin.Dense" /></td>
+                    <td><MudTextField @bind-Value="rule.Include" Margin="Margin.Dense" /></td>
+                    <td><MudTextField @bind-Value="rule.Exclude" Margin="Margin.Dense" /></td>
+                    <td>
+                        <MudSelect T="RarityType" @bind-Value="rule.Rarity" Margin="Margin.Dense" Dense="true">
+                            <MudSelectItem Value="RarityType.SS_RARE">4★</MudSelectItem>
+                            <MudSelectItem Value="RarityType.S_RARE">3★</MudSelectItem>
+                        </MudSelect>
+                    </td>
+                    <td><MudCheckBox T="bool" @bind-Value="rule.Exclusive" /></td>
+                    <td><MudNumericField T="double" @bind-Value="rule.Share" Margin="Margin.Dense" Step="0.01" Min="0" Max="1" Disabled="rule.Exclusive" HelperText="0: the same chance as the rest" /></td>
+                    <td><MudNumericField T="double" @bind-Value="rule.Weight" Margin="Margin.Dense" Step="0.5" Min="0.1" Disabled="rule.Exclusive || rule.Share > 0" HelperText="times a plain costume's chance" /></td>
+                    <td>@RuleMatches(rule)</td>
+                    <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => _draft.Rules.Remove(rule)" /></td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+    <MudButton Size="Size.Small" OnClick="() => _draft.Rules.Add(new RuleDraft())">Add a rule</MudButton>
+
+    <MudStack Row="true" Spacing="2" Class="mt-3" AlignItems="AlignItems.Center">
+        <MudText Typo="Typo.subtitle1">Exclusive tiers:</MudText>
+        @foreach (TierKey tier in ExclusiveOptions)
+        {
+            <MudCheckBox T="bool" Value="_draft.Exclusive.Contains(tier)" ValueChanged="@(v => ToggleExclusive(tier, v))" Label="@TierName(tier)" />
+        }
+    </MudStack>
+    @if (_seed != null)
+    {
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" Class="mt-2" OnClick="() => ResetPart(BannerPart.FEATURED)">Reset the featured items to the seed</MudButton>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3">
+    <MudText Typo="Typo.h6" Class="mb-1">Price phases</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        The client's phase id is gacha id × 10 + slot. Phases of one kind share one counter (the gem and ticket 10x), so they need the same limit.
+        Bonus items: TYPE ID COUNT, separated by ";" (e.g. MATERIAL 311003 2).
+    </MudText>
+    <MudSimpleTable Dense="true">
+        <thead><tr><th>Slot</th><th>Kind</th><th>Paid with</th><th>Item</th><th>Price</th><th>Regular</th><th>Draws</th><th>Limit</th><th>Count</th><th>Last slot held</th><th>Preset</th><th>Element</th><th>Featured last</th><th>+ rule costumes</th><th>Featured only</th><th>Bonus</th><th></th></tr></thead>
+        <tbody>
+            @foreach (PhaseDraft phase in _draft.Phases)
+            {
+                <tr>
+                    <td><MudNumericField T="int" @bind-Value="phase.Slot" Margin="Margin.Dense" Min="1" Max="9" Style="width:60px" /></td>
+                    <td><MudSelect T="PhaseKind" @bind-Value="phase.Kind" Margin="Margin.Dense" Dense="true">@foreach (PhaseKind kind in Enum.GetValues<PhaseKind>()) { <MudSelectItem Value="@kind">@kind</MudSelectItem> }</MudSelect></td>
+                    <td><MudSelect T="PriceType" @bind-Value="phase.PriceType" Margin="Margin.Dense" Dense="true">@foreach (PriceType type in PriceTypes) { <MudSelectItem Value="@type">@type</MudSelectItem> }</MudSelect></td>
+                    <td><MudNumericField T="int" @bind-Value="phase.PriceId" Margin="Margin.Dense" HideSpinButtons="true" Style="width:80px" /></td>
+                    <td><MudNumericField T="int" @bind-Value="phase.Price" Margin="Margin.Dense" Min="0" Style="width:90px" /></td>
+                    <td><MudNumericField T="int" @bind-Value="phase.RegularPrice" Margin="Margin.Dense" Min="0" Style="width:90px" /></td>
+                    <td><MudNumericField T="int" @bind-Value="phase.Draws" Margin="Margin.Dense" Min="1" Style="width:70px" /></td>
+                    <td><MudSelect T="LimitScope" @bind-Value="phase.LimitScope" Margin="Margin.Dense" Dense="true">@foreach (LimitScope scope in Enum.GetValues<LimitScope>()) { <MudSelectItem Value="@scope">@scope</MudSelectItem> }</MudSelect></td>
+                    <td><MudNumericField T="int" @bind-Value="phase.Limit" Margin="Margin.Dense" Min="0" Style="width:70px" /></td>
+                    <td><MudCheckBox T="bool" @bind-Value="phase.LastSlot" /></td>
+                    <td><MudTextField @bind-Value="phase.ProfileKey" Margin="Margin.Dense" Style="width:140px" /></td>
+                    <td><MudSelect T="string" @bind-Value="phase.Attribute" Margin="Margin.Dense" Dense="true" Clearable="true"><MudSelectItem Value="@("")">any</MudSelectItem>@foreach (AttributeType element in Enum.GetValues<AttributeType>().Where(a => a != AttributeType.UNKNOWN)) { <MudSelectItem Value="@element.ToString()">@element</MudSelectItem> }</MudSelect></td>
+                    <td><MudCheckBox T="bool" @bind-Value="phase.LastSlotFeatured" /></td>
+                    <td><MudCheckBox T="bool" @bind-Value="phase.LastSlotRules" /></td>
+                    <td><MudCheckBox T="bool" @bind-Value="phase.FeaturedOnly" /></td>
+                    <td><MudTextField @bind-Value="phase.Bonus" Margin="Margin.Dense" /></td>
+                    <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => _draft.Phases.Remove(phase)" /></td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.End" Class="mt-2">
+        <MudButton Size="Size.Small" OnClick="() => _draft.Phases.Add(new PhaseDraft { Slot = _draft.Phases.Select(p => p.Slot).DefaultIfEmpty(0).Max() + 1 })">Add a phase</MudButton>
+        <MudSelect T="string" @bind-Value="_phasePreset" Label="Phase preset" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
+            @foreach (string key in Editor.Current.PhasePresetsByName.Keys.Order())
+            {
+                <MudSelectItem Value="@key">@key</MudSelectItem>
+            }
+        </MudSelect>
+        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="ApplyPhasePreset" Disabled="string.IsNullOrEmpty(_phasePreset)">Use the preset's phases</MudButton>
+        @if (_seed != null)
+        {
+            <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => ResetPart(BannerPart.PHASES)">Reset the phases to the seed</MudButton>
+        }
+    </MudStack>
+</MudPaper>
+
+<MudStack Row="true" Spacing="2" Class="mb-3">
+    <MudButton Variant="Variant.Outlined" OnClick="Check">Check and preview</MudButton>
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save">Save</MudButton>
+    @if (_seed != null && _saved != null && Editor.Store.IsCustomized(_saved))
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="() => ResetPart(null)">Reset the whole banner to the seed</MudButton>
+    }
+    @if (_seed == null && _saved != null)
+    {
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="Delete">Delete (not in the seed)</MudButton>
+    }
+    <MudButton Variant="Variant.Text" OnClick="() => _json = _saved == null ? null : Editor.Export(GachaId)">Export</MudButton>
+    @if (_seed != null)
+    {
+        <MudButton Variant="Variant.Text" OnClick="() => _json = GachaSeed.Export(_seed, Editor.Store.SeedTable)">Show the seed's</MudButton>
+    }
+</MudStack>
+
+@if (_json != null)
+{
+    <MudTextField T="string" Value="_json" ReadOnly="true" Lines="12" Variant="Variant.Outlined" Class="mb-3 mono" />
+}
+
+@if (_rates != null)
+{
+    <MudPaper Class="pa-3 mb-3">
+        <MudText Typo="Typo.h6" Class="mb-1">Effective rates</MudText>
+        <MudText Typo="Typo.body2" Class="mb-2">Per summon and in the held last slot of a multi-summon, from the pools this setup gets now (general pool, pairing, release dates).</MudText>
+        <MudSimpleTable Dense="true" Class="mb-2">
+            <thead><tr><th>Tier</th><th>Per summon</th><th>Last slot</th><th>Items</th><th>Featured</th><th>Each other item</th></tr></thead>
+            <tbody>
+                @foreach (GachaCatalog.TierRate tier in _rates.Value.Tiers.OrderByDescending(t => t.Tier.Rarity).ThenBy(t => t.Tier.Kind))
+                {
+                    GachaCatalog.ItemRate? other = _rates.Value.Items.FirstOrDefault(r => r.Tier == tier.Tier && !r.Featured);
+                    <tr>
+                        <td>@TierName(tier.Tier)@(tier.Exclusive ? " (exclusive)" : "")</td>
+                        <td>@Percent(tier.PerSummon)</td>
+                        <td>@Percent(tier.LastSlot)</td>
+                        <td>@tier.Items</td>
+                        <td>@tier.FeaturedItems</td>
+                        <td>@(other == null ? "—" : Percent(other.PerSummon))</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        <MudSimpleTable Dense="true">
+            <thead><tr><th>Featured item</th><th>Tier</th><th>Per summon</th><th>Last slot</th></tr></thead>
+            <tbody>
+                @foreach (GachaCatalog.ItemRate rate in _rates.Value.Items.Where(r => r.Featured).OrderByDescending(r => r.PerSummon + r.LastSlot))
+                {
+                    <tr>
+                        <td>@Editor.Name(rate.PossessionType, rate.PossessionId) <span class="mono">(@rate.PossessionId)</span></td>
+                        <td>@TierName(rate.Tier)</td>
+                        <td>@Percent(rate.PerSummon)</td>
+                        <td>@Percent(rate.LastSlot)</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudPaper>
+}
+
+@code {
+    [Parameter]
+    public int GachaId { get; set; }
+
+    private static readonly PriceType[] PriceTypes = [PriceType.GEM, PriceType.PAID_GEM, PriceType.CONSUMABLE_ITEM];
+    private static readonly TierKey[] ExclusiveOptions =
+    [
+        new(RarityType.SS_RARE, TierKind.COSTUME), new(RarityType.SS_RARE, TierKind.WEAPON),
+        new(RarityType.S_RARE, TierKind.COSTUME), new(RarityType.S_RARE, TierKind.WEAPON)
+    ];
+
+    private BannerSetup? _saved;
+    private BannerSetup? _seed;
+    private BannerDraft _draft = new();
+    private (long Start, long End) _dates;
+    private List<GachaProblem> _problems = [];
+    private (List<GachaCatalog.TierRate> Tiers, List<GachaCatalog.ItemRate> Items)? _rates;
+    private string? _json;
+    private string _phasePreset = "";
+
+    protected override void OnParametersSet()
+    {
+        Load();
+        Check();
+    }
+
+    private void Load()
+    {
+        _saved = Editor.Current.Find(GachaId);
+        _seed = Editor.Store.SeedOf(GachaId);
+        _dates = Editor.Dates(GachaId);
+        _draft = BannerDraft.From(_saved ?? Editor.Current.SetupOf(GachaId));
+    }
+
+    private void Check()
+    {
+        try
+        {
+            BannerSetup setup = _draft.ToSetup(GachaId, Editor.Current);
+            _problems = Editor.Validate(setup);
+            _rates = Editor.Preview(setup);
+        }
+        catch (Exception ex)
+        {
+            _problems = [new GachaProblem(GachaId, true, ex.Message)];
+            _rates = null;
+        }
+    }
+
+    private void Save()
+    {
+        Check();
+        if (_problems.Any(p => p.IsError))
+        {
+            Snackbar.Add("Fix the errors first.", Severity.Warning);
+            return;
+        }
+
+        if (Run(() => Editor.Save(_draft.ToSetup(GachaId, Editor.Current), AdminName), "Saved."))
+        {
+            Load();
+            Check();
+        }
+    }
+
+    private async Task ResetPart(BannerPart? part)
+    {
+        string what = part == null ? "the whole banner" : part.Value.ToString().ToLowerInvariant();
+        if (await Confirm("Reset to the seed", $"Put {what} of banner {GachaId} back to the seed?", "Reset"))
+        {
+            if (Run(() => Editor.Reset(GachaId, part, AdminName), "Back to the seed."))
+            {
+                Load();
+                Check();
+            }
+        }
+    }
+
+    private async Task Delete()
+    {
+        if (await Confirm("Delete the banner", $"Delete banner {GachaId}'s setup? It then uses the defaults.", "Delete"))
+        {
+            if (Run(() => Editor.Store.Delete(GachaId), "Deleted."))
+            {
+                Load();
+                Check();
+            }
+        }
+    }
+
+    private void ApplyPhasePreset()
+    {
+        if (Editor.Current.PhasePresetsByName.TryGetValue(_phasePreset, out IReadOnlyList<PhaseSetup>? phases))
+        {
+            _draft.Phases = [.. phases.Select(PhaseDraft.From)];
+        }
+    }
+
+    private void ToggleExclusive(TierKey tier, bool on)
+    {
+        if (on)
+            _draft.Exclusive.Add(tier);
+        else
+            _draft.Exclusive.Remove(tier);
+    }
+
+    private string RuleMatches(RuleDraft rule)
+    {
+        try
+        {
+            return $"{GachaCatalog.ResolveRule(Editor.Items, rule.ToRule(), _dates.Start).Count} costumes";
+        }
+        catch (Exception)
+        {
+            return "—";
+        }
+    }
+
+    private static string Date(long ms) => ms <= 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'");
+
+    private static string Percent(double value) => value.ToString("0.####%", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static string TierName(TierKey tier) => $"{(tier.Rarity == RarityType.SS_RARE ? "4★" : tier.Rarity == RarityType.S_RARE ? "3★" : "2★")} {(tier.Kind == TierKind.COSTUME ? "costume" : "weapon only")}";
+
+    private static List<int> Ids(string text) => [.. text.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Select(int.Parse)];
+
+    /// <summary>The editable copy of a banner setup.</summary>
+    private sealed class BannerDraft
+    {
+        public string Title { get; set; } = "";
+        public BannerSource Source { get; set; }
+        public string? SourceRef { get; set; }
+        public bool Enabled { get; set; } = true;
+        public string Profile { get; set; } = GachaTable.Standard.Name;
+        public string Attribute { get; set; } = "";
+        public string Skill { get; set; } = "";
+        public string SharesMedalOf { get; set; } = "";
+        public bool UnownedCostumes { get; set; }
+        public bool GuaranteeFeatured { get; set; }
+        public bool StepUp { get; set; }
+        public int MaxRounds { get; set; }
+        public int AwakeningGrant { get; set; }
+        public string DuplicateRankWeights { get; set; } = "";
+        public string ListingAsset { get; set; } = "";
+        public string ListingStart { get; set; } = "";
+        public string ListingEnd { get; set; } = "";
+        public int ListingSortOrder { get; set; }
+        public List<FeaturedDraft> Featured { get; set; } = [];
+        public List<RuleDraft> Rules { get; set; } = [];
+        public HashSet<TierKey> Exclusive { get; set; } = [];
+        public List<PhaseDraft> Phases { get; set; } = [];
+
+        public static BannerDraft From(BannerSetup setup) => new()
+        {
+            Title = setup.Title,
+            Source = setup.Source,
+            SourceRef = setup.SourceRef,
+            Enabled = setup.Enabled,
+            Profile = setup.Profile.Name,
+            Attribute = setup.WeaponAttribute?.ToString() ?? "",
+            Skill = setup.WeaponSkillBehaviour?.ToString() ?? "",
+            SharesMedalOf = setup.SharesMedalOf?.ToString() ?? "",
+            UnownedCostumes = setup.UnownedCostumes,
+            GuaranteeFeatured = setup.GuaranteeFeatured,
+            StepUp = setup.StepUp,
+            MaxRounds = setup.MaxRounds,
+            AwakeningGrant = setup.AwakeningGrant,
+            DuplicateRankWeights = setup.DuplicateRankWeights is { } weights ? string.Join(',', weights) : "",
+            ListingAsset = setup.Listing?.Asset ?? "",
+            ListingStart = setup.Listing is { Start: not 0 } l1 ? DateTimeOffset.FromUnixTimeMilliseconds(l1.Start).ToString("o") : "",
+            ListingEnd = setup.Listing is { End: not 0 } l2 ? DateTimeOffset.FromUnixTimeMilliseconds(l2.End).ToString("o") : "",
+            ListingSortOrder = setup.Listing?.SortOrder ?? 0,
+            Featured = [.. setup.Featured.Select(f => new FeaturedDraft { Type = f.PossessionType, Id = f.PossessionId, Share = f.Share, PromotionOrder = f.PromotionOrder })],
+            Rules = [.. setup.Rules.Select(r => new RuleDraft { Series = string.Join(", ", r.Series), Characters = string.Join(", ", r.Characters), Rarity = r.Rarity, Exclusive = r.Exclusive, Share = r.Share, Weight = r.Weight, Include = string.Join(", ", r.Includes), Exclude = string.Join(", ", r.Excludes) })],
+            Exclusive = [.. setup.ExclusiveTiers],
+            Phases = [.. setup.Phases.Select(PhaseDraft.From)]
+        };
+
+        public BannerSetup ToSetup(int gachaId, GachaTable table) => new()
+        {
+            GachaId = gachaId,
+            Title = Title.Trim(),
+            Source = Source,
+            SourceRef = string.IsNullOrWhiteSpace(SourceRef) ? null : SourceRef.Trim(),
+            Enabled = Enabled,
+            Profile = table.Profiles.TryGetValue(Profile, out RateProfile? profile) ? profile : throw new InvalidDataException($"There is no preset '{Profile}'."),
+            WeaponAttribute = Attribute == "" ? null : Enum.Parse<AttributeType>(Attribute),
+            WeaponSkillBehaviour = Skill == "" ? null : Enum.Parse<SkillBehaviourType>(Skill),
+            SharesMedalOf = string.IsNullOrWhiteSpace(SharesMedalOf) ? null : int.Parse(SharesMedalOf),
+            UnownedCostumes = UnownedCostumes,
+            GuaranteeFeatured = GuaranteeFeatured,
+            StepUp = StepUp,
+            MaxRounds = StepUp ? MaxRounds : 0,
+            AwakeningGrant = AwakeningGrant,
+            DuplicateRankWeights = string.IsNullOrWhiteSpace(DuplicateRankWeights) ? null : [.. DuplicateRankWeights.Split(',').Select(w => int.Parse(w.Trim()))],
+            Listing = string.IsNullOrWhiteSpace(ListingAsset) ? null : new BannerListing(ListingAsset.Trim(), string.IsNullOrWhiteSpace(ListingStart) ? 0 : DateTimeOffset.Parse(ListingStart).ToUnixTimeMilliseconds(), string.IsNullOrWhiteSpace(ListingEnd) ? 0 : DateTimeOffset.Parse(ListingEnd).ToUnixTimeMilliseconds(), ListingSortOrder),
+            Featured = [.. Featured.Select(f => new FeaturedItem(f.Type, f.Id, f.Share, f.PromotionOrder))],
+            Rules = [.. Rules.Select(r => r.ToRule())],
+            ExclusiveTiers = [.. Exclusive.OrderByDescending(t => t.Rarity).ThenBy(t => t.Kind)],
+            Phases = [.. Phases.Select(p => p.ToPhase())]
+        };
+    }
+
+    private sealed class FeaturedDraft
+    {
+        public PossessionType Type { get; set; } = PossessionType.COSTUME;
+        public int Id { get; set; }
+        public double Share { get; set; } = 0.25;
+        public int PromotionOrder { get; set; }
+    }
+
+    private sealed class RuleDraft
+    {
+        public string Series { get; set; } = "";
+        public string Characters { get; set; } = "";
+        public RarityType Rarity { get; set; } = RarityType.SS_RARE;
+        public bool Exclusive { get; set; } = true;
+        public double Share { get; set; }
+        public double Weight { get; set; } = 1;
+        public string Include { get; set; } = "";
+        public string Exclude { get; set; } = "";
+
+        public FeaturedRule ToRule() => new(Ids(Series), Ids(Characters), Rarity, Exclusive, Exclusive ? 0 : Share, Ids(Include) is { Count: > 0 } include ? include : null, Ids(Exclude) is { Count: > 0 } exclude ? exclude : null, Weight);
+    }
+
+    private sealed class PhaseDraft
+    {
+        public int Slot { get; set; }
+        public PhaseKind Kind { get; set; } = PhaseKind.MULTI;
+        public PriceType PriceType { get; set; } = PriceType.GEM;
+        public int PriceId { get; set; }
+        public int Price { get; set; } = 3000;
+        public int RegularPrice { get; set; } = 3000;
+        public int Draws { get; set; } = 10;
+        public LimitScope LimitScope { get; set; }
+        public int Limit { get; set; }
+        public bool LastSlot { get; set; } = true;
+        public string Bonus { get; set; } = "";
+        public string ProfileKey { get; set; } = "";
+        public string Attribute { get; set; } = "";
+        public bool LastSlotFeatured { get; set; }
+        public bool LastSlotRules { get; set; }
+        public bool FeaturedOnly { get; set; }
+
+        public static PhaseDraft From(PhaseSetup phase) => new()
+        {
+            Slot = phase.Slot,
+            Kind = phase.Kind,
+            PriceType = phase.PriceType,
+            PriceId = phase.PriceId,
+            Price = phase.Price,
+            RegularPrice = phase.RegularPrice,
+            Draws = phase.Draws,
+            LimitScope = phase.LimitScope,
+            Limit = phase.Limit,
+            LastSlot = phase.LastSlot,
+            ProfileKey = phase.ProfileKey ?? "",
+            Attribute = phase.WeaponAttribute?.ToString() ?? "",
+            LastSlotFeatured = phase.LastSlotFeatured,
+            LastSlotRules = phase.LastSlotRules,
+            FeaturedOnly = phase.FeaturedOnly,
+            Bonus = string.Join("; ", phase.Bonuses.Select(b => $"{b.PossessionType} {b.PossessionId} {b.Count}"))
+        };
+
+        public PhaseSetup ToPhase()
+        {
+            List<BannerBonus> bonus = [];
+            foreach (string part in Bonus.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                string[] fields = part.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length != 3 || !Enum.TryParse(fields[0], out PossessionType type) || !int.TryParse(fields[1], out int id) || !int.TryParse(fields[2], out int count))
+                {
+                    throw new InvalidDataException($"Phase {Slot}: write each bonus as TYPE ID COUNT (got \"{part}\").");
+                }
+
+                bonus.Add(new BannerBonus(type, id, count));
+            }
+
+            int limit = LimitScope == LimitScope.ONCE ? 1 : LimitScope == LimitScope.NONE ? 0 : Limit;
+            return new PhaseSetup(Slot, Kind, PriceType, PriceId, Price, RegularPrice, Draws, LimitScope, limit, LastSlot, bonus.Count == 0 ? null : bonus, string.IsNullOrWhiteSpace(ProfileKey) ? null : ProfileKey.Trim(), Attribute == "" ? null : Enum.Parse<AttributeType>(Attribute), LastSlotFeatured, LastSlotRules, FeaturedOnly);
+        }
+    }
+}

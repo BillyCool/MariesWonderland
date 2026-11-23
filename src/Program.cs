@@ -5,6 +5,7 @@ using MariesWonderland.Extensions;
 using MariesWonderland.Interceptors;
 using MariesWonderland.Middleware;
 using MariesWonderland.Persistence;
+using MariesWonderland.Summons;
 using MariesWonderland.Web;
 using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.Options;
@@ -63,6 +64,9 @@ public static class Program
         ServerOptions serverOptions = app.Services.GetRequiredService<IOptions<ServerOptions>>().Value;
         EfUserPersistence userPersistence = app.Services.GetRequiredService<EfUserPersistence>();
         userPersistence.Migrate();
+        app.Services.GetRequiredService<CostumeWeaponPairStore>().Seed(CostumeWeaponPairStore.DefaultSeedPath);
+        app.Services.GetRequiredService<GeneralPoolStore>().Seed(GeneralPoolStore.DefaultSeedPath);
+        app.Services.GetRequiredService<GachaBannerStore>().Seed(GachaSeed.DefaultPath);
         UserDataStore userDataStore = app.Services.GetRequiredService<UserDataStore>();
         app.Logger.LogInformation("User database: {Path}", DataOptions.ResolvePath(serverOptions.Data.SqliteDatabase));
 

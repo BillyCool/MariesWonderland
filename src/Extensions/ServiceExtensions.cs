@@ -3,6 +3,7 @@ using MariesWonderland.Data;
 using MariesWonderland.Missions;
 using MariesWonderland.Persistence;
 using MariesWonderland.Quests;
+using MariesWonderland.Summons;
 
 namespace MariesWonderland.Extensions;
 
@@ -58,6 +59,13 @@ public static class ServiceExtensions
         services.AddSingleton(createContext);
         services.AddSingleton(new EfUserPersistence(createContext));
         services.AddSingleton<IUserPersistence>(provider => provider.GetRequiredService<EfUserPersistence>());
+        services.AddSingleton<GeneralPool>();
+        services.AddSingleton<GeneralPoolStore>();
+        services.AddSingleton<CostumeWeaponPairs>();
+        services.AddSingleton<CostumeWeaponPairStore>();
+        services.AddSingleton<GachaBanners>();
+        services.AddSingleton<GachaBannerStore>();
+        services.AddSingleton<GachaCatalogProvider>();
         services.AddSingleton<UserDataStore>();
         services.AddHostedService<IdleUserEvictor>();
         services.AddSingleton<UserDataSeeder>();

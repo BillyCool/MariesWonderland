@@ -34,7 +34,7 @@ public class GachaServiceTests
         AddBanner(masterDb, "step_up_first", StepUpFirstBannerId, sortOrder: 10);
         AddBanner(masterDb, "step_up_second", StepUpSecondBannerId, sortOrder: 9);
         AddBanner(masterDb, "common_chapter_5", ChapterBannerId, sortOrder: 30);
-        AddBanner(masterDb, "premium_missing_medal", 1111, sortOrder: 40);
+        AddBanner(masterDb, "premium_missing_medal", 1111, sortOrder: 40, daysBack: 2);
         AddBanner(masterDb, "shop_banner", 2222, sortOrder: 50, domainType: DomainType.SHOP);
 
         DarkUserMemoryDatabase userDb = CreateUserDb();
@@ -52,24 +52,28 @@ public class GachaServiceTests
             new GetGachaListRequest(),
             FakeServerCallContext.For(UserId));
 
-        // The common_ banner has no medal and isn't a box summon, so it's skipped like the banner missing its medal.
-        Assert.Equal(2, response.Gacha.Count);
+        // A shard is optional: the banner without a medal row is listed too, and so is the common_ banner that isn't a box summon.
+        // A step-up is listed as one Gacha per step (the first step's id plus the step), the way the client builds it.
+        Assert.Equal(5, response.Gacha.Count);
+        Gacha noMedal = Assert.Single(response.Gacha, gacha => gacha.GachaId == 1111);
+        Assert.Equal(0, noMedal.GachaMedalId);
 
-        Gacha stepUp = Assert.Single(response.Gacha, gacha => gacha.GachaId == StepUpGroupId);
-        Assert.Equal((int)GachaModeType.STEPUP, stepUp.GachaModeType);
-        Assert.Equal(2, stepUp.GachaPricePhase.Count);
-        Assert.False(stepUp.GachaPricePhase.Single(phase => phase.GachaPricePhaseId == StepUpGroupId * 10 + 1).IsEnabled);
-        Assert.True(stepUp.GachaPricePhase.Single(phase => phase.GachaPricePhaseId == StepUpGroupId * 10 + 2).IsEnabled);
+        List<Gacha> steps = [.. response.Gacha.Where(gacha => gacha.GachaModeType == (int)GachaModeType.STEPUP)];
+        Assert.Equal([StepUpFirstBannerId, StepUpFirstBannerId + 1], steps.Select(gacha => gacha.GachaId));
+        Assert.Equal([1, 2], steps.Select(gacha => gacha.GachaModeStepupComposition.StepNumber));
+        Assert.Equal([StepUpGroupId * 10 + 1, StepUpGroupId * 10 + 2], steps.Select(gacha => Assert.Single(gacha.GachaPricePhase).GachaPricePhaseId));
+        Assert.Equal([false, true], steps.Select(gacha => gacha.GachaPricePhase[0].IsEnabled));
 
-        GachaModeStepupComposition stepUpMode = stepUp.GachaModeStepupComposition;
+        GachaModeStepupComposition stepUpMode = steps[1].GachaModeStepupComposition;
+        Assert.Equal(StepUpGroupId, stepUpMode.GachaStepGroupId);
         Assert.Equal(2, stepUpMode.CurrentStepNumber);
-        Assert.Equal(3, stepUpMode.CurrentLoopCount);
+        Assert.Equal(4, stepUpMode.CurrentLoopCount);
 
         Gacha premium = Assert.Single(response.Gacha, gacha => gacha.GachaId == PremiumBannerId);
         Assert.Equal((int)GachaDecorationType.FESTIVAL, premium.GachaDecorationType);
-        Assert.Equal(3, premium.GachaPricePhase.Count);
+        Assert.Equal(4, premium.GachaPricePhase.Count);
 
-        Assert.DoesNotContain(response.Gacha, gacha => gacha.GachaId == ChapterBannerId);
+        Assert.DoesNotContain(response.Gacha, gacha => gacha.GachaId == 2222);
     }
 
     [Fact]
@@ -134,7 +138,6 @@ public class GachaServiceTests
         Assert.Equal(2, bannerState.StepNumber);
         Assert.Equal(0, bannerState.LoopCount);
         Assert.Equal(10, bannerState.DrawCount);
-        Assert.Equal(10, bannerState.MedalCount);
 
         Assert.All(firstResponse.GachaResult, result =>
         {
@@ -161,10 +164,32 @@ public class GachaServiceTests
         Assert.Equal(1, bannerState.StepNumber);
         Assert.Equal(1, bannerState.LoopCount);
         Assert.Equal(20, bannerState.DrawCount);
-        Assert.Equal(20, bannerState.MedalCount);
 
         GachaModeStepupComposition secondNextMode = secondResponse.NextGacha.GachaModeStepupComposition;
         Assert.Equal(1, secondNextMode.CurrentStepNumber);
+    }
+
+    [Fact]
+    public async Task Draw_StepUpBanner_RefusesAStepThatIsNotTheCurrentOne()
+    {
+        DarkMasterMemoryDatabase masterDb = new();
+        AddBanner(masterDb, "step_up_first", StepUpFirstBannerId, sortOrder: 10);
+        AddBanner(masterDb, "step_up_second", StepUpSecondBannerId, sortOrder: 9);
+        AddWeaponPoolItem(masterDb, 201, RarityType.RARE);
+        AddWeaponPoolItem(masterDb, 203, RarityType.SS_RARE);
+
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserGem.Add(new EntityIUserGem { UserId = UserId, PaidGem = 5000 });
+        GachaServiceImpl service = CreateService(masterDb, userDb);
+
+        // Step 2 is free: it can't be run before step 1, nor twice.
+        DrawRequest step2 = new() { GachaId = StepUpGroupId, GachaPricePhaseId = StepUpGroupId * 10 + 2 };
+        Assert.Empty((await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult);
+        Assert.Empty(userDb.EntityIUserWeapon);
+
+        await service.Draw(new DrawRequest { GachaId = StepUpGroupId, GachaPricePhaseId = StepUpGroupId * 10 + 1 }, FakeServerCallContext.For(UserId));
+        Assert.Equal(10, (await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult.Count);
+        Assert.Empty((await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult);   // back at step 1 after the last step
     }
 
     [Fact]
@@ -250,7 +275,7 @@ public class GachaServiceTests
     {
         UserDataStore store = new(TimeProvider.System);
         store.Set(UserId, userDb);
-        return new GachaServiceImpl(masterDb, store, gameConfig ?? new GameConfig(), new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), BoxSummonTable.Empty, TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
+        return GachaTestKit.Service(masterDb, store, gameConfig, devMode: devMode);
     }
 
     private static DarkUserMemoryDatabase CreateUserDb() => new() { UserId = UserId };
@@ -260,14 +285,17 @@ public class GachaServiceTests
         string assetName,
         int gachaId,
         int sortOrder,
-        DomainType domainType = DomainType.GACHA)
+        DomainType domainType = DomainType.GACHA,
+        int daysBack = 1)
     {
         masterDb.EntityMMomBanner.Add(new EntityMMomBanner
         {
             BannerAssetName = assetName,
             DestinationDomainId = gachaId,
             DestinationDomainType = domainType,
-            SortOrderDesc = sortOrder
+            SortOrderDesc = sortOrder,
+            StartDatetime = DateTimeOffset.UtcNow.AddDays(-daysBack).ToUnixTimeMilliseconds(),
+            EndDatetime = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds()
         });
     }
 

@@ -1,62 +1,46 @@
 ﻿using Grpc.Core;
+using MariesWonderland.Configuration;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
 using MariesWonderland.Missions;
-using MariesWonderland.Models.Entities;
 using MariesWonderland.Models.Type;
 using MariesWonderland.Proto.Banner;
 using MariesWonderland.Summons;
+using Microsoft.Extensions.Options;
 
 namespace MariesWonderland.Services;
 
-public class BannerService(UserDataStore store, DarkMasterMemoryDatabase masterDb, MissionTracker missions, BoxSummonTable boxSummons, TimeProvider timeProvider) : MariesWonderland.Proto.Banner.BannerService.BannerServiceBase
+public class BannerService(UserDataStore store, DarkMasterMemoryDatabase masterDb, MissionTracker missions, BoxSummonTable boxSummons, GachaCatalogProvider catalogs, TimeProvider timeProvider, IOptions<DevModeOptions> devMode)
+    : MariesWonderland.Proto.Banner.BannerService.BannerServiceBase
 {
-    private const int StepUpGroupDivisor = 1000;
-
     private readonly UserDataStore _store = store;
     private readonly DarkMasterMemoryDatabase _masterDb = masterDb;
     private readonly MissionTracker _missions = missions;
     private readonly BoxSummonTable _boxSummons = boxSummons;
+    private readonly GachaCatalogProvider _catalogs = catalogs;
     private readonly TimeProvider _timeProvider = timeProvider;
+    private readonly DevModeOptions _devMode = devMode.Value;
 
     /// <summary>
-    /// The summons on Mama's banner, matching the summon list: premium banners (one per step-up group) and Mama's
-    /// Dream box summons as term-limited, and the chapter summon of the furthest main chapter the user has reached.
-    /// Also takes the Cage values measured since the last report.
+    /// The summons on Mama's banner, matching the summon list (the same catalog and dates): the running premium banners
+    /// (one per step-up group) and Mama's Dream box summons as term-limited, and the chapter summon of the furthest main
+    /// chapter the user has reached. Also takes the Cage values measured since the last report.
     /// </summary>
     public override Task<GetMamaBannerResponse> GetMamaBanner(GetMamaBannerRequest request, ServerCallContext context)
     {
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(context.GetUserId());
+        long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         if (request.CageMeasurableValues is { } cage)
         {
-            _missions.RecordCageValues(userDb, cage.RunningDistanceMeters, cage.MamaTappedCount, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+            _missions.RecordCageValues(userDb, cage.RunningDistanceMeters, cage.MamaTappedCount, nowMs);
         }
 
-        HashSet<int> medalGachaIds = [.. _masterDb.EntityMGachaMedal.Select(m => m.ShopTransitionGachaId)];
-        List<GachaBanner> termLimited = [];
-        HashSet<int> seenStepUpGroups = [];
-        foreach (EntityMMomBanner banner in _masterDb.EntityMMomBanner)
-        {
-            if (banner.DestinationDomainType != DomainType.GACHA || _boxSummons.Find(banner.DestinationDomainId) != null
-                || !medalGachaIds.Contains(banner.DestinationDomainId)
-                || banner.BannerAssetName.StartsWith("portal_cage_", StringComparison.Ordinal)
-                || banner.BannerAssetName.StartsWith("recycle_", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            int gachaId = banner.DestinationDomainId;
-            if (banner.BannerAssetName.StartsWith("step_up_", StringComparison.Ordinal))
-            {
-                gachaId /= StepUpGroupDivisor;
-                if (!seenStepUpGroups.Add(gachaId))
-                {
-                    continue;
-                }
-            }
-
-            termLimited.Add(new GachaBanner { GachaLabelType = (int)GachaLabelType.PREMIUM, GachaAssetName = banner.BannerAssetName, GachaId = gachaId });
-        }
+        GachaCatalog catalog = _catalogs.Get(_masterDb, _boxSummons);
+        List<GachaBanner> termLimited = [.. catalog.Entries
+            .Where(e => e.BoxSummon == null && (_devMode.IsAllBannersEnabled || (e.StartDatetime <= nowMs && nowMs < e.EndDatetime)))
+            .DistinctBy(e => e.GachaId)
+            .OrderBy(e => e.MasterIndex)
+            .Select(e => new GachaBanner { GachaLabelType = (int)GachaLabelType.PREMIUM, GachaAssetName = e.BannerAssetName, GachaId = e.GachaId })];
 
         foreach (BoxSummon summon in _boxSummons.All.Where(b => b.Kind == BoxSummonKind.MAMAS_DREAM).OrderBy(b => b.GachaId))
         {

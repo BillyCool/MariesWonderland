@@ -241,6 +241,8 @@ public class DarkUserMemoryDatabase
 
     public List<EntitySGachaBannerState> EntitySGachaBannerState { get; set; } = [];
 
+    public List<EntitySGachaPhaseState> EntitySGachaPhaseState { get; set; } = [];
+
     public List<EntitySGachaRewardState> EntitySGachaRewardState { get; set; } = [];
 
     public List<EntitySPlayHistory> EntitySPlayHistory { get; set; } = [];

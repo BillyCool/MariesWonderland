@@ -28,7 +28,7 @@ public class BoxSummonTests(MasterDatabaseFixture fixture) : ServiceTestBase(fix
     private static BoxSummonTable RealTable => BoxSummonTable.Load(BoxSummonTable.DefaultPath);
 
     private GachaServiceImpl CreateService(UserDataStore store, BoxSummonTable table, TimeProvider time)
-        => new(MasterDb, store, GameConfig, new MissionTracker(MasterDb, new MissionCatalog(MasterDb, MissionFilterTable.Empty)), table, time, Options.Create(new DevModeOptions()));
+        => GachaTestKit.Service(MasterDb, store, GameConfig, table, time: time);
 
     private static DarkUserMemoryDatabase UserWithTickets(int ticketItemId, int count)
     {
@@ -119,8 +119,7 @@ public class BoxSummonTests(MasterDatabaseFixture fixture) : ServiceTestBase(fix
     public async Task GachaList_WithFreeGacha_BoxSummonsKeepTheirTicketPrices()
     {
         DarkUserMemoryDatabase userDb = UserWithTickets(Chapter1Ticket, 10);
-        GachaServiceImpl service = new(MasterDb, CreateStore(UserId, userDb), GameConfig, new MissionTracker(MasterDb, new MissionCatalog(MasterDb, MissionFilterTable.Empty)),
-            RealTable, new FakeTimeProvider(Now), Options.Create(new DevModeOptions { FreeGacha = true }));
+        GachaServiceImpl service = GachaTestKit.Service(MasterDb, CreateStore(UserId, userDb), GameConfig, RealTable, time: new FakeTimeProvider(Now), devMode: new DevModeOptions { FreeGacha = true });
 
         GetGachaListResponse list = await service.GetGachaList(new GetGachaListRequest(), ContextFor(UserId));
 

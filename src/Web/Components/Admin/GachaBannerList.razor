@@ -1,0 +1,252 @@
+@page "/admin/gacha/banners"
+@attribute [Authorize]
+@layout AdminLayout
+@inherits AdminPage
+@inject GachaBannerEditor Editor
+
+<PageTitle>Banners</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-2">Banners</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    What each premium banner sells and hands out: its rate preset, price phases, featured items and flags. The starting state is the seed
+    (Data/Custom/Gachas.json); a banner you changed is marked and can be put back. Changes apply to the next summon. Dates and art come from master data.
+</MudText>
+
+<MudPaper Class="pa-3 mb-3">
+    <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
+        <MudTextField @bind-Value="_search" Placeholder="Search ids and titles" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true" DebounceInterval="300" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+        <MudSelect T="string" @bind-Value="_state" Label="State" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
+            <MudSelectItem Value="@("all")">All</MudSelectItem>
+            <MudSelectItem Value="@("changed")">Changed from the seed</MudSelectItem>
+            <MudSelectItem Value="@("errors")">With errors</MudSelectItem>
+            <MudSelectItem Value="@("warnings")">With warnings</MudSelectItem>
+            <MudSelectItem Value="@("disabled")">Disabled</MudSelectItem>
+        </MudSelect>
+        <MudSpacer />
+        <MudTextField T="int" @bind-Value="_newId" Label="New banner (gacha id)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px" />
+        <MudButton Variant="Variant.Outlined" Href="@($"/admin/gacha/banners/{_newId}")" Disabled="_newId <= 0">Open</MudButton>
+    </MudStack>
+    <MudText Typo="Typo.caption" Class="mt-2">@_banners.Count banners, @_banners.Count(b => Editor.Store.IsCustomized(b)) changed from the seed, @_problems.Values.Count(p => p.Any(x => x.IsError)) with errors.</MudText>
+</MudPaper>
+
+<MudTable T="BannerSetup" Items="_banners" Filter="Matches" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" RowsPerPage="50" Class="mb-4">
+    <HeaderContent>
+        <MudTh>Banner</MudTh>
+        <MudTh>Dates</MudTh>
+        <MudTh>Rates</MudTh>
+        <MudTh>Phases</MudTh>
+        <MudTh>Featured</MudTh>
+        <MudTh>State</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        @{
+            (long start, long end) = Editor.Dates(context.GachaId);
+            List<GachaProblem> problems = _problems.GetValueOrDefault(context.GachaId) ?? [];
+        }
+        <MudTd><span class="mono">@context.GachaId</span> @context.Title</MudTd>
+        <MudTd>@Date(start) to @Date(end)</MudTd>
+        <MudTd>@context.Profile.Name</MudTd>
+        <MudTd>@PhaseSummary(context)</MudTd>
+        <MudTd>@context.Featured.Count items@(context.Rules.Count > 0 ? $", {context.Rules.Count} rules" : "")@(context.AllExclusiveTiers.Count > 0 ? ", exclusive" : "")</MudTd>
+        <MudTd>
+            @if (!context.Enabled)
+            {
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">disabled</MudChip>
+            }
+            @if (Editor.Store.IsCustomized(context))
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">changed</MudChip>
+            }
+            @if (problems.Any(p => p.IsError))
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@problems.Count(p => p.IsError) errors</MudChip>
+            }
+            else if (problems.Count > 0)
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@problems.Count warnings</MudChip>
+            }
+        </MudTd>
+        <MudTd>
+            <MudButton Size="Size.Small" Href="@($"/admin/gacha/banners/{context.GachaId}")">Edit</MudButton>
+            @if (Editor.Store.IsCustomized(context) && Editor.Store.SeedOf(context.GachaId) != null)
+            {
+                <MudButton Size="Size.Small" OnClick="() => Reset(context)">Reset</MudButton>
+            }
+        </MudTd>
+    </RowTemplate>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new int[] { 25, 50, 100, 250 }" />
+    </PagerContent>
+</MudTable>
+
+<MudPaper Class="pa-3 mb-3">
+    <MudText Typo="Typo.h6" Class="mb-1">Rate presets</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">A preset is a full rate table. Every banner that uses a preset follows its changes. Weights are relative (they don't have to add up to 100).</MudText>
+    <MudSimpleTable Dense="true" Class="mb-2">
+        <thead><tr><th>Preset</th><th>Tiers</th><th>Last slot</th><th>Banners</th><th></th></tr></thead>
+        <tbody>
+            @foreach (RateProfile profile in Editor.Current.Profiles.Values.OrderBy(p => p.Name))
+            {
+                <tr>
+                    <td><span class="mono">@profile.Name</span> @profile.Title</td>
+                    <td>@string.Join(", ", profile.Tiers.Select(t => $"{Stars(t.Rarity)} {t.Kind.ToString().ToLowerInvariant()} {t.Weight}"))</td>
+                    <td>@(profile.LastSlot == null ? "—" : $"{Stars(profile.LastSlot.Value)}+ {profile.LastSlotKind?.ToString().ToLowerInvariant()}")</td>
+                    <td>@_banners.Count(b => b.Profile.Name == profile.Name)</td>
+                    <td><MudButton Size="Size.Small" OnClick="() => EditPreset(profile)">Edit</MudButton></td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+    @if (_preset != null)
+    {
+        <MudStack Spacing="1">
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                <MudTextField @bind-Value="_preset.Name" Label="Name (a new name makes a copy)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="_preset.Title" Label="Title" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudSelect T="string" @bind-Value="_preset.LastSlot" Label="Last slot" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (string option in LastSlotOptions)
+                    {
+                        <MudSelectItem Value="@option">@option</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudStack>
+            <MudTextField @bind-Value="_preset.Tiers" Label="Tiers (RARITY KIND WEIGHT, one per line)" Lines="6" Variant="Variant.Outlined" />
+            <MudStack Row="true" Spacing="2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SavePreset">Save preset</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="ResetPreset" Disabled="!Editor.Store.SeedTable.Profiles.ContainsKey(_preset.Name)">Back to the seed</MudButton>
+                <MudTextField @bind-Value="_applyTo" Label="Apply to banners (ids, comma separated)" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudButton Variant="Variant.Outlined" OnClick="ApplyPreset">Apply</MudButton>
+                <MudButton OnClick="() => _preset = null">Close</MudButton>
+            </MudStack>
+        </MudStack>
+    }
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3">
+    <MudText Typo="Typo.h6" Class="mb-1">Import and export</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">The seed's JSON shape. Export copies every banner and preset; import saves the banners of the pasted file, only when none has an error. An imported preset identical to one of ours is reused; one whose name we use for a different table is added as "name (1)", "name (2)"... and its banners point at that.</MudText>
+    <MudStack Row="true" Spacing="2" Class="mb-2">
+        <MudButton Variant="Variant.Outlined" OnClick="() => _json = Editor.ExportAll()">Export everything</MudButton>
+        <MudButton Variant="Variant.Outlined" OnClick="Import" Disabled="string.IsNullOrWhiteSpace(_json)">Import the text below</MudButton>
+    </MudStack>
+    <MudTextField @bind-Value="_json" Lines="10" Variant="Variant.Outlined" Class="mono" />
+</MudPaper>
+
+@code {
+    private static readonly string[] LastSlotOptions = ["none", "S_RARE", "SS_RARE", "S_RARE COSTUME", "SS_RARE COSTUME", "S_RARE WEAPON", "SS_RARE WEAPON"];
+
+    private List<BannerSetup> _banners = [];
+    private Dictionary<int, List<GachaProblem>> _problems = [];
+    private string _search = "";
+    private string _state = "all";
+    private int _newId;
+    private string _json = "";
+    private PresetDraft? _preset;
+    private string _applyTo = "";
+
+    protected override void OnInitialized() => Reload();
+
+    private void Reload()
+    {
+        _banners = [.. Editor.Current.All.OrderBy(b => b.GachaId)];
+        _problems = Editor.ProblemsByBanner();
+    }
+
+    private bool Matches(BannerSetup banner)
+    {
+        List<GachaProblem> problems = _problems.GetValueOrDefault(banner.GachaId) ?? [];
+        if (_state == "changed" && !Editor.Store.IsCustomized(banner)) return false;
+        if (_state == "errors" && !problems.Any(p => p.IsError)) return false;
+        if (_state == "warnings" && !problems.Any(p => !p.IsError)) return false;
+        if (_state == "disabled" && banner.Enabled) return false;
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            string q = _search.Trim();
+            if (!banner.GachaId.ToString().Contains(q) && !banner.Title.Contains(q, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+
+    private static string Date(long ms) => ms <= 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd");
+
+    private static string Stars(RarityType rarity) => rarity switch { RarityType.SS_RARE => "4★", RarityType.S_RARE => "3★", RarityType.RARE => "2★", _ => rarity.ToString() };
+
+    private static string PhaseSummary(BannerSetup banner)
+        => string.Join(", ", banner.Phases.Select(p => $"{p.Kind.ToString().ToLowerInvariant()} {(p.PriceType == PriceType.CONSUMABLE_ITEM ? "ticket" : p.Price == 0 ? "free" : $"{p.Price}{(p.PriceType == PriceType.PAID_GEM ? " paid" : "")}")}{(p.EffectiveLimit > 0 ? $" ×{p.EffectiveLimit}{(p.LimitScope == LimitScope.PER_DAY ? "/day" : "")}" : "")}"));
+
+    private async Task Reset(BannerSetup banner)
+    {
+        if (await Confirm("Reset the banner", $"Put banner {banner.GachaId} back to the seed and drop every change made to it?", "Reset"))
+        {
+            Run(() => { Editor.Reset(banner.GachaId, null, AdminName); Reload(); }, "Back to the seed.");
+        }
+    }
+
+    private void EditPreset(RateProfile profile) => _preset = new PresetDraft
+    {
+        Name = profile.Name,
+        Title = profile.Title,
+        LastSlot = profile.LastSlot == null ? "none" : $"{profile.LastSlot}{(profile.LastSlotKind == null ? "" : " " + profile.LastSlotKind)}",
+        Tiers = string.Join("\n", profile.Tiers.Select(t => $"{t.Rarity} {t.Kind} {t.Weight.ToString(System.Globalization.CultureInfo.InvariantCulture)}"))
+    };
+
+    private void SavePreset()
+    {
+        if (_preset == null) return;
+        Run(() => { Editor.SavePreset(_preset.ToProfile(), AdminName); Reload(); }, $"Preset {_preset.Name} saved.");
+    }
+
+    private async Task ResetPreset()
+    {
+        if (_preset != null && await Confirm("Reset the preset", $"Put preset {_preset.Name} back to the seed? Every banner using it follows.", "Reset"))
+        {
+            Run(() => { Editor.Store.ResetPreset(_preset.Name); Reload(); EditPreset(Editor.Current.Profiles[_preset.Name]); }, "Back to the seed.");
+        }
+    }
+
+    private void ApplyPreset()
+    {
+        if (_preset == null) return;
+        List<int> ids = [.. _applyTo.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse)];
+        Run(() => { Editor.ApplyPreset(_preset.Name, ids, AdminName); Reload(); }, $"{ids.Count} banners use {_preset.Name}.");
+    }
+
+    private async Task Import()
+    {
+        if (await Confirm("Import banners", "Save every banner of the pasted file, replacing what those banners have now?", "Import"))
+        {
+            Run(() => { int count = Editor.Import(_json, AdminName); Reload(); Snackbar.Add($"{count} banners imported.", Severity.Success); });
+        }
+    }
+
+    private sealed class PresetDraft
+    {
+        public string Name { get; set; } = "";
+        public string Title { get; set; } = "";
+        public string LastSlot { get; set; } = "none";
+        public string Tiers { get; set; } = "";
+
+        public RateProfile ToProfile()
+        {
+            List<RateTier> tiers = [];
+            foreach (string line in Tiers.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                string[] parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length != 3 || !Enum.TryParse(parts[0], out RarityType rarity) || !Enum.TryParse(parts[1], out TierKind kind)
+                    || !double.TryParse(parts[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double weight))
+                {
+                    throw new InvalidDataException($"Write each tier as RARITY KIND WEIGHT, like \"SS_RARE COSTUME 2\" (got \"{line}\").");
+                }
+
+                tiers.Add(new RateTier(rarity, kind, weight));
+            }
+
+            string[] last = LastSlot.Split(' ');
+            RarityType? lastSlot = last[0] == "none" ? null : Enum.Parse<RarityType>(last[0]);
+            TierKind? lastKind = last.Length > 1 ? Enum.Parse<TierKind>(last[1]) : null;
+            return new RateProfile(Name.Trim(), tiers, lastSlot, lastKind, Title.Trim());
+        }
+    }
+}

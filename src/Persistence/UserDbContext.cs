@@ -3,6 +3,7 @@ using MariesWonderland.Arena;
 using MariesWonderland.Data;
 using MariesWonderland.Friends;
 using MariesWonderland.Models.Entities;
+using MariesWonderland.Summons;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -37,6 +38,15 @@ public abstract class UserDbContext(DbContextOptions options) : DbContext(option
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
     public DbSet<SaveImportRequest> SaveImports => Set<SaveImportRequest>();
     public DbSet<MasterDataEdit> MasterDataEdits => Set<MasterDataEdit>();
+    public DbSet<GeneralPoolEntry> GeneralPoolEntries => Set<GeneralPoolEntry>();
+    public DbSet<CostumeWeaponPair> CostumeWeaponPairs => Set<CostumeWeaponPair>();
+    public DbSet<GachaPresetRow> GachaPresets => Set<GachaPresetRow>();
+    public DbSet<GachaPresetTierRow> GachaPresetTiers => Set<GachaPresetTierRow>();
+    public DbSet<GachaBannerRow> GachaBanners => Set<GachaBannerRow>();
+    public DbSet<GachaBannerPhaseRow> GachaBannerPhases => Set<GachaBannerPhaseRow>();
+    public DbSet<GachaBannerPhaseBonusRow> GachaBannerPhaseBonuses => Set<GachaBannerPhaseBonusRow>();
+    public DbSet<GachaBannerFeaturedRow> GachaBannerFeatured => Set<GachaBannerFeaturedRow>();
+    public DbSet<GachaBannerRuleRow> GachaBannerRules => Set<GachaBannerRuleRow>();
 
     private static readonly MethodInfo ConfigureJsonMethod = typeof(UserDbContext).GetMethod(nameof(ConfigureJson), BindingFlags.NonPublic | BindingFlags.Static)!;
 
@@ -138,6 +148,62 @@ public abstract class UserDbContext(DbContextOptions options) : DbContext(option
             entity.HasIndex(t => t.ExpiresAt);
         });
 
+        // The gacha general pool: one row per seeded or customized costume and weapon (Summons/GeneralPoolStore).
+        modelBuilder.Entity<GeneralPoolEntry>(entity =>
+        {
+            entity.ToTable("GeneralPoolEntries");
+            entity.HasKey(e => new { e.PossessionType, e.PossessionId });
+        });
+
+        // The weapon each costume comes with (Summons/CostumeWeaponPairStore).
+        modelBuilder.Entity<CostumeWeaponPair>(entity =>
+        {
+            entity.ToTable("CostumeWeaponPairs");
+            entity.HasKey(p => p.CostumeId);
+            entity.Property(p => p.CostumeId).ValueGeneratedNever();
+        });
+
+        // Gacha rate presets and banner setups (Summons/GachaBannerStore): a banner and its child rows form one aggregate.
+        modelBuilder.Entity<GachaPresetRow>(entity =>
+        {
+            entity.ToTable("GachaPresets");
+            entity.HasKey(p => p.Key);
+        });
+        modelBuilder.Entity<GachaPresetTierRow>(entity =>
+        {
+            entity.ToTable("GachaPresetTiers");
+            entity.HasKey(t => new { t.PresetKey, t.Rarity, t.Kind });
+        });
+        modelBuilder.Entity<GachaBannerRow>(entity =>
+        {
+            entity.ToTable("GachaBanners");
+            entity.HasKey(b => new { b.GachaId, b.Mode });
+            ConfigureJson<List<string>>(entity, nameof(GachaBannerRow.ExclusiveTiers));
+        });
+        modelBuilder.Entity<GachaBannerPhaseRow>(entity =>
+        {
+            entity.ToTable("GachaBannerPhases");
+            entity.HasKey(p => new { p.GachaId, p.Mode, p.Slot });
+        });
+        modelBuilder.Entity<GachaBannerPhaseBonusRow>(entity =>
+        {
+            entity.ToTable("GachaBannerPhaseBonuses");
+            entity.HasKey(b => new { b.GachaId, b.Mode, b.Slot, b.SortOrder });
+        });
+        modelBuilder.Entity<GachaBannerFeaturedRow>(entity =>
+        {
+            entity.ToTable("GachaBannerFeatured");
+            entity.HasKey(f => new { f.GachaId, f.Mode, f.PossessionType, f.PossessionId });
+        });
+        modelBuilder.Entity<GachaBannerRuleRow>(entity =>
+        {
+            entity.ToTable("GachaBannerRules");
+            entity.HasKey(r => new { r.GachaId, r.Mode, r.SortOrder });
+            ConfigureJson<List<int>>(entity, nameof(GachaBannerRuleRow.Series));
+            ConfigureJson<List<int>>(entity, nameof(GachaBannerRuleRow.Characters));
+            ConfigureJson<List<int>>(entity, nameof(GachaBannerRuleRow.Include));
+            ConfigureJson<List<int>>(entity, nameof(GachaBannerRuleRow.Exclude));
+        });
         modelBuilder.Entity<ServerSetting>(entity =>
         {
             entity.ToTable("ServerSettings");

@@ -1,0 +1,204 @@
+@page "/admin/gacha/pool"
+@attribute [Authorize]
+@layout AdminLayout
+@inherits AdminPage
+@inject GeneralPoolStore Pool
+@inject GeneralPoolCatalog Catalog
+@inject MasterDataHolder MasterData
+@inject AccountStore Accounts
+
+<PageTitle>General pool</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-2">General pool</MudText>
+<MudText Typo="Typo.body2" Class="mb-3">
+    What a summon banner draws its non-featured items from. A banner's own featured items always count, whatever is switched here.
+    A weapon that comes with a costume follows the costume. The starting state is the game's pool: dedicated series (Summer, Celebratory, Abyssal and so on),
+    crossover costumes and freebies (event shop and reward items) are out. Changes apply to the next summon.
+</MudText>
+
+<MudPaper Class="pa-3 mb-3">
+    <MudText Typo="Typo.h6" Class="mb-1">Weapon refresh</MudText>
+    <MudText Typo="Typo.body2" Class="mb-2">
+        The real game refreshed its weapons every 6 months: an item released after the last refresh was not in the general pool until the next one. Off by default (0 months).
+    </MudText>
+    <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
+        <MudNumericField T="int" @bind-Value="_months" Label="Months between refreshes (0 = off)" Min="0" Max="60" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:260px" />
+        <MudTextField T="string" @bind-Value="_from" Label="Counting from (UTC)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:260px" HelperText="e.g. 2021-07-28T22:00:00Z" />
+        <MudButton Variant="Variant.Outlined" OnClick="SaveRefresh">Save</MudButton>
+    </MudStack>
+</MudPaper>
+
+<MudPaper Class="pa-3 mb-3">
+    <MudStack Row="true" AlignItems="AlignItems.End" Wrap="Wrap.Wrap" Spacing="2">
+        <MudTextField @bind-Value="_search" Placeholder="Search names and ids" Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      Immediate="true" DebounceInterval="300" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:260px" />
+        <MudSelect T="string" @bind-Value="_kind" Label="Kind" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px">
+            <MudSelectItem Value="@("all")">Costumes and weapons</MudSelectItem>
+            <MudSelectItem Value="@("costume")">Costumes</MudSelectItem>
+            <MudSelectItem Value="@("weapon")">Weapons without a costume</MudSelectItem>
+        </MudSelect>
+        <MudSelect T="string" @bind-Value="_state" Label="State" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px">
+            <MudSelectItem Value="@("all")">All</MudSelectItem>
+            <MudSelectItem Value="@("in")">In the pool</MudSelectItem>
+            <MudSelectItem Value="@("out")">Out of the pool</MudSelectItem>
+            <MudSelectItem Value="@("changed")">Changed from the default</MudSelectItem>
+        </MudSelect>
+        <MudSpacer />
+        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="ResetAll">Reset everything to the defaults</MudButton>
+    </MudStack>
+    <MudText Typo="Typo.caption" Class="mt-2">@Summary()</MudText>
+</MudPaper>
+
+<MudTable T="GeneralPoolItem" Items="_items" Filter="Matches" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" RowsPerPage="50" Class="mb-4">
+    <HeaderContent>
+        <MudTh>In the pool</MudTh>
+        <MudTh>Name</MudTh>
+        <MudTh>Kind</MudTh>
+        <MudTh>Released</MudTh>
+        <MudTh>Default and reason</MudTh>
+        <MudTh></MudTh>
+    </HeaderContent>
+    <RowTemplate>
+        @{
+            GeneralPoolEntry? entry = Entry(context);
+            bool inPool = entry == null || entry.InPool;
+        }
+        <MudTd><MudSwitch T="bool" Value="inPool" ValueChanged="@(v => Toggle(context, v))" Color="Color.Success" /></MudTd>
+        <MudTd>
+            @context.Name <span class="mono">(@context.Id)</span> @Stars(context.Rarity)
+            @if (context.PairedWeaponName != null)
+            {
+                <div class="mud-typography-caption">comes with @context.PairedWeaponName</div>
+            }
+        </MudTd>
+        <MudTd>@(context.Type == PossessionType.COSTUME ? "Costume" : "Weapon")</MudTd>
+        <MudTd>@(context.Released?.ToLocalTime().ToString("yyyy-MM-dd") ?? "—")</MudTd>
+        <MudTd>
+            @if (Pool.SeedReason(context.Type, context.Id) is { } reason)
+            {
+                <span>Out by default: @(reason == "" ? "no reason given" : reason)</span>
+            }
+            else
+            {
+                <span>In by default</span>
+            }
+            @if (entry != null && Pool.IsCustomized(entry))
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">changed</MudChip>
+            }
+            @if (entry is { AdminNote: not "" })
+            {
+                <div class="mud-typography-caption">Note: @entry.AdminNote</div>
+            }
+        </MudTd>
+        <MudTd>
+            @if (entry != null && Pool.IsCustomized(entry))
+            {
+                <MudButton Size="Size.Small" OnClick="() => ResetOne(context)">Reset</MudButton>
+            }
+        </MudTd>
+    </RowTemplate>
+    <PagerContent>
+        <MudTablePager PageSizeOptions="new int[] { 25, 50, 100, 250 }" />
+    </PagerContent>
+</MudTable>
+
+@code {
+    private List<GeneralPoolItem> _items = [];
+    private Dictionary<(PossessionType, int), GeneralPoolEntry> _entries = [];
+    private string _search = "";
+    private string _kind = "all";
+    private string _state = "all";
+    private int _months;
+    private string _from = "";
+
+    protected override void OnInitialized()
+    {
+        _items = [.. Catalog.Build(MasterData.Current.Database).OrderBy(i => i.Type).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Id)];
+        Reload();
+        (DateTimeOffset from, int months) = Pool.Refresh();
+        _months = months;
+        _from = from.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private void Reload() => _entries = Pool.Entries().ToDictionary(e => ((PossessionType)e.PossessionType, e.PossessionId));
+
+    private GeneralPoolEntry? Entry(GeneralPoolItem item) => _entries.GetValueOrDefault((item.Type, item.Id));
+
+    private bool IsIn(GeneralPoolItem item) => Entry(item) is not { InPool: false };
+
+    private static string Stars(RarityType rarity) => rarity switch { RarityType.SS_RARE => "4★", RarityType.S_RARE => "3★", RarityType.RARE => "2★", _ => "" };
+
+    private bool Matches(GeneralPoolItem item)
+    {
+        if (_kind == "costume" && item.Type != PossessionType.COSTUME) return false;
+        if (_kind == "weapon" && item.Type != PossessionType.WEAPON) return false;
+        GeneralPoolEntry? entry = Entry(item);
+        if (_state == "in" && !IsIn(item)) return false;
+        if (_state == "out" && IsIn(item)) return false;
+        if (_state == "changed" && (entry == null || !Pool.IsCustomized(entry))) return false;
+        if (!string.IsNullOrWhiteSpace(_search))
+        {
+            string q = _search.Trim();
+            if (!item.Name.Contains(q, StringComparison.OrdinalIgnoreCase) && !item.Id.ToString().Contains(q) && item.PairedWeaponName?.Contains(q, StringComparison.OrdinalIgnoreCase) != true) return false;
+        }
+        return true;
+    }
+
+    private string Summary()
+    {
+        int costumes = _items.Count(i => i.Type == PossessionType.COSTUME);
+        int weapons = _items.Count - costumes;
+        int out_ = _items.Count(i => !IsIn(i));
+        int changed = _entries.Values.Count(Pool.IsCustomized);
+        return $"{costumes} costumes and {weapons} weapons without a costume are listed; {_items.Count - out_} in the pool, {out_} out, {changed} changed from the default.";
+    }
+
+    private void Toggle(GeneralPoolItem item, bool inPool)
+    {
+        Run(() =>
+        {
+            Pool.Set(item.Type, item.Id, inPool);
+            Accounts.Audit(AdminName, "gacha.pool", $"{item.Type} {item.Id} {item.Name}: {(inPool ? "in" : "out")}");
+            Reload();
+        });
+    }
+
+    private void ResetOne(GeneralPoolItem item)
+    {
+        Run(() =>
+        {
+            Pool.Reset(item.Type, item.Id);
+            Accounts.Audit(AdminName, "gacha.pool-reset", $"{item.Type} {item.Id} {item.Name}");
+            Reload();
+        }, "Back to the default.");
+    }
+
+    private async Task ResetAll()
+    {
+        if (await Confirm("Reset the general pool", "Put every costume and weapon back to the default and remove every change you made?", "Reset"))
+        {
+            Run(() =>
+            {
+                Pool.Reset();
+                Accounts.Audit(AdminName, "gacha.pool-reset", "everything");
+                Reload();
+            }, "Everything is back to the defaults.");
+        }
+    }
+
+    private void SaveRefresh()
+    {
+        if (!DateTimeOffset.TryParse(_from, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset from))
+        {
+            Snackbar.Add("Write the start as a date, like 2021-07-28T22:00:00Z.", Severity.Warning);
+            return;
+        }
+
+        Run(() =>
+        {
+            Pool.SetRefresh(_months, from);
+            Accounts.Audit(AdminName, "gacha.pool-refresh", _months == 0 ? "off" : $"every {_months} months from {from:u}");
+        }, _months == 0 ? "The weapon refresh is off." : $"Weapons refresh every {_months} months.");
+    }
+}

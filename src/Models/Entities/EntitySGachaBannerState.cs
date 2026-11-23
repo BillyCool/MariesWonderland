@@ -13,8 +13,6 @@ public class EntitySGachaBannerState : IUserEntity
 
     public int DrawCount { get; set; }
 
-    public int MedalCount { get; set; }
-
     public int StepNumber { get; set; }
 
     public int LoopCount { get; set; }
