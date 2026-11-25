@@ -11,59 +11,33 @@ using BannerServiceImpl = MariesWonderland.Services.BannerService;
 
 namespace MariesWonderland.Tests.Services;
 
+/// <summary>
+/// Mama's banner: the summons master data promotes (<c>m_mom_banner</c>), not every banner of the summon list. A promotion
+/// shows while it runs and its summon is listed and running, with the promotion's art, highest sort order first.
+/// </summary>
 public class BannerServiceTests
 {
     private const long UserId = 1L;
 
     [Fact]
-    public async Task GetMamaBanner_FiltersUnsupportedBannersAndListsMamasDreamAsEvent()
+    public async Task GetMamaBanner_ShowsOnlyThePromotedSummons_WithThePromotionsArtAndOrder_AndMamasDreamAsEvent()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
-        AddMedal(masterDb, 1001);
-        AddMedal(masterDb, 1002);
-        AddMedal(masterDb, 1004);
-        AddMedal(masterDb, 1005);
+        AddPromotion(masterDb, "promo_1001", 1001, sortOrder: 20);
+        AddPromotion(masterDb, "promo_1002", 1002, sortOrder: 30);
+        AddPromotion(masterDb, "common_200003", 200003, sortOrder: 10);
+        AddPromotion(masterDb, "promo_unrecorded", 4444, sortOrder: 40);
+        AddPromotion(masterDb, "shop_banner", 1003, sortOrder: 50, DomainType.SHOP);
 
-        AddBanner(masterDb, "limited_premium", 1001);
-        AddBanner(masterDb, "another_limited", 1002);
-        AddBanner(masterDb, "common_200003", 200003);
-        AddBanner(masterDb, "missing_medal", 1003);
-        AddBanner(masterDb, "portal_cage_hidden", 1004);
-        AddBanner(masterDb, "recycle_hidden", 1005);
-        AddBanner(masterDb, "shop_banner", 9999, DomainType.SHOP);
+        // 1003 is a running banner of the summon list that was never promoted.
+        GachaTable records = Records(Listed(1001), Listed(1002), Listed(1003));
+        BannerServiceImpl service = CreateService(masterDb, records, new BoxSummonTable([Summon(200003, BoxSummonKind.MAMAS_DREAM, "common_200003", 0)]));
 
-        BannerServiceImpl service = CreateService(masterDb, new BoxSummonTable([Summon(200003, BoxSummonKind.MAMAS_DREAM, "common_200003", 0)]));
-
-        GetMamaBannerResponse response = await service.GetMamaBanner(
-            new GetMamaBannerRequest(),
-            FakeServerCallContext.For(UserId));
+        GetMamaBannerResponse response = await service.GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
 
         Assert.False(response.IsExistUnreadPop);
-        Assert.Collection(
-            response.TermLimitedGacha,
-            banner =>
-            {
-                Assert.Equal("limited_premium", banner.GachaAssetName);
-                Assert.Equal(1001, banner.GachaId);
-                Assert.Equal((int)GachaLabelType.PREMIUM, banner.GachaLabelType);
-            },
-            banner =>
-            {
-                Assert.Equal("another_limited", banner.GachaAssetName);
-                Assert.Equal(1002, banner.GachaId);
-                Assert.Equal((int)GachaLabelType.PREMIUM, banner.GachaLabelType);
-            },
-            banner =>
-            {
-                Assert.Equal("missing_medal", banner.GachaAssetName);
-                Assert.Equal(1003, banner.GachaId);
-            },
-            banner =>
-            {
-                Assert.Equal("common_200003", banner.GachaAssetName);
-                Assert.Equal(200003, banner.GachaId);
-                Assert.Equal((int)GachaLabelType.EVENT, banner.GachaLabelType);
-            });
+        Assert.Equal([(1002, "promo_1002"), (1001, "promo_1001"), (200003, "common_200003")], response.TermLimitedGacha.Select(b => (b.GachaId, b.GachaAssetName)));
+        Assert.Equal([(int)GachaLabelType.PREMIUM, (int)GachaLabelType.PREMIUM, (int)GachaLabelType.EVENT], response.TermLimitedGacha.Select(b => b.GachaLabelType));
         Assert.Null(response.LatestChapterGacha);
     }
 
@@ -86,7 +60,7 @@ public class BannerServiceTests
         userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = UserId, QuestId = 20001 });
         userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = UserId, QuestId = 30001 });
 
-        GetMamaBannerResponse response = await CreateService(masterDb, summons, store).GetMamaBanner(
+        GetMamaBannerResponse response = await CreateService(masterDb, GachaTable.Empty, summons, store).GetMamaBanner(
             new GetMamaBannerRequest(),
             FakeServerCallContext.For(UserId));
 
@@ -98,79 +72,50 @@ public class BannerServiceTests
     }
 
     [Fact]
-    public async Task GetMamaBanner_DeduplicatesStepUpBannersByGroupId()
+    public async Task GetMamaBanner_ASummonPromotedTwiceIsShownOnce_AndAStepUpByItsOwnId()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
-        AddMedal(masterDb, 562001);
-        AddMedal(masterDb, 562002);
-        AddMedal(masterDb, 563001);
+        AddPromotion(masterDb, "promo_low", 1001, sortOrder: 10);
+        AddPromotion(masterDb, "promo_high", 1001, sortOrder: 20);
+        AddPromotion(masterDb, "step_up_562001", 562001, sortOrder: 5);
 
-        AddBanner(masterDb, "step_up_first", 562001);
-        AddBanner(masterDb, "step_up_duplicate", 562002);
-        AddBanner(masterDb, "step_up_other_group", 563001);
+        BannerSetup stepUp = Listed(562001) with { StepUp = true, Phases = [new(1, PhaseKind.MULTI, PriceType.PAID_GEM, 0, 3000, 3000, 10), new(2, PhaseKind.MULTI, PriceType.PAID_GEM, 0, 3000, 3000, 10)] };
+        GetMamaBannerResponse response = await CreateService(masterDb, Records(Listed(1001), stepUp)).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
 
-        BannerServiceImpl service = CreateService(masterDb);
-
-        GetMamaBannerResponse response = await service.GetMamaBanner(
-            new GetMamaBannerRequest(),
-            FakeServerCallContext.For(UserId));
-
-        Assert.Null(response.LatestChapterGacha);
-        Assert.Collection(
-            response.TermLimitedGacha,
-            banner =>
-            {
-                Assert.Equal("step_up_first", banner.GachaAssetName);
-                Assert.Equal(562, banner.GachaId);
-            },
-            banner =>
-            {
-                Assert.Equal("step_up_other_group", banner.GachaAssetName);
-                Assert.Equal(563, banner.GachaId);
-            });
+        Assert.Equal([(1001, "promo_high"), (562001, "step_up_562001")], response.TermLimitedGacha.Select(b => (b.GachaId, b.GachaAssetName)));
     }
 
     [Fact]
-    public async Task GetMamaBanner_ExcludedBanners_AreSkippedButOneWithoutAMedalIsListed()
+    public async Task GetMamaBanner_ShowsAPromotionOnlyWhileItAndItsBannerRun_UnlessAllBannersIsOn()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
-        AddMedal(masterDb, 7001);
-        AddMedal(masterDb, 7002);
-
-        AddBanner(masterDb, "portal_cage_hidden", 7001);
-        AddBanner(masterDb, "recycle_hidden", 7002);
-        AddBanner(masterDb, "missing_medal", 7003);
-        AddBanner(masterDb, "shop_banner", 7004, DomainType.SHOP);
-
-        BannerServiceImpl service = CreateService(masterDb);
-
-        GetMamaBannerResponse response = await service.GetMamaBanner(
-            new GetMamaBannerRequest(),
-            FakeServerCallContext.For(UserId));
-
-        // A shard is optional, so the banner without a medal row is still listed.
-        GachaBanner banner = Assert.Single(response.TermLimitedGacha);
-        Assert.Equal("missing_medal", banner.GachaAssetName);
-        Assert.Null(response.LatestChapterGacha);
-        Assert.False(response.IsExistUnreadPop);
-    }
-
-    [Fact]
-    public async Task GetMamaBanner_ListsOnlyRunningBanners_LikeTheSummonList()
-    {
-        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
-        AddBanner(masterDb, "limited_running", 1001);
-        AddBanner(masterDb, "limited_ended", 1002);
+        AddPromotion(masterDb, "promo_running", 1001, sortOrder: 30);
+        AddPromotion(masterDb, "promo_ended", 1002, sortOrder: 20);
         masterDb.EntityMMomBanner[^1].EndDatetime = DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeMilliseconds();
+        AddPromotion(masterDb, "promo_of_an_ended_banner", 1003, sortOrder: 10);
 
-        GetMamaBannerResponse response = await CreateService(masterDb).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
+        long ended = DateTimeOffset.UtcNow.AddDays(-2).ToUnixTimeMilliseconds();
+        GachaTable records = Records(Listed(1001), Listed(1002), Listed(1003) with { Listing = new BannerListing("limited_1003", ended - 86_400_000, ended) });
 
-        Assert.Equal(["limited_running"], response.TermLimitedGacha.Select(b => b.GachaAssetName));
+        GetMamaBannerResponse response = await CreateService(masterDb, records).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
+        GetMamaBannerResponse all = await CreateService(masterDb, records, devMode: new DevModeOptions { AllBanners = true }).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
+
+        Assert.Equal(["promo_running"], response.TermLimitedGacha.Select(b => b.GachaAssetName));
+        Assert.Equal(["promo_running", "promo_ended", "promo_of_an_ended_banner"], all.TermLimitedGacha.Select(b => b.GachaAssetName));
     }
 
-    private static BannerServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, BoxSummonTable? summons = null, UserDataStore? store = null)
+    private static BannerServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, GachaTable records, BoxSummonTable? summons = null, UserDataStore? store = null, DevModeOptions? devMode = null)
         => new(store ?? new UserDataStore(TimeProvider.System), masterDb, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)),
-            summons ?? BoxSummonTable.Empty, GachaTestKit.Catalogs(masterDb), TimeProvider.System, Options.Create(new DevModeOptions()));
+            summons ?? BoxSummonTable.Empty, GachaTestKit.Catalogs(masterDb, records, listPromotions: false), TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
+
+    private static GachaTable Records(params BannerSetup[] setups) => new(setups);
+
+    /// <summary>A banner of the summon list running from yesterday to tomorrow.</summary>
+    private static BannerSetup Listed(int gachaId) => new()
+    {
+        GachaId = gachaId,
+        Listing = new BannerListing($"limited_{gachaId}", DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeMilliseconds(), DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds())
+    };
 
     private static BoxSummon Summon(int gachaId, BoxSummonKind kind, string assetName, int mainQuestChapterId)
         => new(gachaId, kind, assetName, 0, mainQuestChapterId, new BoxSummonPool("pool", [], []));
@@ -184,25 +129,15 @@ public class BannerServiceTests
 
     private static DarkMasterMemoryDatabase CreateMasterDb() => new();
 
-    private static void AddMedal(DarkMasterMemoryDatabase masterDb, int gachaId)
-    {
-        masterDb.EntityMGachaMedal.Add(new EntityMGachaMedal
-        {
-            ShopTransitionGachaId = gachaId
-        });
-    }
-
-    private static void AddBanner(
-        DarkMasterMemoryDatabase masterDb,
-        string assetName,
-        int gachaId,
-        DomainType domainType = DomainType.GACHA)
+    /// <summary>A promotion on Mama's banner (an <c>m_mom_banner</c> row) running from yesterday to tomorrow.</summary>
+    private static void AddPromotion(DarkMasterMemoryDatabase masterDb, string assetName, int gachaId, int sortOrder, DomainType domainType = DomainType.GACHA)
     {
         masterDb.EntityMMomBanner.Add(new EntityMMomBanner
         {
             DestinationDomainType = domainType,
             DestinationDomainId = gachaId,
             BannerAssetName = assetName,
+            SortOrderDesc = sortOrder,
             StartDatetime = DateTimeOffset.UtcNow.AddDays(-1).ToUnixTimeMilliseconds(),
             EndDatetime = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeMilliseconds()
         });

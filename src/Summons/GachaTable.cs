@@ -197,7 +197,7 @@ public sealed record BannerSetup
     /// <summary>Relative odds of a duplicate costume's rank 1 to 5 (5 numbers); null = equal.</summary>
     public IReadOnlyList<int>? DuplicateRankWeights { get; init; }
 
-    /// <summary>How the banner is listed when master data has no banner row (<c>m_mom_banner</c>) for it; null = master data's row is the listing.</summary>
+    /// <summary>How the banner is listed on the summon screen (art, dates, place); null = not listed.</summary>
     public BannerListing? Listing { get; init; }
 
     /// <summary>A step-up banner: the phases are steps 1 to n.</summary>

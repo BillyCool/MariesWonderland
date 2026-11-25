@@ -21,13 +21,24 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
     public SummonItems Items => catalogs.ItemsFor(MasterDb);
 
     /// <summary>Every problem of a setup (errors keep it from being saved).</summary>
-    public List<GachaProblem> Validate(BannerSetup setup) => GachaCatalog.Validate(Items, setup, catalogs.GeneralPool.Current, catalogs.Pairs.Current);
-
-    /// <summary>The setup's effective odds per tier and per item, with the pools it would have.</summary>
-    public (List<GachaCatalog.TierRate> Tiers, List<GachaCatalog.ItemRate> Items) Preview(BannerSetup setup)
+    public List<GachaProblem> Validate(BannerSetup setup)
     {
-        BannerPools pools = GachaCatalog.BuildPools(Items, setup, setup.Listing?.Start ?? Items.BannerStart.GetValueOrDefault(setup.GachaId), catalogs.GeneralPool.Current, catalogs.Pairs.Current);
-        return GachaCatalog.RatesOf(setup, pools);
+        List<GachaProblem> problems = GachaCatalog.Validate(Items, setup, catalogs.GeneralPool.Current, catalogs.Pairs.Current);
+        HashSet<string> presets = [.. Current.Profiles.Keys, setup.Profile.Name];
+        problems.AddRange(GachaSeed.CheckPhaseProfiles(setup, presets).Select(m => new GachaProblem(setup.GachaId, true, m)));
+        return problems;
+    }
+
+    /// <summary>
+    /// The setup's effective odds per tier and per item, with the pools it would have; for a step-up, those of one step
+    /// (<paramref name="slot"/>, its own preset, element, "featured only" pools and held slot), the way the draw rolls it.
+    /// </summary>
+    public (List<GachaCatalog.TierRate> Tiers, List<GachaCatalog.ItemRate> Items) Preview(BannerSetup setup, int? slot = null)
+    {
+        PricePhase? phase = setup.Phases.FirstOrDefault(p => p.Slot == slot) is { } step ? GachaCatalog.PhaseOf(setup.GachaId, step, setup, Current.Profiles) : null;
+        BannerSetup built = GachaCatalog.ForPhase(setup, phase?.WeaponAttribute, phase?.FeaturedOnly ?? false);
+        BannerPools pools = GachaCatalog.BuildPools(Items, built, setup.Listing?.Start ?? Items.BannerStart.GetValueOrDefault(setup.GachaId), catalogs.GeneralPool.Current, catalogs.Pairs.Current);
+        return GachaCatalog.RatesOf(setup, phase, pools);
     }
 
     /// <summary>The problems of every banner, for the list.</summary>

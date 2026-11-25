@@ -121,7 +121,8 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
     /// <summary>Saves a banner (replacing all its rows); the caller has validated it.</summary>
     public void Save(BannerSetup setup, string by)
     {
-        List<string> errors = [.. GachaSeed.CheckProfile(setup.Profile), .. GachaSeed.CheckBanner(setup)];
+        HashSet<string> presets = [.. banners.Current.Profiles.Keys, setup.Profile.Name];
+        List<string> errors = [.. GachaSeed.CheckProfile(setup.Profile), .. GachaSeed.CheckBanner(setup), .. GachaSeed.CheckPhaseProfiles(setup, presets)];
         if (errors.Count > 0)
         {
             throw new InvalidDataException(string.Join(" ", errors));

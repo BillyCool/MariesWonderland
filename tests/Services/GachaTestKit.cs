@@ -29,8 +29,29 @@ internal static class GachaTestKit
         return new CostumeWeaponPairs(pairs);
     }
 
-    public static GachaCatalogProvider Catalogs(DarkMasterMemoryDatabase db, GachaTable? gachas = null, GeneralPool? pool = null, CostumeWeaponPairs? pairs = null)
-        => new(new GachaBanners(gachas ?? GachaTable.Empty), pool ?? new GeneralPool(), pairs ?? PairsFromShop(db));
+    /// <summary>The catalogs over a test master database; <paramref name="listPromotions"/> lists its promoted summons (see <see cref="ListedLikeTheirPromotions"/>).</summary>
+    public static GachaCatalogProvider Catalogs(DarkMasterMemoryDatabase db, GachaTable? gachas = null, GeneralPool? pool = null, CostumeWeaponPairs? pairs = null, bool listPromotions = true)
+        => new(new GachaBanners(listPromotions ? ListedLikeTheirPromotions(gachas ?? GachaTable.Empty, db) : gachas ?? GachaTable.Empty), pool ?? new GeneralPool(), pairs ?? PairsFromShop(db));
+
+    /// <summary>
+    /// A shorthand for the tests: a summon a test master database promotes (an <c>m_mom_banner</c> row) and the table doesn't
+    /// list gets a record listed with that promotion's art, dates and order, so a test can make "a banner running these
+    /// days" with one row. The summon list itself only ever lists records.
+    /// </summary>
+    public static GachaTable ListedLikeTheirPromotions(GachaTable table, DarkMasterMemoryDatabase db)
+    {
+        Dictionary<int, BannerSetup> setups = table.All.ToDictionary(s => s.GachaId);
+        foreach (EntityMMomBanner row in db.EntityMMomBanner.Where(b => b.DestinationDomainType == DomainType.GACHA))
+        {
+            BannerSetup setup = setups.GetValueOrDefault(row.DestinationDomainId) ?? table.SetupOf(row.DestinationDomainId);
+            if (setup.Listing == null)
+            {
+                setups[row.DestinationDomainId] = setup with { Listing = new BannerListing(row.BannerAssetName, row.StartDatetime, row.EndDatetime, row.SortOrderDesc) };
+            }
+        }
+
+        return new GachaTable(setups.Values, table.Profiles, table.PhasePresetsByName);
+    }
 
     public static GachaServiceImpl Service(DarkMasterMemoryDatabase masterDb, UserDataStore store, GameConfig? config = null, BoxSummonTable? boxes = null, GachaTable? gachas = null,
         GeneralPool? pool = null, TimeProvider? time = null, DevModeOptions? devMode = null, CostumeWeaponPairs? pairs = null)

@@ -12378,13 +12378,10 @@
       "gachaId": 543,
       "title": "Reverie's Garb Summons",
       "source": "ADMIN",
-      "rules": [
+      "exclusive": [
         {
-          "series": [
-            21
-          ],
           "rarity": "SS_RARE",
-          "exclusive": true
+          "kind": "COSTUME"
         }
       ],
       "sharesMedalOf": 578001,
@@ -12398,22 +12395,22 @@
         {
           "type": "COSTUME",
           "id": 31029,
-          "share": 0.2
+          "share": 0.25
         },
         {
           "type": "COSTUME",
           "id": 33027,
-          "share": 0.2
+          "share": 0.25
         },
         {
           "type": "COSTUME",
           "id": 35031,
-          "share": 0.2
+          "share": 0.25
         },
         {
           "type": "COSTUME",
           "id": 32030,
-          "share": 0.2
+          "share": 0.25
         }
       ]
     },
@@ -23202,7 +23199,7 @@
       }
     },
     {
-      "gachaId": 501001,
+      "gachaId": 9000016,
       "title": "Black Friday Multi-Step Summons",
       "source": "ADMIN",
       "stepUp": true,
@@ -23313,7 +23310,7 @@
       }
     },
     {
-      "gachaId": 503001,
+      "gachaId": 9000035,
       "title": "Yuletide Wishes Summons - Paid Only: Multi-Step",
       "source": "ADMIN",
       "stepUp": true,
@@ -23413,7 +23410,7 @@
       }
     },
     {
-      "gachaId": 505001,
+      "gachaId": 9000041,
       "title": "New Year's Luck of the Draw Summons - Paid Only: Multi-Step",
       "source": "ADMIN",
       "stepUp": true,
@@ -23435,7 +23432,6 @@
           "share": 0.25
         }
       ],
-      "sharesMedalOf": 9000041,
       "phases": [
         {
           "slot": 1,
@@ -24016,7 +24012,7 @@
       "sharesMedalOf": 145
     },
     {
-      "gachaId": 511001,
+      "gachaId": 9000086,
       "title": "Anniversary Guaranteed Summons - Paid Gems Only",
       "source": "ADMIN",
       "stepUp": true,
@@ -29719,7 +29715,7 @@
       }
     },
     {
-      "gachaId": 900001,
+      "gachaId": 9000054,
       "title": "Subjugation Multi-Step Summons",
       "source": "ADMIN",
       "stepUp": true,
@@ -29835,7 +29831,7 @@
       }
     },
     {
-      "gachaId": 900006,
+      "gachaId": 9000073,
       "title": "English Half-Year Anniversary",
       "source": "ADMIN",
       "stepUp": true,

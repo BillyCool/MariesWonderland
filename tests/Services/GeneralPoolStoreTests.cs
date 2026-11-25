@@ -198,5 +198,14 @@ public sealed class GeneralPoolStoreTests : IDisposable
         Assert.NotNull(banners.Current.Find(9));
         store.Delete(9);
         Assert.Null(banners.Current.Find(9));
+
+        // A step that names a rate preset the server doesn't have is refused, and the banner stays as it was; a real one saves.
+        BannerSetup eight = banners.Current.Find(8)!;
+        PhaseSetup step = eight.Phases.Single();
+        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => store.Save(eight with { Phases = [step with { ProfileKey = "boostd" }] }, "admin"));
+        Assert.Contains("'boostd'", refused.Message);
+        Assert.Null(banners.Current.Find(8)!.Phases.Single().ProfileKey);
+        store.Save(eight with { Phases = [step with { ProfileKey = "standard" }] }, "admin");
+        Assert.Equal("standard", banners.Current.Find(8)!.Phases.Single().ProfileKey);
     }
 }

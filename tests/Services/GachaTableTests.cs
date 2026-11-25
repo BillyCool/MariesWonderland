@@ -113,6 +113,9 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Phases("{\"slot\":5,\"kind\":\"FIRST_FREE\",\"priceType\":\"GEM\",\"price\":100,\"draws\":10,\"limitScope\":\"ONCE\"}")));  // a free 10x that costs
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Phases(
             "{\"slot\":2,\"kind\":\"MULTI\",\"priceType\":\"GEM\",\"price\":1,\"draws\":10,\"limitScope\":\"TOTAL\",\"limit\":5},{\"slot\":4,\"kind\":\"MULTI\",\"priceType\":\"CONSUMABLE_ITEM\",\"priceId\":1003,\"price\":1,\"draws\":10}")));  // one counter, two limits
+        string step = "{\"kind\":\"MULTI\",\"priceType\":\"PAID_GEM\",\"price\":3000,\"draws\":10";
+        InvalidDataException stepClash = Assert.Throws<InvalidDataException>(() => GachaSeed.Parse("{\"banners\":[{\"gachaId\":10,\"stepUp\":true,\"phases\":[" + step + ",\"slot\":1}," + step + ",\"slot\":2}," + step + ",\"slot\":3}]},{\"gachaId\":12}]}"));
+        Assert.Contains("step-up 10", stepClash.Message);                                                                                                                       // 12 is step 3 of step-up 10
 
         GachaTable ok = GachaSeed.Parse(Phases("{\"slot\":2,\"kind\":\"MULTI\",\"priceType\":\"GEM\",\"price\":0,\"draws\":10,\"limitScope\":\"PER_DAY\",\"limit\":1}"));
         Assert.Equal(1, ok.Find(1)!.Phases.Single().EffectiveLimit);
@@ -180,6 +183,30 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         {
             Assert.NotEqual(704, costumes.Pick(random.NextDouble(), random).PossessionId);
         }
+    }
+
+    [Fact]
+    public void BuildPools_AnExclusiveRuleThatAlsoFindsTheListedCostumes_GivesWhatTheListLeavesToTheCostumesItAdds()
+    {
+        DarkMasterMemoryDatabase masterDb = BannerWithOneWeapon();
+        foreach (int costumeId in new[] { 701, 702, 703, 704, 705 })
+        {
+            AddCostume(masterDb, costumeId, 800 + costumeId - 700, shopItemId: costumeId);
+        }
+
+        // Four listed at 20% each, and an exclusive rule that finds those four and 705: 705 gets the 20% left, not a fifth of it.
+        BannerSetup setup = new()
+        {
+            GachaId = PremiumBannerId,
+            Featured = [.. new[] { 701, 702, 703, 704 }.Select(id => new FeaturedItem(PossessionType.COSTUME, id, 0.2))],
+            Rules = [new FeaturedRule([], [], RarityType.SS_RARE, true, Include: [701, 702, 703, 704, 705])]
+        };
+        BannerPools pools = GachaCatalog.BuildPools(SummonItems.Build(masterDb), setup, 0, new GeneralPool().Current, GachaTestKit.PairsFromShop(masterDb).Current);
+
+        TierPool costumes = pools.Tier(new TierKey(RarityType.SS_RARE, TierKind.COSTUME));
+        Assert.Empty(costumes.Rest);
+        Assert.Equal(5, costumes.Featured.Count);
+        Assert.All(costumes.Featured, f => Assert.Equal(0.2, f.Share, 12));
     }
 
     [Fact]
@@ -331,13 +358,17 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
             Assert.DoesNotContain(response.GachaResult, r => r.GachaItem.PossessionId == 299);
         }
 
-        // Three executions at once hold the last summon of each ten.
+        // Three 10x tickets at once hold the last summon of each ten.
+        GachaPricePhase tenTicket = Assert.Single(list.Gacha).GachaPricePhase.Single(p => p.DrawCount == 10 && p.PriceType == (int)PriceType.CONSUMABLE_ITEM);
         for (int round = 0; round < 20; round++)
         {
-            DrawResponse response = await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = tenSummon.GachaPricePhaseId, ExecCount = 3 }, FakeServerCallContext.For(UserId));
+            DrawResponse response = await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = tenTicket.GachaPricePhaseId, ExecCount = 3 }, FakeServerCallContext.For(UserId));
             Assert.Equal(30, response.GachaResult.Count);
             Assert.All(new[] { 9, 19, 29 }, i => Assert.NotEqual(201, response.GachaResult[i].GachaItem.PossessionId));
         }
+
+        // A gem button is never repeated: the client always sends one.
+        Assert.Empty((await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = tenSummon.GachaPricePhaseId, ExecCount = 3 }, FakeServerCallContext.For(UserId))).GachaResult);
     }
 
     [Fact]
@@ -652,7 +683,7 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         GachaCatalog first = provider.Get(masterDb, BoxSummonTable.Empty);
         Assert.Same(first, provider.Get(masterDb, BoxSummonTable.Empty));
 
-        banners.Apply(new GachaTable([new BannerSetup { GachaId = PremiumBannerId, Featured = [new(PossessionType.COSTUME, 701, 0.5, PromotionOrder: 1)] }]));
+        banners.Apply(new GachaTable([new BannerSetup { GachaId = PremiumBannerId, Listing = new BannerListing($"limited_{PremiumBannerId}"), Featured = [new(PossessionType.COSTUME, 701, 0.5, PromotionOrder: 1)] }]));
         GachaCatalog second = provider.Get(masterDb, BoxSummonTable.Empty);
         Assert.NotSame(first, second);
         Assert.Single(second.Slides(PremiumBannerId));
@@ -956,7 +987,15 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         GachaServiceImpl service = CreateService(masterDb, userDb, new DevModeOptions { FreeGacha = true }, gachas, new GeneralPool([701], []));
         DrawRequest Step(int slot) => new() { GachaId = stepUpId + slot - 1, GachaPricePhaseId = stepUpId * 10 + slot };
 
-        for (int i = 0; i < 4; i++)
+        // A step is one 10-pull: repeating it (here the free step 2, after step 1) is refused and the step doesn't move.
+        Assert.Equal(10, (await service.Draw(Step(1), FakeServerCallContext.For(UserId))).GachaResult.Count);
+        DrawRequest repeatedFreeStep = Step(2);
+        repeatedFreeStep.ExecCount = 5;
+        Assert.Empty((await service.Draw(repeatedFreeStep, FakeServerCallContext.For(UserId))).GachaResult);
+        Assert.Equal(2, userDb.EntitySGachaBannerState.Single().StepNumber);
+        Assert.Equal(10, (await service.Draw(Step(2), FakeServerCallContext.For(UserId))).GachaResult.Count);
+
+        for (int i = 0; i < 2; i++)
         {
             Assert.Equal(10, (await service.Draw(Step(i % 2 + 1), FakeServerCallContext.For(UserId))).GachaResult.Count);
         }
@@ -975,13 +1014,13 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         GachaTable table = GachaSeed.Load(GachaSeed.DefaultPath);
         GachaCatalog catalog = GachaCatalog.Build(SummonItems.Build(MasterDb), BoxSummonTable.Empty, table, GachaTestKit.SeededPool().Current, GachaTestKit.SeededPairs().Current);
 
-        GachaEntry yuletide = catalog.Find(503001)!;
+        GachaEntry yuletide = catalog.Find(9000035)!;
         Assert.Equal(5, yuletide.MaxRounds);
         Assert.Equal([1500, 1500, 2000, 2500, 3000], yuletide.PricePhases.Select(p => p.Price));
         Assert.Equal(8021, yuletide.Medal?.GachaMedalId);
-        Assert.Equal([34018], table.Find(503001)!.Featured.Select(f => f.PossessionId));
+        Assert.Equal([34018], table.Find(9000035)!.Featured.Select(f => f.PossessionId));
 
-        GachaEntry newYear = catalog.Find(505001)!;
+        GachaEntry newYear = catalog.Find(9000041)!;
         Assert.Equal(6, newYear.MaxRounds);
         Assert.Equal([3000, 0, 2000, 0, 5000], newYear.PricePhases.Select(p => p.Price));
         Assert.Equal([18, 0, 0, 0, 3], newYear.PricePhases.Select(p => p.Bonus.Count));
@@ -1019,13 +1058,13 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         Assert.All(fortune.PricePhases, p => Assert.Equal(PriceType.GEM, p.PriceType));
         Assert.Equal(8030, fortune.Medal?.GachaMedalId);
 
-        GachaEntry guaranteed = catalog.Find(511001)!;
+        GachaEntry guaranteed = catalog.Find(9000086)!;
         Assert.Equal(1, guaranteed.MaxRounds);
         Assert.Equal([AttributeType.FIRE, AttributeType.WIND, AttributeType.DARK, AttributeType.WATER, AttributeType.LIGHT], guaranteed.PricePhases.Select(p => p.WeaponAttribute));
         Assert.All(guaranteed.PricePhases, p => Assert.Equal((int)RarityType.SS_RARE, p.FixedRarityMin));
         foreach (AttributeType element in guaranteed.PricePhases.Select(p => p.WeaponAttribute!.Value))
         {
-            BannerPools pools = catalog.Pools(511001, element)!;
+            BannerPools pools = catalog.Pools(9000086, element)!;
             Assert.All(pools.Tiers.Where(t => t.Key.Kind == TierKind.WEAPON).SelectMany(t => t.Value.Rest), w => Assert.Equal(element, catalog.Items.Weapons[w.PossessionId].Attribute));
         }
     }
@@ -1304,7 +1343,7 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         TierKey costumes = new(RarityType.SS_RARE, TierKind.COSTUME);
 
         // A step whose last slot is "one of the featured": the featured keep their boost elsewhere, the held slot draws from them alone.
-        foreach ((int id, int basePlain, int step) in new[] { (557001, 475, 3), (560001, 477, 3), (563001, 495, 3), (566001, 509, 3), (561001, 496, 3), (572001, 532, 3), (585001, 553, 3), (600001, 568, 3), (611001, 594, 3), (565001, 508, 4), (569001, 513, 4), (579001, 544, 4), (601001, 569, 4), (900006, 0, 4) })
+        foreach ((int id, int basePlain, int step) in new[] { (557001, 475, 3), (560001, 477, 3), (563001, 495, 3), (566001, 509, 3), (561001, 496, 3), (572001, 532, 3), (585001, 553, 3), (600001, 568, 3), (611001, 594, 3), (565001, 508, 4), (569001, 513, 4), (579001, 544, 4), (601001, 569, 4), (9000073, 0, 4) })
         {
             GachaEntry entry = catalog.Find(id)!;
             BannerSetup setup = table.Find(id)!;
@@ -1324,8 +1363,8 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         Assert.Equal(12, catalog.Find(567001)!.MaxRounds);
         Assert.Equal(5, catalog.Find(568001)!.MaxRounds);
         Assert.Equal(5, catalog.Find(571001)!.MaxRounds);
-        Assert.Equal(2, catalog.Find(900001)!.MaxRounds);
-        Assert.Equal(5, catalog.Find(900006)!.MaxRounds);
+        Assert.Equal(2, catalog.Find(9000054)!.MaxRounds);
+        Assert.Equal(5, catalog.Find(9000073)!.MaxRounds);
         Assert.Equal([500, 1500, 3000], catalog.Find(568001)!.PricePhases.Select(p => p.Price));
 
         // Fate Boards: two costumes alone at 4-star, none standalone weapons.
@@ -1446,12 +1485,21 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
     }
 
     [Fact]
-    public void RealSeed_TheBlackFridayStepUpIsListedFromItsOwnRecord_AndMasterDataRowsForItsArtAreNotUsed()
+    public void RealSeed_TheSummonListIsTheRecordsAlone_EachOnce_AndMamasPromotionsAddNoBanner()
     {
         GachaTable table = GachaSeed.Load(GachaSeed.DefaultPath);
         GachaCatalog catalog = GachaCatalog.Build(SummonItems.Build(MasterDb), BoxSummonTable.Empty, table, GachaTestKit.SeededPool().Current, GachaTestKit.SeededPairs().Current);
 
-        GachaEntry entry = catalog.Find(501001)!;
+        // One entry per enabled record: a banner master data promotes twice (49, 58...) is listed once, and a promoted id we
+        // never recorded (54, the step_up_500001 art...) is not listed at all.
+        List<GachaEntry> listed = [.. catalog.Entries.Where(e => e.BoxSummon == null)];
+        Assert.Equal(listed.Count, listed.Select(e => e.GachaId).Distinct().Count());
+        Assert.Equal(table.All.Where(b => b.Enabled && b.Listing != null).Select(b => b.GachaId).Order(), listed.Select(e => e.GachaId).Order());
+        Assert.Single(listed, e => e.GachaId == 58);
+        Assert.DoesNotContain(listed, e => e.GachaId == 54 || e.BannerAssetName == "step_up_500001");
+
+        // Black Friday Multi-Step is recorded under the summon id master data promotes it with (9000016), with its own steps.
+        GachaEntry entry = catalog.Find(9000016)!;
         Assert.Equal(GachaModeType.STEPUP, entry.ModeType);
         Assert.Equal("step_up_501001", entry.BannerAssetName);
         Assert.Equal(5, entry.MaxStepNumber);
@@ -1461,10 +1509,27 @@ public class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
 
         // Only step 4 holds its last slot to a 4-star costume, and it is one of the three featured.
         Assert.Equal([RarityType.S_RARE, RarityType.S_RARE, RarityType.S_RARE, RarityType.SS_RARE, RarityType.S_RARE], entry.PricePhases.Select(p => (RarityType)p.FixedRarityMin));
-        Assert.Equal(3, table.Find(501001)!.Featured.Count);
+        Assert.Equal(3, table.Find(9000016)!.Featured.Count);
+    }
 
-        // Master data's own step-up rows for that art (gacha 9000016, group 9000) are not listed beside it.
-        Assert.DoesNotContain(catalog.Entries, e => e.GachaId != 501001 && e.BannerAssetName == "step_up_501001");
+    [Fact]
+    public void RealSeed_TheRatesOfAStepAreThatStepsOwn_LikeItsDraw()
+    {
+        GachaTable table = GachaSeed.Load(GachaSeed.DefaultPath);
+        GachaCatalog catalog = GachaCatalog.Build(SummonItems.Build(MasterDb), BoxSummonTable.Empty, table, GachaTestKit.SeededPool().Current, GachaTestKit.SeededPairs().Current);
+        GachaEntry blackFriday = catalog.Find(9000016)!;
+        HashSet<int> featured = [.. table.Find(9000016)!.Featured.Where(f => f.PossessionType == PossessionType.COSTUME).Select(f => f.PossessionId)];
+
+        // Step 4 holds its last slot to one of the three featured costumes: they share the whole slot, nothing else can come up.
+        (_, List<GachaCatalog.ItemRate> step4) = catalog.Rates(9000016, blackFriday.PricePhases[3]);
+        Assert.Equal(1.0, step4.Sum(r => r.LastSlot), 9);
+        Assert.Equal(featured.Order(), step4.Where(r => r.LastSlot > 0).Select(r => r.PossessionId).Order());
+
+        // Step 1 holds its last slot to 3-star or better from the whole pool, as the banner-wide rates did.
+        (List<GachaCatalog.TierRate> step1Tiers, List<GachaCatalog.ItemRate> step1) = catalog.Rates(9000016, blackFriday.PricePhases[0]);
+        Assert.Equal(1.0, step1.Sum(r => r.LastSlot), 9);
+        Assert.Equal(0, step1Tiers.Where(t => t.Tier.Rarity < RarityType.S_RARE).Sum(t => t.LastSlot), 9);
+        Assert.Contains(step1, r => r.LastSlot > 0 && !featured.Contains(r.PossessionId));
     }
 
     [Fact]

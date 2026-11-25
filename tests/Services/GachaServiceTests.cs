@@ -15,9 +15,7 @@ namespace MariesWonderland.Tests.Services;
 public class GachaServiceTests
 {
     private const long UserId = 1L;
-    private const int StepUpGroupId = 562;
-    private const int StepUpFirstBannerId = 562001;
-    private const int StepUpSecondBannerId = 562002;
+    private const int StepUpBannerId = 562001;
     private const int PremiumBannerId = 1001;
     private const int ChapterBannerId = 200005;
     private const int MedalConsumableItemId = 9001;
@@ -27,12 +25,10 @@ public class GachaServiceTests
     {
         DarkMasterMemoryDatabase masterDb = new();
         AddMedal(masterDb, PremiumBannerId, gachaMedalId: 301);
-        AddMedal(masterDb, StepUpFirstBannerId, gachaMedalId: 302);
-        AddMedal(masterDb, StepUpSecondBannerId, gachaMedalId: 303);
+        AddMedal(masterDb, StepUpBannerId, gachaMedalId: 302);
 
         AddBanner(masterDb, "limited_banner", PremiumBannerId, sortOrder: 20);
-        AddBanner(masterDb, "step_up_first", StepUpFirstBannerId, sortOrder: 10);
-        AddBanner(masterDb, "step_up_second", StepUpSecondBannerId, sortOrder: 9);
+        AddBanner(masterDb, "step_up_first", StepUpBannerId, sortOrder: 10);
         AddBanner(masterDb, "common_chapter_5", ChapterBannerId, sortOrder: 30);
         AddBanner(masterDb, "premium_missing_medal", 1111, sortOrder: 40, daysBack: 2);
         AddBanner(masterDb, "shop_banner", 2222, sortOrder: 50, domainType: DomainType.SHOP);
@@ -41,7 +37,7 @@ public class GachaServiceTests
         userDb.EntitySGachaBannerState.Add(new EntitySGachaBannerState
         {
             UserId = UserId,
-            GachaId = StepUpGroupId,
+            GachaId = StepUpBannerId,
             StepNumber = 2,
             LoopCount = 3
         });
@@ -59,13 +55,13 @@ public class GachaServiceTests
         Assert.Equal(0, noMedal.GachaMedalId);
 
         List<Gacha> steps = [.. response.Gacha.Where(gacha => gacha.GachaModeType == (int)GachaModeType.STEPUP)];
-        Assert.Equal([StepUpFirstBannerId, StepUpFirstBannerId + 1], steps.Select(gacha => gacha.GachaId));
+        Assert.Equal([StepUpBannerId, StepUpBannerId + 1], steps.Select(gacha => gacha.GachaId));
         Assert.Equal([1, 2], steps.Select(gacha => gacha.GachaModeStepupComposition.StepNumber));
-        Assert.Equal([StepUpGroupId * 10 + 1, StepUpGroupId * 10 + 2], steps.Select(gacha => Assert.Single(gacha.GachaPricePhase).GachaPricePhaseId));
+        Assert.Equal([StepUpBannerId * 10 + 1, StepUpBannerId * 10 + 2], steps.Select(gacha => Assert.Single(gacha.GachaPricePhase).GachaPricePhaseId));
         Assert.Equal([false, true], steps.Select(gacha => gacha.GachaPricePhase[0].IsEnabled));
 
         GachaModeStepupComposition stepUpMode = steps[1].GachaModeStepupComposition;
-        Assert.Equal(StepUpGroupId, stepUpMode.GachaStepGroupId);
+        Assert.Equal(StepUpBannerId, stepUpMode.GachaStepGroupId);
         Assert.Equal(2, stepUpMode.CurrentStepNumber);
         Assert.Equal(4, stepUpMode.CurrentLoopCount);
 
@@ -81,9 +77,9 @@ public class GachaServiceTests
     {
         DarkMasterMemoryDatabase masterDb = new();
         AddMedal(masterDb, PremiumBannerId, gachaMedalId: 301);
-        AddMedal(masterDb, StepUpFirstBannerId, gachaMedalId: 302);
+        AddMedal(masterDb, StepUpBannerId, gachaMedalId: 302);
         AddBanner(masterDb, "limited_banner", PremiumBannerId, sortOrder: 20);
-        AddBanner(masterDb, "step_up_first", StepUpFirstBannerId, sortOrder: 10);
+        AddBanner(masterDb, "step_up_first", StepUpBannerId, sortOrder: 10);
 
         GachaServiceImpl paid = CreateService(masterDb, CreateUserDb());
         GachaServiceImpl free = CreateService(masterDb, CreateUserDb(), devMode: new DevModeOptions { FreeGacha = true });
@@ -100,10 +96,8 @@ public class GachaServiceTests
     public async Task Draw_StepUpBanner_ConsumesPaidGemsAndLoopsAfterFinalStep()
     {
         DarkMasterMemoryDatabase masterDb = new();
-        AddMedal(masterDb, StepUpFirstBannerId, gachaMedalId: 401);
-        AddMedal(masterDb, StepUpSecondBannerId, gachaMedalId: 402);
-        AddBanner(masterDb, "step_up_first", StepUpFirstBannerId, sortOrder: 10);
-        AddBanner(masterDb, "step_up_second", StepUpSecondBannerId, sortOrder: 9);
+        AddMedal(masterDb, StepUpBannerId, gachaMedalId: 401);
+        AddBanner(masterDb, "step_up_first", StepUpBannerId, sortOrder: 10);
 
         AddWeaponPoolItem(masterDb, 201, RarityType.RARE);
         AddWeaponPoolItem(masterDb, 202, RarityType.S_RARE);
@@ -122,8 +116,8 @@ public class GachaServiceTests
         DrawResponse firstResponse = await service.Draw(
             new DrawRequest
             {
-                GachaId = StepUpGroupId,
-                GachaPricePhaseId = StepUpGroupId * 10 + 1
+                GachaId = StepUpBannerId,
+                GachaPricePhaseId = StepUpBannerId * 10 + 1
             },
             FakeServerCallContext.For(UserId));
 
@@ -134,7 +128,7 @@ public class GachaServiceTests
         Assert.Equal(10, Assert.Single(userDb.EntityIUserConsumableItem, item => item.ConsumableItemId == MedalConsumableItemId).Count);
 
         EntitySGachaBannerState bannerState = Assert.Single(userDb.EntitySGachaBannerState);
-        Assert.Equal(StepUpGroupId, bannerState.GachaId);
+        Assert.Equal(StepUpBannerId, bannerState.GachaId);
         Assert.Equal(2, bannerState.StepNumber);
         Assert.Equal(0, bannerState.LoopCount);
         Assert.Equal(10, bannerState.DrawCount);
@@ -148,13 +142,13 @@ public class GachaServiceTests
 
         GachaModeStepupComposition firstNextMode = firstResponse.NextGacha.GachaModeStepupComposition;
         Assert.Equal(2, firstNextMode.CurrentStepNumber);
-        Assert.True(firstResponse.NextGacha.GachaPricePhase.Single(phase => phase.GachaPricePhaseId == StepUpGroupId * 10 + 2).IsEnabled);
+        Assert.True(firstResponse.NextGacha.GachaPricePhase.Single(phase => phase.GachaPricePhaseId == StepUpBannerId * 10 + 2).IsEnabled);
 
         DrawResponse secondResponse = await service.Draw(
             new DrawRequest
             {
-                GachaId = StepUpGroupId,
-                GachaPricePhaseId = StepUpGroupId * 10 + 2
+                GachaId = StepUpBannerId,
+                GachaPricePhaseId = StepUpBannerId * 10 + 2
             },
             FakeServerCallContext.For(UserId));
 
@@ -170,11 +164,32 @@ public class GachaServiceTests
     }
 
     [Fact]
+    public async Task GetGacha_AnswersUnderTheIdAskedFor_AndAStepIdWithThatStep()
+    {
+        DarkMasterMemoryDatabase masterDb = new();
+        AddBanner(masterDb, "limited_banner", PremiumBannerId, sortOrder: 20);
+        AddBanner(masterDb, "step_up_first", StepUpBannerId, sortOrder: 10);
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntitySGachaBannerState.Add(new EntitySGachaBannerState { UserId = UserId, GachaId = StepUpBannerId, StepNumber = 1 });
+
+        // The user is on step 1; the client asks for step 2's id (and a plain banner, and an id that doesn't exist).
+        GetGachaRequest request = new();
+        request.GachaId.AddRange([StepUpBannerId + 1, PremiumBannerId, 4444]);
+        GetGachaResponse response = await CreateService(masterDb, userDb).GetGacha(request, FakeServerCallContext.For(UserId));
+
+        Assert.Equal([PremiumBannerId, StepUpBannerId + 1], response.Gacha.Keys.Order());
+        Gacha step2 = response.Gacha[StepUpBannerId + 1];
+        Assert.Equal(StepUpBannerId + 1, step2.GachaId);
+        Assert.Equal(2, step2.GachaModeStepupComposition.StepNumber);
+        Assert.Equal(StepUpBannerId * 10 + 2, Assert.Single(step2.GachaPricePhase).GachaPricePhaseId);
+        Assert.Equal(PremiumBannerId, response.Gacha[PremiumBannerId].GachaId);
+    }
+
+    [Fact]
     public async Task Draw_StepUpBanner_RefusesAStepThatIsNotTheCurrentOne()
     {
         DarkMasterMemoryDatabase masterDb = new();
-        AddBanner(masterDb, "step_up_first", StepUpFirstBannerId, sortOrder: 10);
-        AddBanner(masterDb, "step_up_second", StepUpSecondBannerId, sortOrder: 9);
+        AddBanner(masterDb, "step_up_first", StepUpBannerId, sortOrder: 10);
         AddWeaponPoolItem(masterDb, 201, RarityType.RARE);
         AddWeaponPoolItem(masterDb, 203, RarityType.SS_RARE);
 
@@ -183,11 +198,11 @@ public class GachaServiceTests
         GachaServiceImpl service = CreateService(masterDb, userDb);
 
         // Step 2 is free: it can't be run before step 1, nor twice.
-        DrawRequest step2 = new() { GachaId = StepUpGroupId, GachaPricePhaseId = StepUpGroupId * 10 + 2 };
+        DrawRequest step2 = new() { GachaId = StepUpBannerId, GachaPricePhaseId = StepUpBannerId * 10 + 2 };
         Assert.Empty((await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult);
         Assert.Empty(userDb.EntityIUserWeapon);
 
-        await service.Draw(new DrawRequest { GachaId = StepUpGroupId, GachaPricePhaseId = StepUpGroupId * 10 + 1 }, FakeServerCallContext.For(UserId));
+        await service.Draw(new DrawRequest { GachaId = StepUpBannerId, GachaPricePhaseId = StepUpBannerId * 10 + 1 }, FakeServerCallContext.For(UserId));
         Assert.Equal(10, (await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult.Count);
         Assert.Empty((await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult);   // back at step 1 after the last step
     }
@@ -275,8 +290,20 @@ public class GachaServiceTests
     {
         UserDataStore store = new(TimeProvider.System);
         store.Set(UserId, userDb);
-        return GachaTestKit.Service(masterDb, store, gameConfig, devMode: devMode);
+        return GachaTestKit.Service(masterDb, store, gameConfig, gachas: StepUpRecord, devMode: devMode);
     }
+
+    /// <summary>The recorded step-up: step 1 a 10x for 2,000 paid gems, step 2 a free 10x, the last summon of step 2 held to a 4-star.</summary>
+    private static readonly GachaTable StepUpRecord = new([new BannerSetup
+    {
+        GachaId = StepUpBannerId,
+        StepUp = true,
+        Phases =
+        [
+            new(1, PhaseKind.MULTI, PriceType.PAID_GEM, 0, 2000, 3000, 10),
+            new(2, PhaseKind.MULTI, PriceType.GEM, 0, 0, 0, 10, LastSlot: true)
+        ]
+    }]);
 
     private static DarkUserMemoryDatabase CreateUserDb() => new() { UserId = UserId };
 

@@ -55,13 +55,9 @@ public sealed record GachaEntry
     public int MaxStepNumber { get; init; }
     public int MaxRounds { get; init; }
     public BoxSummon? BoxSummon { get; init; }
-    public int StepUpFirstGachaId { get; init; }
 
-    /// <summary>The gacha id the client knows a step of a step-up by: the first step's plus the step number minus one.</summary>
-    public int StepGachaId(int step) => (StepUpFirstGachaId != 0 ? StepUpFirstGachaId : GachaId) + step - 1;
-
-    /// <summary>The position of the banner's first <c>m_mom_banner</c> row (the order Mama's banner lists them in).</summary>
-    public int MasterIndex { get; init; }
+    /// <summary>The gacha id the client knows a step of a step-up by: the banner's (first step's) id plus the step number minus one.</summary>
+    public int StepGachaId(int step) => GachaId + step - 1;
 }
 
 /// <summary>A featured item's slide: the item and, for a costume, the weapon that comes with it.</summary>
@@ -116,7 +112,7 @@ public sealed class GachaCatalog
         Entries = entries;
         foreach (GachaEntry entry in entries)
         {
-            // Two banner rows can point at one gacha id (and a step-up group id can equal a banner's); the first wins.
+            // A step id taken by another banner keeps the first (the seed check refuses such overlaps).
             _byId.TryAdd(entry.GachaId, entry);
             for (int step = 1; entry.ModeType == GachaModeType.STEPUP && step <= entry.MaxStepNumber; step++)
             {
@@ -152,16 +148,43 @@ public sealed class GachaCatalog
             BannerSetup setup = Setups.SetupOf(key.Item1);
             return new Lazy<BannerPools>(() =>
             {
-                BannerSetup built = key.Item2 is { } attribute ? setup with { WeaponAttribute = attribute } : setup;
-                if (key.Item3)
-                {
-                    // Only the listed featured costumes and weapons at 4-star: the rules' costumes are out, both 4-star tiers hold the featured alone.
-                    built = built with { Rules = [], ExclusiveTiers = [.. setup.ExclusiveTiers, new TierKey(RarityType.SS_RARE, TierKind.COSTUME), new TierKey(RarityType.SS_RARE, TierKind.WEAPON)], GuaranteeFeatured = false };
-                }
-
-                return BuildPools(Items, built, entry.PoolAsOf, PoolRules, Pairs);
+                return BuildPools(Items, ForPhase(setup, key.Item2, key.Item3), entry.PoolAsOf, PoolRules, Pairs);
             });
         }).Value;
+    }
+
+    /// <summary>The setup a phase's pools are built from: its own element, and for a "featured only" step the listed featured alone at 4-star.</summary>
+    public static BannerSetup ForPhase(BannerSetup setup, AttributeType? weaponAttribute, bool featuredOnly)
+    {
+        BannerSetup built = weaponAttribute is { } attribute ? setup with { WeaponAttribute = attribute } : setup;
+        if (featuredOnly)
+        {
+            // Only the listed featured costumes and weapons at 4-star: the rules' costumes are out, both 4-star tiers hold the featured alone.
+            built = built with { Rules = [], ExclusiveTiers = [.. setup.ExclusiveTiers, new TierKey(RarityType.SS_RARE, TierKind.COSTUME), new TierKey(RarityType.SS_RARE, TierKind.WEAPON)], GuaranteeFeatured = false };
+        }
+
+        return built;
+    }
+
+    /// <summary>
+    /// The pool a phase's held last slot draws from when it isn't the rolled tier's: the featured costumes (a
+    /// <see cref="BannerSetup.GuaranteeFeatured"/> banner, or a "featured last" step), with the rules' costumes, or the rules'
+    /// costumes alone. Null = the held slot draws from its rolled tier like any other summon. The draw and the rates both use it.
+    /// </summary>
+    public static TierPool? HeldPool(BannerSetup setup, RateProfile profile, PricePhase? phase, BannerPools pools)
+    {
+        bool lastSlotFeatured = phase?.LastSlotFeatured ?? false, lastSlotRules = phase?.LastSlotRules ?? false;
+        if (profile.LastSlotKind != TierKind.COSTUME || pools.GuaranteedPool == null || !(setup.GuaranteeFeatured || lastSlotFeatured || lastSlotRules))
+        {
+            return null;
+        }
+
+        if (lastSlotRules && !lastSlotFeatured && pools.GuaranteedRulesOnly != null)
+        {
+            return pools.GuaranteedRulesOnly;
+        }
+
+        return lastSlotRules && pools.GuaranteedWithRules != null ? pools.GuaranteedWithRules : pools.GuaranteedPool;
     }
 
     public IReadOnlyList<PromotionSlide> Slides(int gachaId) => _slides.GetValueOrDefault(gachaId) ?? [];
@@ -188,94 +211,16 @@ public sealed class GachaCatalog
 
     #region Entries
 
-    private const int StepUpGroupDivisor = 1000;
     private const int PhaseIdMultiplier = 10;
 
     private static List<GachaEntry> BuildEntries(SummonItems items, BoxSummonTable boxes, GachaTable setups)
     {
         DarkMasterMemoryDatabase db = items.Database;
-        Dictionary<int, (GachaEntry Entry, int StepCount)> stepUpGroups = [];
         List<GachaEntry> entries = [];
 
-        // A step-up the seed records is listed from its own listing; master data's rows for the same art are not used.
-        HashSet<string> recordedStepUps = [.. setups.All.Where(s => s.StepUp && s.Enabled && s.Listing != null).Select(s => s.Listing!.Asset)];
-        int index = -1;
-        foreach (EntityMMomBanner banner in db.EntityMMomBanner)
-        {
-            index++;
-            if (banner.DestinationDomainType != DomainType.GACHA || boxes.Find(banner.DestinationDomainId) != null
-                || banner.BannerAssetName.StartsWith("portal_cage_", StringComparison.Ordinal)
-                || banner.BannerAssetName.StartsWith("recycle_", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            int gachaId = banner.DestinationDomainId;
-            if (banner.BannerAssetName.StartsWith("step_up_", StringComparison.Ordinal))
-            {
-                if (recordedStepUps.Contains(banner.BannerAssetName))
-                {
-                    continue;
-                }
-
-                int groupId = gachaId / StepUpGroupDivisor;
-                if (stepUpGroups.TryGetValue(groupId, out (GachaEntry Entry, int StepCount) group))
-                {
-                    stepUpGroups[groupId] = (group.Entry, group.StepCount + 1);
-                    continue;
-                }
-
-                stepUpGroups[groupId] = (new GachaEntry
-                {
-                    GachaId = groupId,
-                    LabelType = GachaLabelType.PREMIUM,
-                    ModeType = GachaModeType.STEPUP,
-                    StartDatetime = banner.StartDatetime,
-                    EndDatetime = banner.EndDatetime,
-                    PoolAsOf = banner.StartDatetime,
-                    Medal = items.MedalByGachaId.GetValueOrDefault(gachaId),
-                    BannerAssetName = banner.BannerAssetName,
-                    SortOrder = banner.SortOrderDesc,
-                    DecorationType = GachaDecorationType.FESTIVAL,
-                    StepUpFirstGachaId = gachaId,
-                    MasterIndex = index
-                }, 1);
-                continue;
-            }
-
-            BannerSetup setup = setups.SetupOf(gachaId);
-            if (!setup.Enabled)
-            {
-                continue;
-            }
-
-            // A shard is optional: some banners never had one. A banner without a medal row of its own can hand out another banner's shard.
-            EntityMGachaMedal? medal = items.MedalByGachaId.GetValueOrDefault(gachaId)
-                ?? (setup.SharesMedalOf is { } shared ? items.MedalByGachaId.GetValueOrDefault(shared) : null);
-            // The banner's own record (its listing) wins over master data's banner row, which is only the fallback.
-            BannerListing? own = setup.Listing;
-            long start = own != null ? (own.Start == 0 ? BannerListing.OpenStart : own.Start) : banner.StartDatetime;
-            string asset = own?.Asset ?? banner.BannerAssetName;
-            entries.Add(new GachaEntry
-            {
-                GachaId = gachaId,
-                LabelType = GachaLabelType.PREMIUM,
-                ModeType = GachaModeType.BASIC,
-                StartDatetime = start,
-                EndDatetime = own != null ? (own.End == 0 ? BannerListing.OpenEnd : own.End) : banner.EndDatetime,
-                PoolAsOf = own != null ? own.Start : banner.StartDatetime,
-                Medal = medal,
-                BannerAssetName = asset,
-                SortOrder = own != null ? own.SortOrder : banner.SortOrderDesc,
-                DecorationType = own != null || asset.StartsWith("limited_", StringComparison.Ordinal) ? GachaDecorationType.FESTIVAL : GachaDecorationType.NORMAL,
-                PricePhases = [.. setup.Phases.Select(p => ToPricePhase(gachaId, p, setup, setups))],
-                MasterIndex = index
-            });
-        }
-
-        // Banners master data has no banner row for are listed from their own seed listing (image, dates, place).
-        HashSet<int> listed = [.. entries.Select(e => e.GachaId)];
-        foreach (BannerSetup setup in setups.All.Where(s => s.Listing != null && s.Enabled && !listed.Contains(s.GachaId) && boxes.Find(s.GachaId) == null).OrderBy(s => s.GachaId))
+        // The summon list is our banner records alone, each listed once from its own listing (image, dates, place). Master
+        // data's m_mom_banner rows only drive Mama's banner (BannerService), never the summon list.
+        foreach (BannerSetup setup in setups.All.Where(s => s.Listing != null && s.Enabled && boxes.Find(s.GachaId) == null).OrderBy(s => s.GachaId))
         {
             BannerListing listing = setup.Listing!;
             entries.Add(new GachaEntry
@@ -286,16 +231,15 @@ public sealed class GachaCatalog
                 StartDatetime = listing.Start == 0 ? BannerListing.OpenStart : listing.Start,
                 EndDatetime = listing.End == 0 ? BannerListing.OpenEnd : listing.End,
                 PoolAsOf = listing.Start,
+                // A shard is optional: some banners never had one. A banner without a medal row of its own can hand out another banner's shard.
                 Medal = items.MedalByGachaId.GetValueOrDefault(setup.GachaId)
                     ?? (setup.SharesMedalOf is { } shared ? items.MedalByGachaId.GetValueOrDefault(shared) : null),
                 BannerAssetName = listing.Asset,
                 SortOrder = listing.SortOrder,
                 DecorationType = GachaDecorationType.FESTIVAL,
-                PricePhases = [.. setup.Phases.Select(p => ToPricePhase(setup.GachaId, p, setup, setups))],
+                PricePhases = [.. setup.Phases.Select(p => PhaseOf(setup.GachaId, p, setup, setups.Profiles))],
                 MaxStepNumber = setup.StepUp ? setup.Phases.Max(p => p.Slot) : 0,
-                StepUpFirstGachaId = setup.StepUp ? setup.GachaId : 0,
-                MaxRounds = setup.StepUp ? setup.MaxRounds : 0,
-                MasterIndex = int.MaxValue
+                MaxRounds = setup.StepUp ? setup.MaxRounds : 0
             });
         }
 
@@ -327,19 +271,14 @@ public sealed class GachaCatalog
             });
         }
 
-        foreach ((int groupId, (GachaEntry entry, int stepCount)) in stepUpGroups)
-        {
-            List<PricePhase> phases = BuildStepUpPhases(groupId, stepCount);
-            entries.Add(entry with { PricePhases = phases, MaxStepNumber = phases.Count == 0 ? 0 : phases.Max(p => p.StepNumber) });
-        }
-
         return entries;
     }
 
-    private static PricePhase ToPricePhase(int gachaId, PhaseSetup phase, BannerSetup setup, GachaTable table)
+    /// <summary>A banner's price phase as the draw uses it (also for the admin preview of an unsaved setup).</summary>
+    public static PricePhase PhaseOf(int gachaId, PhaseSetup phase, BannerSetup setup, IReadOnlyDictionary<string, RateProfile> profiles)
     {
         // A phase can roll with its own profile (a step of a step-up); the last slot it holds is that profile's.
-        RateProfile? own = phase.ProfileKey is { } key ? table.Profiles.GetValueOrDefault(key) : null;
+        RateProfile? own = phase.ProfileKey is { } key ? profiles.GetValueOrDefault(key) : null;
         RateProfile profile = own ?? setup.Profile;
         return ToPricePhase(gachaId, phase, profile, own, setup.StepUp) with { WeaponAttribute = setup.StepUp ? phase.WeaponAttribute : null, LastSlotFeatured = setup.StepUp && phase.LastSlotFeatured, LastSlotRules = setup.StepUp && phase.LastSlotRules, FeaturedOnly = setup.StepUp && phase.FeaturedOnly };
     }
@@ -361,33 +300,6 @@ public sealed class GachaCatalog
         Limit = phase.EffectiveLimit,
         Bonus = phase.Bonuses
     };
-
-    /// <summary>Step-up banners (not reviewed yet): made-up prices 2000 / free / 3000 / free / 5000, a 4-star in the last step's last slot.</summary>
-    private static List<PricePhase> BuildStepUpPhases(int groupId, int totalSteps)
-    {
-        int[] stepCosts = [2000, 0, 3000, 0, 5000];
-        int count = Math.Min(totalSteps, stepCosts.Length);
-        List<PricePhase> phases = new(count);
-        for (int i = 0; i < count; i++)
-        {
-            int step = i + 1;
-            bool last = step == count;
-            phases.Add(new PricePhase
-            {
-                PhaseId = groupId * PhaseIdMultiplier + step,
-                PriceType = stepCosts[i] == 0 ? PriceType.GEM : PriceType.PAID_GEM,
-                Price = stepCosts[i],
-                RegularPrice = 3000,
-                DrawCount = 10,
-                FixedRarityMin = last ? (int)RarityType.SS_RARE : 0,
-                FixedCount = last ? 1 : 0,
-                LimitScope = LimitScope.NONE,
-                StepNumber = step
-            });
-        }
-
-        return phases;
-    }
 
     #endregion
 
@@ -480,7 +392,8 @@ public sealed class GachaCatalog
 
         foreach (FeaturedRule rule in setup.Rules)
         {
-            List<int> costumes = ResolveRule(items, rule, poolAsOf);
+            // A costume the banner lists keeps its own share, so a rule's share is split among the costumes it adds beyond the list.
+            List<int> costumes = [.. ResolveRule(items, rule, poolAsOf).Where(id => !shares.ContainsKey((PossessionType.COSTUME, id)))];
             double explicitShare = setup.Featured.Where(f => f.PossessionType == PossessionType.COSTUME && items.RarityOf(PossessionType.COSTUME, f.PossessionId) == rule.Rarity).Sum(f => f.Share);
             double each = costumes.Count == 0 ? 0 : rule.Exclusive ? Math.Max(0, 1 - explicitShare) / costumes.Count : rule.Share > 0 ? rule.Share / costumes.Count : -rule.Weight;
             foreach (int costumeId in costumes)
@@ -747,16 +660,22 @@ public sealed class GachaCatalog
     /// The effective odds of every tier and item of a banner (the admin preview and a rates page): a tier's weight share
     /// times the item's share of the tier. A "featured costume in the last slot" banner's last slot is the featured costumes alone.
     /// </summary>
-    public (List<TierRate> Tiers, List<ItemRate> Items) Rates(int gachaId)
+    public (List<TierRate> Tiers, List<ItemRate> Items) Rates(int gachaId, PricePhase? phase = null)
     {
         BannerSetup setup = SetupOf(gachaId);
-        BannerPools pools = Pools(gachaId) ?? BuildPools(Items, setup, setup.Listing?.Start ?? Items.BannerStart.GetValueOrDefault(gachaId), PoolRules, Pairs);
-        return RatesOf(setup, pools);
+        BannerPools pools = Pools(gachaId, phase?.WeaponAttribute, phase?.FeaturedOnly ?? false)
+            ?? BuildPools(Items, ForPhase(setup, phase?.WeaponAttribute, phase?.FeaturedOnly ?? false), setup.Listing?.Start ?? Items.BannerStart.GetValueOrDefault(gachaId), PoolRules, Pairs);
+        return RatesOf(setup, phase, pools);
     }
 
-    public static (List<TierRate> Tiers, List<ItemRate> Items) RatesOf(BannerSetup setup, BannerPools pools)
+    /// <summary>
+    /// The odds of a banner, or of one of its phases (a step of a step-up: its own profile, element, "featured only" pools and held
+    /// slot); <paramref name="pools"/> are the phase's (see <see cref="ForPhase"/>).
+    /// </summary>
+    public static (List<TierRate> Tiers, List<ItemRate> Items) RatesOf(BannerSetup setup, PricePhase? phase, BannerPools pools)
     {
-        RateProfile profile = setup.Profile;
+        RateProfile profile = phase?.Profile ?? setup.Profile;
+        TierPool? held = HeldPool(setup, profile, phase, pools);
         Dictionary<TierKey, double> normal = Normalize(profile.Effective());
         Dictionary<TierKey, double> last = profile.LastSlot is { } minRarity ? Normalize(profile.Effective(minRarity, profile.LastSlotKind)) : normal;
         IReadOnlyDictionary<TierKey, TierPool> slotTiers = pools.UnboostedTiers ?? pools.Tiers;
@@ -770,14 +689,14 @@ public sealed class GachaCatalog
             tiers.Add(new TierRate(key, normal.GetValueOrDefault(key), last.GetValueOrDefault(key), tier.Rest.Count + tier.Featured.Count, tier.Featured.Count, exclusive.Contains(key)));
             foreach ((PoolItem item, double share) in ItemShares(tier))
             {
-                double lastSlot = setup.GuaranteeFeatured && pools.GuaranteedPool != null && key.Kind == TierKind.COSTUME && profile.LastSlotKind == TierKind.COSTUME ? 0 : last.GetValueOrDefault(key) * share;
+                double lastSlot = held != null && key.Kind == TierKind.COSTUME ? 0 : last.GetValueOrDefault(key) * share;
                 rates.Add(new ItemRate(key, (PossessionType)item.PossessionType, item.PossessionId, tier.Featured.Any(f => f.Item == item), normal.GetValueOrDefault(key) * share, lastSlot));
             }
         }
 
-        if (setup.GuaranteeFeatured && pools.GuaranteedPool != null)
+        if (held != null)
         {
-            foreach ((PoolItem item, double share) in ItemShares(pools.GuaranteedPool))
+            foreach ((PoolItem item, double share) in ItemShares(held))
             {
                 TierKey key = new(item.Rarity, TierKind.COSTUME);
                 int index = rates.FindIndex(r => r.PossessionType == PossessionType.COSTUME && r.PossessionId == item.PossessionId);

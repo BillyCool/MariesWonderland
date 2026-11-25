@@ -51,8 +51,8 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         GachaCatalog catalog = Catalog;
         long nowMs = NowMs;
 
-        // Banners from m_mom_banner sort by SortOrderDesc, highest first (day one: Vol. 1 at 3450 above Vol. 2 at 3400); the
-        // box summons go after them, lowest first.
+        // Banners sort by their listing's sort order, highest first (day one: Vol. 1 at 3450 above Vol. 2 at 3400); the box
+        // summons go after them, lowest first.
         List<GachaEntry> entries = [.. catalog.Entries];
         entries.Sort((a, b) =>
         {
@@ -116,11 +116,14 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         GachaCatalog catalog = Catalog;
         long nowMs = NowMs;
         GetGachaResponse response = new();
+        // The client looks the answer up by the id it asked for (PortalCageDailyGacha.GetDataGacha, the daily summon door in
+        // Mama's room, is its only caller); a step-up's step id answers with that step.
         foreach (int gachaId in request.GachaId.Distinct())
         {
             if (catalog.Find(gachaId) is { } entry)
             {
-                response.Gacha[entry.GachaId] = ToProtoGacha(catalog, entry, userDb, nowMs);
+                int step = entry.ModeType == GachaModeType.STEPUP ? gachaId - entry.GachaId + 1 : 0;
+                response.Gacha[gachaId] = ToProtoGacha(catalog, entry, userDb, nowMs, step);
             }
         }
 
@@ -178,6 +181,13 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         if (phase.PriceType == PriceType.CONSUMABLE_ITEM && execCount > phase.DrawCount)
         {
             return Refuse(request, "a ticket pays at most as many summons as its phase draws");
+        }
+
+        // The client only repeats a ticket phase (the confirm dialog's 1 / 5 / 10 selector); a gem or free button always sends
+        // one. A step-up must never take more: it moves on one step per draw, so a free step would hand out summons for nothing.
+        if (phase.PriceType != PriceType.CONSUMABLE_ITEM && execCount != 1)
+        {
+            return Refuse(request, "only a ticket phase can be repeated in one draw");
         }
 
         int totalCost = PriceOf(entry, phase) * execCount;
@@ -290,8 +300,8 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             response.GachaBonus.Add(new GachaBonus { PossessionType = (int)PossessionType.MATERIAL, PossessionId = materialId, Count = count });
         }
 
-        // A step-up banner is listed under its group id; missions name its first step's master gacha id.
-        int[] gachaIds = entry.ModeType == GachaModeType.STEPUP && entry.StepUpFirstGachaId != 0 && entry.StepUpFirstGachaId != entry.GachaId ? [entry.GachaId, entry.StepUpFirstGachaId] : [entry.GachaId];
+        // Missions name a banner by its id (a step-up's is its first step's).
+        int[] gachaIds = [entry.GachaId];
         int priceItemId = phase.PriceType == PriceType.CONSUMABLE_ITEM ? phase.PriceId : 0;
         _missions.RecordGachaDraw(userDb, entry.LabelType, gachaIds, isDailyFreeDraw: false, response.GachaResult.Count, nowMs, priceItemId);
 
@@ -1063,6 +1073,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         }
 
         Dictionary<TierKey, TierPool> tiers = new(pools.UnboostedTiers ?? pools.Tiers);
+        TierPool? held = GachaCatalog.HeldPool(setup, profile, phase, pools);
         TierKey costumeTier = new(RarityType.SS_RARE, TierKind.COSTUME);
         int batch = Math.Max(1, phase.DrawCount);
 
@@ -1079,9 +1090,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
                 tiers[costumeTier] = costumePool.ExceptOwned(ownedCostumes);
             }
 
-            PoolItem? item = isGuaranteeSlot && pools.GuaranteedPool != null && profile.LastSlotKind == TierKind.COSTUME && (setup.GuaranteeFeatured || phase.LastSlotFeatured || phase.LastSlotRules)
-                ? (phase.LastSlotRules && !phase.LastSlotFeatured && pools.GuaranteedRulesOnly != null ? pools.GuaranteedRulesOnly : phase.LastSlotRules && pools.GuaranteedWithRules != null ? pools.GuaranteedWithRules : pools.GuaranteedPool).Pick(Random.Shared.NextDouble(), Random.Shared)
-                : PickFromPool(tier, tiers);
+            PoolItem? item = isGuaranteeSlot && held != null ? held.Pick(Random.Shared.NextDouble(), Random.Shared) : PickFromPool(tier, tiers);
             if (item is not { } picked)
             {
                 return null;

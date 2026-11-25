@@ -179,7 +179,7 @@
                     <td><MudSelect T="LimitScope" @bind-Value="phase.LimitScope" Margin="Margin.Dense" Dense="true">@foreach (LimitScope scope in Enum.GetValues<LimitScope>()) { <MudSelectItem Value="@scope">@scope</MudSelectItem> }</MudSelect></td>
                     <td><MudNumericField T="int" @bind-Value="phase.Limit" Margin="Margin.Dense" Min="0" Style="width:70px" /></td>
                     <td><MudCheckBox T="bool" @bind-Value="phase.LastSlot" /></td>
-                    <td><MudTextField @bind-Value="phase.ProfileKey" Margin="Margin.Dense" Style="width:140px" /></td>
+                    <td><MudSelect T="string" @bind-Value="phase.ProfileKey" Margin="Margin.Dense" Dense="true" Style="width:200px"><MudSelectItem Value="@("")">banner's own</MudSelectItem>@foreach (string key in Editor.Current.Profiles.Keys.Order()) { <MudSelectItem Value="@key">@key</MudSelectItem> }</MudSelect></td>
                     <td><MudSelect T="string" @bind-Value="phase.Attribute" Margin="Margin.Dense" Dense="true" Clearable="true"><MudSelectItem Value="@("")">any</MudSelectItem>@foreach (AttributeType element in Enum.GetValues<AttributeType>().Where(a => a != AttributeType.UNKNOWN)) { <MudSelectItem Value="@element.ToString()">@element</MudSelectItem> }</MudSelect></td>
                     <td><MudCheckBox T="bool" @bind-Value="phase.LastSlotFeatured" /></td>
                     <td><MudCheckBox T="bool" @bind-Value="phase.LastSlotRules" /></td>
@@ -234,6 +234,15 @@
     <MudPaper Class="pa-3 mb-3">
         <MudText Typo="Typo.h6" Class="mb-1">Effective rates</MudText>
         <MudText Typo="Typo.body2" Class="mb-2">Per summon and in the held last slot of a multi-summon, from the pools this setup gets now (general pool, pairing, release dates).</MudText>
+        @if (_draft.StepUp && _draft.Phases.Count > 0)
+        {
+            <MudSelect T="int" Value="_previewStep ?? _draft.Phases.Min(p => p.Slot)" ValueChanged="PreviewStep" Label="Step" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:160px" Class="mb-2">
+                @foreach (int slot in _draft.Phases.Select(p => p.Slot).Order())
+                {
+                    <MudSelectItem Value="@slot">Step @slot</MudSelectItem>
+                }
+            </MudSelect>
+        }
         <MudSimpleTable Dense="true" Class="mb-2">
             <thead><tr><th>Tier</th><th>Per summon</th><th>Last slot</th><th>Items</th><th>Featured</th><th>Each other item</th></tr></thead>
             <tbody>
@@ -287,6 +296,7 @@
     private (List<GachaCatalog.TierRate> Tiers, List<GachaCatalog.ItemRate> Items)? _rates;
     private string? _json;
     private string _phasePreset = "";
+    private int? _previewStep;
 
     protected override void OnParametersSet()
     {
@@ -308,13 +318,25 @@
         {
             BannerSetup setup = _draft.ToSetup(GachaId, Editor.Current);
             _problems = Editor.Validate(setup);
-            _rates = Editor.Preview(setup);
+            // A step-up is previewed one step at a time: each step can roll with its own preset, element and held slot.
+            if (!setup.StepUp || !setup.Phases.Any(p => p.Slot == _previewStep))
+            {
+                _previewStep = setup.StepUp && setup.Phases.Count > 0 ? setup.Phases.Min(p => p.Slot) : null;
+            }
+
+            _rates = Editor.Preview(setup, _previewStep);
         }
         catch (Exception ex)
         {
             _problems = [new GachaProblem(GachaId, true, ex.Message)];
             _rates = null;
         }
+    }
+
+    private void PreviewStep(int slot)
+    {
+        _previewStep = slot;
+        Check();
     }
 
     private void Save()

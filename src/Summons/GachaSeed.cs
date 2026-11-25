@@ -66,7 +66,7 @@ public static class GachaSeed
             if (banner != null)
             {
                 errors.AddRange(CheckBanner(banner).Select(e => $"Banner {banner.GachaId}: {e}"));
-                errors.AddRange(banner.Phases.Where(p => p.ProfileKey != null && !profiles.ContainsKey(p.ProfileKey)).Select(p => $"Banner {banner.GachaId}: phase {p.Slot} names an unknown profile '{p.ProfileKey}'."));
+                errors.AddRange(CheckPhaseProfiles(banner, profiles.Keys.ToHashSet()).Select(e => $"Banner {banner.GachaId}: {e}"));
                 banners.Add(banner);
             }
         }
@@ -74,6 +74,21 @@ public static class GachaSeed
         foreach (IGrouping<int, BannerSetup> twice in banners.GroupBy(b => b.GachaId).Where(g => g.Count() > 1))
         {
             errors.Add($"Banner {twice.Key} is listed twice.");
+        }
+
+        // A step-up's step n is summon id (banner id + n - 1): no other banner may use one of those ids.
+        Dictionary<int, int> stepIds = [];
+        foreach (BannerSetup banner in banners.Where(b => b.StepUp))
+        {
+            for (int step = 2; step <= banner.Phases.Count; step++)
+            {
+                stepIds.TryAdd(banner.GachaId + step - 1, banner.GachaId);
+            }
+        }
+
+        foreach (BannerSetup banner in banners.Where(b => stepIds.ContainsKey(b.GachaId)))
+        {
+            errors.Add($"Banner {banner.GachaId} uses the summon id of a step of step-up {stepIds[banner.GachaId]}.");
         }
 
         return new GachaTable(banners.DistinctBy(b => b.GachaId), profiles, presets);
@@ -298,6 +313,10 @@ public static class GachaSeed
         };
         return Serialize(file);
     }
+
+    /// <summary>A phase that names a rate preset the server doesn't have (it would roll with the banner's own preset without a word).</summary>
+    public static IEnumerable<string> CheckPhaseProfiles(BannerSetup banner, IReadOnlySet<string> presets)
+        => banner.Phases.Where(p => p.ProfileKey != null && !presets.Contains(p.ProfileKey)).Select(p => $"Phase {p.Slot} names an unknown rate preset '{p.ProfileKey}'.");
 
     /// <summary>The names of the rate presets a banner uses: its own and those of its phases.</summary>
     private static IEnumerable<string> UsedProfiles(BannerSetup banner)
