@@ -23,9 +23,14 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
     /// <summary>Every problem of a setup (errors keep it from being saved).</summary>
     public List<GachaProblem> Validate(BannerSetup setup)
     {
-        List<GachaProblem> problems = GachaCatalog.Validate(Items, setup, catalogs.GeneralPool.Current, catalogs.Pairs.Current);
+        List<GachaProblem> problems = GachaCatalog.Validate(Items, setup, catalogs.GeneralPool.Current, catalogs.Pairs.Current, Current.Profiles);
         HashSet<string> presets = [.. Current.Profiles.Keys, setup.Profile.Name];
         problems.AddRange(GachaSeed.CheckPhaseProfiles(setup, presets).Select(m => new GachaProblem(setup.GachaId, true, m)));
+
+        // Its summon ids (and its steps') against every other banner and the box summons.
+        List<BannerSetup> table = [.. Current.All.Where(b => b.GachaId != setup.GachaId), setup];
+        problems.AddRange(GachaSeed.CheckIds(table, masterData.Current.BoxSummons.All.Select(b => b.GachaId))
+            .Where(e => e.GachaId == setup.GachaId).Select(e => new GachaProblem(setup.GachaId, true, e.Message)));
         return problems;
     }
 

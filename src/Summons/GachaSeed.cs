@@ -71,14 +71,27 @@ public static class GachaSeed
             }
         }
 
-        foreach (IGrouping<int, BannerSetup> twice in banners.GroupBy(b => b.GachaId).Where(g => g.Count() > 1))
+        errors.AddRange(CheckIds(banners, []).Select(e => e.Message));
+
+        return new GachaTable(banners.DistinctBy(b => b.GachaId), profiles, presets);
+    }
+
+    /// <summary>
+    /// Summon ids used twice across the banners, the steps of the step-ups (step n is the banner's id + n - 1) and the box
+    /// summons: the summon list would keep only one of them, without a word. Each problem names the banner it concerns.
+    /// (Price phase ids, id * 10 + slot with slots 1 to 9, are unique once the summon ids are.)
+    /// </summary>
+    public static List<(int GachaId, string Message)> CheckIds(IEnumerable<BannerSetup> banners, IEnumerable<int> boxSummonIds)
+    {
+        List<BannerSetup> all = [.. banners];
+        List<(int, string)> errors = [];
+        foreach (IGrouping<int, BannerSetup> twice in all.GroupBy(b => b.GachaId).Where(g => g.Count() > 1))
         {
-            errors.Add($"Banner {twice.Key} is listed twice.");
+            errors.Add((twice.Key, $"Banner {twice.Key} is listed twice."));
         }
 
-        // A step-up's step n is summon id (banner id + n - 1): no other banner may use one of those ids.
         Dictionary<int, int> stepIds = [];
-        foreach (BannerSetup banner in banners.Where(b => b.StepUp))
+        foreach (BannerSetup banner in all.Where(b => b.StepUp))
         {
             for (int step = 2; step <= banner.Phases.Count; step++)
             {
@@ -86,12 +99,25 @@ public static class GachaSeed
             }
         }
 
-        foreach (BannerSetup banner in banners.Where(b => stepIds.ContainsKey(b.GachaId)))
+        foreach (BannerSetup banner in all.Where(b => stepIds.ContainsKey(b.GachaId)))
         {
-            errors.Add($"Banner {banner.GachaId} uses the summon id of a step of step-up {stepIds[banner.GachaId]}.");
+            errors.Add((banner.GachaId, $"Banner {banner.GachaId} uses the summon id of a step of step-up {stepIds[banner.GachaId]}."));
+            errors.Add((stepIds[banner.GachaId], $"A step of step-up {stepIds[banner.GachaId]} uses the summon id of banner {banner.GachaId}."));
         }
 
-        return new GachaTable(banners.DistinctBy(b => b.GachaId), profiles, presets);
+        HashSet<int> boxes = [.. boxSummonIds];
+        foreach (BannerSetup banner in all)
+        {
+            int steps = banner.StepUp ? banner.Phases.Count : 1;
+            foreach (int id in Enumerable.Range(banner.GachaId, steps).Where(boxes.Contains))
+            {
+                errors.Add((banner.GachaId, id == banner.GachaId
+                    ? $"Banner {banner.GachaId} uses the summon id of a box summon."
+                    : $"Step {id - banner.GachaId + 1} of step-up {banner.GachaId} uses the summon id of box summon {id}."));
+            }
+        }
+
+        return errors;
     }
 
     /// <summary>The problems of a rate profile that need no master data.</summary>

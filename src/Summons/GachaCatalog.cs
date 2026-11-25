@@ -203,8 +203,10 @@ public sealed class GachaCatalog
 
         foreach (BannerSetup setup in setups.All)
         {
-            catalog.Problems.AddRange(Validate(items, setup, pool, pairs));
+            catalog.Problems.AddRange(Validate(items, setup, pool, pairs, setups.Profiles));
         }
+
+        catalog.Problems.AddRange(GachaSeed.CheckIds(setups.All, boxes.All.Select(b => b.GachaId)).Select(e => new GachaProblem(e.GachaId, true, e.Message)));
 
         return catalog;
     }
@@ -537,7 +539,7 @@ public sealed class GachaCatalog
     /// Every problem of a banner's setup: the structural ones (<see cref="GachaSeed.CheckBanner"/>) and those against master
     /// data, the general pool and the pairing (items exist, tiers fill, shares fit, pairs).
     /// </summary>
-    public static List<GachaProblem> Validate(SummonItems items, BannerSetup setup, GeneralPoolRules pool, CostumeWeaponPairs.Snapshot pairs)
+    public static List<GachaProblem> Validate(SummonItems items, BannerSetup setup, GeneralPoolRules pool, CostumeWeaponPairs.Snapshot pairs, IReadOnlyDictionary<string, RateProfile>? profiles = null)
     {
         List<GachaProblem> problems = [.. GachaSeed.CheckProfile(setup.Profile).Concat(GachaSeed.CheckBanner(setup)).Select(m => new GachaProblem(setup.GachaId, true, m))];
         void Error(string message) => problems.Add(new GachaProblem(setup.GachaId, true, message));
@@ -637,6 +639,21 @@ public sealed class GachaCatalog
             if (!items.Exists(bonus.PossessionType, bonus.PossessionId))
             {
                 Error($"bonus {bonus.PossessionType} {bonus.PossessionId} doesn't exist.");
+            }
+        }
+
+        // A held last slot that draws from the featured or rule costumes must not give less than the rarity it promises.
+        foreach (PhaseSetup phase in setup.Phases)
+        {
+            PricePhase priced = PhaseOf(setup.GachaId, phase, setup, profiles ?? new Dictionary<string, RateProfile>());
+            RateProfile profile = priced.Profile ?? setup.Profile;
+            BannerPools phasePools = priced.WeaponAttribute != null || priced.FeaturedOnly ? BuildPools(items, ForPhase(setup, priced.WeaponAttribute, priced.FeaturedOnly), start, pool, pairs) : pools;
+            if (profile.LastSlot is { } promised && HeldPool(setup, profile, priced, phasePools) is { } held)
+            {
+                foreach (PoolItem item in held.Featured.Select(f => f.Item).Concat(held.Rest).Where(i => i.Rarity < promised).DistinctBy(i => i.PossessionId))
+                {
+                    Error($"phase {phase.Slot}: its held last slot can give costume {item.PossessionId} ({item.Rarity}), below the {promised} it promises.");
+                }
             }
         }
 
