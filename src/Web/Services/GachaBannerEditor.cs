@@ -75,7 +75,7 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
     public void SavePreset(RateProfile profile, string admin)
     {
         RateProfile? before = Current.Profiles.GetValueOrDefault(profile.Name);
-        store.SavePreset(profile);
+        store.SavePreset(profile, admin);
         accounts.Audit(admin, "gacha.preset", profile.Name, $"before {Describe(before)}; after {Describe(profile)}");
     }
 

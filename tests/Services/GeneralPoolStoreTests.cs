@@ -7,8 +7,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace MariesWonderland.Tests.Services;
 
 /// <summary>
-/// The seeded admin tables: the general pool, the costume to weapon pairing and the banner setups. The seed is fixed: it
-/// fills missing rows, never changes one, "customized" is worked out against it, and a reset rewrites from it.
+/// The seeded admin tables: the general pool, the costume to weapon pairing and the banner setups. The pool and pairing seeds
+/// fill missing rows and never change one; unedited banner rows follow their seed. "Customized" is worked out against the seed, and a reset rewrites from it.
 /// </summary>
 public sealed class GeneralPoolStoreTests : IDisposable
 {
@@ -207,5 +207,73 @@ public sealed class GeneralPoolStoreTests : IDisposable
         Assert.Null(banners.Current.Find(8)!.Phases.Single().ProfileKey);
         store.Save(eight with { Phases = [step with { ProfileKey = "standard" }] }, "admin");
         Assert.Equal("standard", banners.Current.Find(8)!.Phases.Single().ProfileKey);
+    }
+
+    [Fact]
+    public void Banners_AnUneditedRowFollowsTheSeed_AnEditedOneIsKeptAndFlagged()
+    {
+        static string Seed(string sevenTitle, double boostedRare, bool withEight) => $$"""
+            {
+              "profiles": { "boosted": { "tiers": [ { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 1 }, { "rarity": "RARE", "kind": "WEAPON", "weight": {{boostedRare}} } ] } },
+              "banners": [
+                { "gachaId": 7, "title": "{{sevenTitle}}" },
+                { "gachaId": 6, "title": "Six" }{{(withEight ? ", { \"gachaId\": 8, \"profile\": \"boosted\" }" : "")}}
+              ]
+            }
+            """;
+        File.WriteAllText(_seed, Seed("Seven", 9, withEight: true));
+        GachaBanners banners = new();
+        GachaBannerStore store = new(_create, banners, NullLogger<GachaBannerStore>.Instance);
+        store.Seed(_seed);
+
+        // Banner 6 and preset boosted are edited here; 7 and 8 are not.
+        store.Save(banners.Current.Find(6)! with { Title = "Six (edited)" }, "admin");
+        RateProfile boosted = banners.Current.Profiles["boosted"];
+        store.SavePreset(boosted with { Tiers = [new RateTier(RarityType.SS_RARE, TierKind.WEAPON, 2), new RateTier(RarityType.RARE, TierKind.WEAPON, 8)] });
+        Assert.False(store.SeedIsNewer(6));
+
+        // The seed changes 6 and 7 and the preset, and drops 8.
+        File.WriteAllText(_seed, Seed("Seven (fixed)", 99, withEight: false).Replace("\"Six\"", "\"Six (fixed)\""));
+        store.Seed(_seed);
+
+        Assert.Equal("Seven (fixed)", banners.Current.Find(7)!.Title);
+        Assert.False(store.SeedIsNewer(7));
+        Assert.Null(banners.Current.Find(8));
+        Assert.Equal("Six (edited)", banners.Current.Find(6)!.Title);
+        Assert.True(store.SeedIsNewer(6));
+        Assert.Equal(2, banners.Current.Profiles["boosted"].Tiers.Single(t => t.Rarity == RarityType.SS_RARE).Weight);
+        Assert.True(store.PresetSeedIsNewer("boosted"));
+
+        // A restart keeps the edit; a reset takes the seed's, and the row follows the seed again.
+        store.Seed(_seed);
+        Assert.Equal("Six (edited)", banners.Current.Find(6)!.Title);
+        store.Reset(6);
+        store.ResetPreset("boosted");
+        Assert.Equal("Six (fixed)", banners.Current.Find(6)!.Title);
+        Assert.False(store.SeedIsNewer(6));
+        Assert.False(store.PresetSeedIsNewer("boosted"));
+        Assert.Equal(99, banners.Current.Profiles["boosted"].Tiers.Single(t => t.Rarity == RarityType.RARE).Weight);
+        File.WriteAllText(_seed, Seed("Seven", 9, withEight: false).Replace("\"Six\"", "\"Six (again)\""));
+        store.Seed(_seed);
+        Assert.Equal("Six (again)", banners.Current.Find(6)!.Title);
+
+        // A banner the seed never had is the admin's: a restart keeps it.
+        store.Save(new BannerSetup { GachaId = 9, Profile = banners.Current.Profiles["standard"] }, "admin");
+        store.Seed(_seed);
+        Assert.NotNull(banners.Current.Find(9));
+    }
+
+    [Fact]
+    public void Banners_TheRealSeedReadsBackFromTheTablesUnchanged()
+    {
+        GachaBanners banners = new();
+        GachaBannerStore store = new(_create, banners, NullLogger<GachaBannerStore>.Instance);
+        store.Seed(GachaSeed.DefaultPath);
+
+        GachaTable seed = GachaSeed.Load(GachaSeed.DefaultPath);
+        Assert.Equal(seed.All.Count, banners.Current.All.Count);
+        Assert.All(seed.All, b => Assert.Equal(GachaSeed.Canonical(b), GachaSeed.Canonical(banners.Current.Find(b.GachaId)!)));
+        Assert.All(banners.Current.All, b => Assert.False(store.IsCustomized(b)));
+        Assert.Equal(seed.Profiles.Keys.Order(), banners.Current.Profiles.Keys.Order());
     }
 }

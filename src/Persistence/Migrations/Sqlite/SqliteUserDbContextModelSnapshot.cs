@@ -3123,6 +3123,53 @@ namespace MariesWonderland.Persistence.Migrations.Sqlite
                     b.ToTable("SBigHuntSession", (string)null);
                 });
 
+            modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySGachaBanner", b =>
+                {
+                    b.Property<int>("GachaId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("EndDatetime")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ListingAsset")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProfileKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SeedHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartDatetime")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GachaId");
+
+                    b.ToTable("SGachaBanner", (string)null);
+                });
+
             modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySGachaBannerState", b =>
                 {
                     b.Property<long>("UserId")
@@ -3175,6 +3222,34 @@ namespace MariesWonderland.Persistence.Migrations.Sqlite
                     b.HasKey("UserId", "GachaId", "Kind");
 
                     b.ToTable("SGachaPhaseState", (string)null);
+                });
+
+            modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySGachaPreset", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SeedHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("SGachaPreset", (string)null);
                 });
 
             modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySGachaRewardState", b =>
@@ -3439,286 +3514,6 @@ namespace MariesWonderland.Persistence.Migrations.Sqlite
                     b.HasKey("CostumeId");
 
                     b.ToTable("CostumeWeaponPairs", (string)null);
-                });
-
-            modelBuilder.Entity("MariesWonderland.Summons.GachaBannerFeaturedRow", b =>
-                {
-                    b.Property<int>("GachaId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Mode")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("PossessionType")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("PossessionId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("PromotionOrder")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<double>("Share")
-                        .HasColumnType("REAL");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("GachaId", "Mode", "PossessionType", "PossessionId");
-
-                    b.ToTable("GachaBannerFeatured", (string)null);
-                });
-
-            modelBuilder.Entity("MariesWonderland.Summons.GachaBannerPhaseBonusRow", b =>
-                {
-                    b.Property<int>("GachaId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Mode")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Slot")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Count")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("PossessionId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("PossessionType")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("GachaId", "Mode", "Slot", "SortOrder");
-
-                    b.ToTable("GachaBannerPhaseBonuses", (string)null);
-                });
-
-            modelBuilder.Entity("MariesWonderland.Summons.GachaBannerPhaseRow", b =>
-                {
-                    b.Property<int>("GachaId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Mode")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Slot")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Draws")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("FeaturedOnly")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Kind")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("LastSlot")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("LastSlotFeatured")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<bool>("LastSlotRules")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Limit")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("LimitScope")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Price")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("PriceId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("PriceType")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("ProfileKey")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("RegularPrice")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int?>("WeaponAttribute")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("GachaId", "Mode", "Slot");
-
-                    b.ToTable("GachaBannerPhases", (string)null);
-                });
-
-            modelBuilder.Entity("MariesWonderland.Summons.GachaBannerRow", b =>
-                {
-                    b.Property<int>("GachaId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Mode")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("AwakeningGrant")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("DuplicateRankWeights")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("ExclusiveTiers")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("GuaranteeFeatured")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("ListingAsset")
-                        .HasColumnType("TEXT");
-
-                    b.Property<long>("ListingEnd")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("ListingSortOrder")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<long>("ListingStart")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("MaxRounds")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("ProfileKey")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int?>("SharesMedalOf")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Source")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("SourceRef")
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("StepUp")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("UnownedCostumes")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int?>("WeaponAttribute")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int?>("WeaponSkillBehaviour")
-                        .HasColumnType("INTEGER");
-
-                    b.HasKey("GachaId", "Mode");
-
-                    b.ToTable("GachaBanners", (string)null);
-                });
-
-            modelBuilder.Entity("MariesWonderland.Summons.GachaBannerRuleRow", b =>
-                {
-                    b.Property<int>("GachaId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Mode")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Characters")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Exclude")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<bool>("Exclusive")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Include")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Rarity")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Series")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<double>("Share")
-                        .HasColumnType("REAL");
-
-                    b.Property<double>("Weight")
-                        .HasColumnType("REAL");
-
-                    b.HasKey("GachaId", "Mode", "SortOrder");
-
-                    b.ToTable("GachaBannerRules", (string)null);
-                });
-
-            modelBuilder.Entity("MariesWonderland.Summons.GachaPresetRow", b =>
-                {
-                    b.Property<string>("Key")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int?>("LastSlot")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int?>("LastSlotKind")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.HasKey("Key");
-
-                    b.ToTable("GachaPresets", (string)null);
-                });
-
-            modelBuilder.Entity("MariesWonderland.Summons.GachaPresetTierRow", b =>
-                {
-                    b.Property<string>("PresetKey")
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Rarity")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Kind")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<double>("Weight")
-                        .HasColumnType("REAL");
-
-                    b.HasKey("PresetKey", "Rarity", "Kind");
-
-                    b.ToTable("GachaPresetTiers", (string)null);
                 });
 
             modelBuilder.Entity("MariesWonderland.Summons.GeneralPoolEntry", b =>

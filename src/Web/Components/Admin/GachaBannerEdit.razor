@@ -13,6 +13,10 @@
     {
         <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">changed from the seed: @string.Join(", ", Editor.Store.Differences(_saved).Select(p => p.ToString().ToLowerInvariant()))</MudChip>
     }
+    @if (_saved != null && Editor.Store.SeedIsNewer(GachaId))
+    {
+        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">the seed changed this banner after your edit; reset to take the seed's</MudChip>
+    }
     @if (_saved == null)
     {
         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">not saved yet (uses the defaults)</MudChip>

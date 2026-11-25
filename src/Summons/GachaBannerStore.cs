@@ -1,4 +1,8 @@
-using MariesWonderland.Models.Type;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MariesWonderland.Models.Entities;
 using MariesWonderland.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -21,27 +25,29 @@ public enum BannerPart
 }
 
 /// <summary>
-/// The banner setups and rate presets in the database (tables <c>GachaPresets</c>, <c>GachaPresetTiers</c>,
-/// <c>GachaBanners</c> and their phase, bonus, featured and rule rows). The seed (<c>Data/Custom/Gachas.json</c>) is fixed:
-/// <see cref="Seed"/> inserts the presets and banners that have no row and never changes one; whether a banner differs from
-/// the seed is worked out by comparing it with the seed's (<see cref="IsCustomized"/>); <see cref="Reset"/> rewrites it
-/// from the seed file. Every write replaces a banner's rows in one transaction and swaps the live
-/// <see cref="GachaBanners"/> table as a whole.
+/// The banner setups and rate presets in the database (<see cref="EntitySGachaBanner"/>, <see cref="EntitySGachaPreset"/>),
+/// seeded from <c>Data/Custom/Gachas.json</c>. Each row keeps the fingerprint of the seed version it was made from
+/// (<c>SeedHash</c>). At startup (<see cref="Seed"/>) a missing row is added, and an unedited row (its own fingerprint is
+/// still its <c>SeedHash</c>) follows the seed: it is rewritten when the seed changed and deleted when the seed dropped it.
+/// An edited row is kept; <see cref="SeedIsNewer"/> tells the admin pages the seed has moved on since. <see cref="Reset"/>
+/// rewrites a row from the seed file. Every write swaps the live <see cref="GachaBanners"/> table as a whole.
 /// </summary>
 public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBanners banners, ILogger<GachaBannerStore> logger)
 {
-    private const int BasicMode = (int)GachaModeType.BASIC;
+    private static readonly JsonSerializerOptions BodyOptions = new(GachaSeed.JsonOptions) { WriteIndented = false };
 
     private readonly Lock _lock = new();
     private string _seedPath = GachaSeed.DefaultPath;
     private GachaTable _seed = GachaTable.Empty;
+    private Dictionary<int, RowState> _bannerRows = [];
+    private Dictionary<string, RowState> _presetRows = [];
 
     public GachaBanners Banners => banners;
 
     /// <summary>The seed as last read.</summary>
     public GachaTable SeedTable => _seed;
 
-    /// <summary>Reads the seed, inserts the presets and banners that have no row, and loads the live table.</summary>
+    /// <summary>Reads the seed, brings the rows in line with it (see the class summary) and loads the live table.</summary>
     public void Seed(string path)
     {
         lock (_lock)
@@ -49,51 +55,29 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             _seedPath = path;
             _seed = File.Exists(path) ? GachaSeed.Load(path) : GachaTable.Empty;
             using UserDbContext db = createContext();
-            HashSet<string> presets = [.. db.GachaPresets.Select(p => p.Key)];
-            HashSet<int> existing = [.. db.GachaBanners.Where(b => b.Mode == BasicMode).Select(b => b.GachaId)];
-            int addedPresets = 0, addedBanners = 0;
-            foreach (RateProfile profile in _seed.Profiles.Values.Where(p => !presets.Contains(p.Name)))
-            {
-                AddPreset(db, profile);
-                addedPresets++;
-            }
-
-            foreach (BannerSetup banner in _seed.All.Where(b => !existing.Contains(b.GachaId)))
-            {
-                AddBanner(db, banner, "seed");
-                addedBanners++;
-            }
-
+            SyncCounts presets = SyncPresets(db);
             db.SaveChanges();
-            logger.LogInformation("Gacha seed {Path}: {Presets} presets and {Banners} banners added", path, addedPresets, addedBanners);
+            SyncCounts banners = SyncBanners(db);
+            db.SaveChanges();
+            logger.LogInformation("Gacha seed {Path}: presets {Presets}; banners {Banners}", path, presets, banners);
             Load();
         }
     }
 
-    /// <summary>Reads every table and replaces the live banner setups.</summary>
+    /// <summary>Reads both tables and replaces the live banner setups.</summary>
     public GachaTable Load()
     {
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            Dictionary<string, RateProfile> profiles = ReadPresets(db);
+            List<EntitySGachaPreset> presetRows = [.. db.GachaPresets];
+            Dictionary<string, RateProfile> profiles = presetRows.ToDictionary(p => p.Key, ToProfile);
             profiles.TryAdd(GachaTable.Standard.Name, GachaTable.Standard);
-            ILookup<int, GachaBannerPhaseRow> phases = db.GachaBannerPhases.Where(p => p.Mode == BasicMode).ToLookup(p => p.GachaId);
-            ILookup<(int, int), GachaBannerPhaseBonusRow> bonuses = db.GachaBannerPhaseBonuses.Where(p => p.Mode == BasicMode).ToLookup(b => (b.GachaId, b.Slot));
-            ILookup<int, GachaBannerFeaturedRow> featured = db.GachaBannerFeatured.Where(p => p.Mode == BasicMode).ToLookup(f => f.GachaId);
-            ILookup<int, GachaBannerRuleRow> rules = db.GachaBannerRules.Where(p => p.Mode == BasicMode).ToLookup(r => r.GachaId);
-            List<BannerSetup> setups = [];
-            foreach (GachaBannerRow row in db.GachaBanners.Where(b => b.Mode == BasicMode))
-            {
-                if (!profiles.TryGetValue(row.ProfileKey, out RateProfile? profile))
-                {
-                    logger.LogWarning("Gacha banner {GachaId} names a missing preset '{Preset}'; it uses the standard one", row.GachaId, row.ProfileKey);
-                    profile = profiles[GachaTable.Standard.Name];
-                }
-
-                setups.Add(ToSetup(row, profile, phases[row.GachaId], bonuses, featured[row.GachaId], rules[row.GachaId]));
-            }
-
+            Dictionary<string, IReadOnlyList<PhaseSetup>> phasePresets = _seed.PhasePresetsByName.ToDictionary(p => p.Key, p => p.Value);
+            List<EntitySGachaBanner> bannerRows = [.. db.GachaBanners];
+            List<BannerSetup> setups = [.. bannerRows.Select(row => ToSetup(row, profiles, phasePresets)).OfType<BannerSetup>()];
+            _presetRows = presetRows.ToDictionary(p => p.Key, p => new RowState(p.SeedHash, Fingerprint(p)));
+            _bannerRows = bannerRows.ToDictionary(b => b.GachaId, b => new RowState(b.SeedHash, Fingerprint(b)));
             GachaTable table = new(setups, profiles, _seed.PhasePresetsByName);
             banners.Apply(table);
             return table;
@@ -105,6 +89,14 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
 
     /// <summary>Whether a banner differs from the seed (or isn't in it).</summary>
     public bool IsCustomized(BannerSetup setup) => SeedOf(setup.GachaId) is not { } seed || GachaSeed.Canonical(seed) != GachaSeed.Canonical(setup);
+
+    /// <summary>Whether a banner was edited here and the seed has changed it since (startup kept the edit; Reset takes the seed's).</summary>
+    public bool SeedIsNewer(int gachaId)
+        => _bannerRows.TryGetValue(gachaId, out RowState? row) && row.Edited && SeedOf(gachaId) is { } seed && SeedHash(seed) != row.SeedHash;
+
+    /// <summary>As <see cref="SeedIsNewer"/>, for a rate preset.</summary>
+    public bool PresetSeedIsNewer(string key)
+        => _presetRows.TryGetValue(key, out RowState? row) && row.Edited && _seed.Profiles.TryGetValue(key, out RateProfile? seed) && SeedHash(seed) != row.SeedHash;
 
     /// <summary>The parts of a banner that differ from the seed's.</summary>
     public List<BannerPart> Differences(BannerSetup setup)
@@ -118,7 +110,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         return [.. Enum.GetValues<BannerPart>().Where(part => GachaSeed.Canonical(Take(part, seed, setup with { })) != GachaSeed.Canonical(setup))];
     }
 
-    /// <summary>Saves a banner (replacing all its rows); the caller has validated it.</summary>
+    /// <summary>Saves a banner (its preset too when the server doesn't have it); the caller has validated it.</summary>
     public void Save(BannerSetup setup, string by)
     {
         HashSet<string> presets = [.. banners.Current.Profiles.Keys, setup.Profile.Name];
@@ -131,16 +123,8 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = db.Database.BeginTransaction();
-            if (!db.GachaPresets.Any(p => p.Key == setup.Profile.Name))
-            {
-                AddPreset(db, setup.Profile);
-            }
-
-            RemoveBanner(db, setup.GachaId);
-            AddBanner(db, setup, by);
+            Write(db, setup, by);
             db.SaveChanges();
-            transaction.Commit();
             Load();
         }
     }
@@ -161,34 +145,26 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
 
             BannerSetup result = part is { } only && current != null ? Take(only, seed, current) : seed;
             using UserDbContext db = createContext();
-            using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction = db.Database.BeginTransaction();
-            if (!db.GachaPresets.Any(p => p.Key == result.Profile.Name))
-            {
-                AddPreset(db, result.Profile);
-            }
-
-            RemoveBanner(db, gachaId);
-            AddBanner(db, result, "reset");
+            Write(db, result, "reset");
             db.SaveChanges();
-            transaction.Commit();
             Load();
         }
     }
 
-    /// <summary>Deletes a banner the seed doesn't have (a seeded banner can be disabled instead; it would come back at the next start).</summary>
+    /// <summary>Deletes a banner. A seeded one comes back at the next start; disable it instead to keep it out.</summary>
     public void Delete(int gachaId)
     {
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            RemoveBanner(db, gachaId);
+            db.GachaBanners.RemoveRange(db.GachaBanners.AsTracking().Where(b => b.GachaId == gachaId));
             db.SaveChanges();
             Load();
         }
     }
 
     /// <summary>Adds or replaces a rate preset. Every banner that uses it follows.</summary>
-    public void SavePreset(RateProfile profile)
+    public void SavePreset(RateProfile profile, string by = "admin")
     {
         List<string> errors = GachaSeed.CheckProfile(profile);
         if (errors.Count > 0 || string.IsNullOrWhiteSpace(profile.Name))
@@ -199,22 +175,22 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            db.GachaPresetTiers.RemoveRange(db.GachaPresetTiers.AsTracking().Where(t => t.PresetKey == profile.Name));
-            db.GachaPresets.RemoveRange(db.GachaPresets.AsTracking().Where(p => p.Key == profile.Name));
-            db.SaveChanges();
-            AddPreset(db, profile);
+            WritePreset(db, profile, by);
             db.SaveChanges();
             Load();
         }
     }
 
-    /// <summary>Puts a preset back to the seed's.</summary>
+    /// <summary>Puts a preset back to the seed's (the seed file is read again).</summary>
     public void ResetPreset(string key)
     {
-        _seed = File.Exists(_seedPath) ? GachaSeed.Load(_seedPath) : GachaTable.Empty;
-        if (_seed.Profiles.TryGetValue(key, out RateProfile? profile))
+        lock (_lock)
         {
-            SavePreset(profile);
+            _seed = File.Exists(_seedPath) ? GachaSeed.Load(_seedPath) : GachaTable.Empty;
+            if (_seed.Profiles.TryGetValue(key, out RateProfile? profile))
+            {
+                SavePreset(profile, "reset");
+            }
         }
     }
 
@@ -257,147 +233,211 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
 
     #region Rows
 
-    private static Dictionary<string, RateProfile> ReadPresets(UserDbContext db)
+    /// <summary>A row's seed fingerprint and its own; equal = not edited here.</summary>
+    private sealed record RowState(string? SeedHash, string Own)
     {
-        ILookup<string, GachaPresetTierRow> tiers = db.GachaPresetTiers.ToLookup(t => t.PresetKey);
-        return db.GachaPresets.AsEnumerable().ToDictionary(p => p.Key, p => new RateProfile(
-            p.Key,
-            [.. tiers[p.Key].OrderByDescending(t => t.Rarity).ThenBy(t => t.Kind).Select(t => new RateTier((RarityType)t.Rarity, (TierKind)t.Kind, t.Weight))],
-            p.LastSlot is { } last ? (RarityType)last : null,
-            p.LastSlotKind is { } kind ? (TierKind)kind : null,
-            p.Title));
+        public bool Edited => SeedHash != Own;
     }
 
-    private static void AddPreset(UserDbContext db, RateProfile profile)
+    /// <summary>What a seed sync did, for the log.</summary>
+    private sealed record SyncCounts(int Added, int Updated, int Removed, int KeptEdited)
     {
-        db.GachaPresets.Add(new GachaPresetRow
-        {
-            Key = profile.Name,
-            Title = profile.Title,
-            LastSlot = profile.LastSlot is { } last ? (int)last : null,
-            LastSlotKind = profile.LastSlotKind is { } kind ? (int)kind : null
-        });
-        foreach (RateTier tier in profile.Tiers)
-        {
-            db.GachaPresetTiers.Add(new GachaPresetTierRow { PresetKey = profile.Name, Rarity = (int)tier.Rarity, Kind = (int)tier.Kind, Weight = tier.Weight });
-        }
+        public override string ToString() => $"{Added} added, {Updated} updated, {Removed} removed, {KeptEdited} edited and kept";
     }
 
-    private static void RemoveBanner(UserDbContext db, int gachaId)
+    private SyncCounts SyncPresets(UserDbContext db)
     {
-        db.GachaBannerPhaseBonuses.RemoveRange(db.GachaBannerPhaseBonuses.AsTracking().Where(r => r.GachaId == gachaId && r.Mode == BasicMode));
-        db.GachaBannerPhases.RemoveRange(db.GachaBannerPhases.AsTracking().Where(r => r.GachaId == gachaId && r.Mode == BasicMode));
-        db.GachaBannerFeatured.RemoveRange(db.GachaBannerFeatured.AsTracking().Where(r => r.GachaId == gachaId && r.Mode == BasicMode));
-        db.GachaBannerRules.RemoveRange(db.GachaBannerRules.AsTracking().Where(r => r.GachaId == gachaId && r.Mode == BasicMode));
-        db.GachaBanners.RemoveRange(db.GachaBanners.AsTracking().Where(r => r.GachaId == gachaId && r.Mode == BasicMode));
-        db.SaveChanges();
-    }
-
-    private static void AddBanner(UserDbContext db, BannerSetup banner, string by)
-    {
-        int id = banner.GachaId;
-        db.GachaBanners.Add(new GachaBannerRow
+        Dictionary<string, EntitySGachaPreset> rows = db.GachaPresets.AsTracking().ToDictionary(p => p.Key);
+        int added = 0, updated = 0, removed = 0, kept = 0;
+        foreach (RateProfile profile in _seed.Profiles.Values)
         {
-            GachaId = id,
-            Mode = BasicMode,
-            Title = banner.Title,
-            Source = (int)banner.Source,
-            SourceRef = banner.SourceRef,
-            ProfileKey = banner.Profile.Name,
-            Enabled = banner.Enabled,
-            SharesMedalOf = banner.SharesMedalOf,
-            WeaponAttribute = banner.WeaponAttribute is { } attribute ? (int)attribute : null,
-            WeaponSkillBehaviour = banner.WeaponSkillBehaviour is { } behaviour ? (int)behaviour : null,
-            UnownedCostumes = banner.UnownedCostumes,
-            GuaranteeFeatured = banner.GuaranteeFeatured,
-            AwakeningGrant = banner.AwakeningGrant,
-            DuplicateRankWeights = banner.DuplicateRankWeights is { } weights ? string.Join(',', weights) : null,
-            ListingAsset = banner.Listing?.Asset,
-            ListingStart = banner.Listing?.Start ?? 0,
-            ListingEnd = banner.Listing?.End ?? 0,
-            ListingSortOrder = banner.Listing?.SortOrder ?? 0,
-            StepUp = banner.StepUp,
-            MaxRounds = banner.MaxRounds,
-            ExclusiveTiers = [.. banner.ExclusiveTiers.Select(t => $"{t.Rarity}:{t.Kind}")],
-            UpdatedAt = DateTimeOffset.UtcNow,
-            UpdatedBy = by
-        });
-
-        int order = 0;
-        foreach (PhaseSetup phase in banner.Phases)
-        {
-            db.GachaBannerPhases.Add(new GachaBannerPhaseRow
+            EntitySGachaPreset seeded = ToRow(profile, SeedHash(profile), "seed");
+            if (!rows.TryGetValue(profile.Name, out EntitySGachaPreset? row))
             {
-                GachaId = id,
-                Mode = BasicMode,
-                Slot = phase.Slot,
-                SortOrder = order++,
-                Kind = (int)phase.Kind,
-                PriceType = (int)phase.PriceType,
-                PriceId = phase.PriceId,
-                Price = phase.Price,
-                RegularPrice = phase.RegularPrice,
-                Draws = phase.Draws,
-                LimitScope = (int)phase.LimitScope,
-                Limit = phase.Limit,
-                LastSlot = phase.LastSlot,
-                ProfileKey = phase.ProfileKey,
-                WeaponAttribute = phase.WeaponAttribute is { } element ? (int)element : null,
-                LastSlotFeatured = phase.LastSlotFeatured,
-                LastSlotRules = phase.LastSlotRules,
-                FeaturedOnly = phase.FeaturedOnly
-            });
-            int bonusOrder = 0;
-            foreach (BannerBonus bonus in phase.Bonuses)
+                db.GachaPresets.Add(seeded);
+                added++;
+            }
+            else if (row.SeedHash != seeded.SeedHash)
             {
-                db.GachaBannerPhaseBonuses.Add(new GachaBannerPhaseBonusRow { GachaId = id, Mode = BasicMode, Slot = phase.Slot, SortOrder = bonusOrder++, PossessionType = (int)bonus.PossessionType, PossessionId = bonus.PossessionId, Count = bonus.Count });
+                if (Fingerprint(row) == row.SeedHash)
+                {
+                    db.Entry(row).CurrentValues.SetValues(seeded);
+                    updated++;
+                }
+                else
+                {
+                    logger.LogInformation("Gacha preset {Key} was edited here and the seed changed it since; the edit is kept", profile.Name);
+                    kept++;
+                }
             }
         }
 
-        order = 0;
-        foreach (FeaturedItem item in banner.Featured)
+        HashSet<string> used = [.. db.GachaBanners.Select(b => b.ProfileKey)];
+        foreach (EntitySGachaPreset row in rows.Values.Where(r => r.SeedHash != null && !_seed.Profiles.ContainsKey(r.Key) && Fingerprint(r) == r.SeedHash && !used.Contains(r.Key)))
         {
-            db.GachaBannerFeatured.Add(new GachaBannerFeaturedRow { GachaId = id, Mode = BasicMode, PossessionType = (int)item.PossessionType, PossessionId = item.PossessionId, SortOrder = order++, Share = item.Share, PromotionOrder = item.PromotionOrder });
+            db.GachaPresets.Remove(row);
+            removed++;
         }
 
-        order = 0;
-        foreach (FeaturedRule rule in banner.Rules)
+        return new SyncCounts(added, updated, removed, kept);
+    }
+
+    private SyncCounts SyncBanners(UserDbContext db)
+    {
+        Dictionary<int, EntitySGachaBanner> rows = db.GachaBanners.AsTracking().ToDictionary(b => b.GachaId);
+        int added = 0, updated = 0, removed = 0, kept = 0;
+        foreach (BannerSetup banner in _seed.All)
         {
-            db.GachaBannerRules.Add(new GachaBannerRuleRow { GachaId = id, Mode = BasicMode, SortOrder = order++, Series = [.. rule.Series], Characters = [.. rule.Characters], Rarity = (int)rule.Rarity, Exclusive = rule.Exclusive, Share = rule.Share, Include = [.. rule.Includes], Exclude = [.. rule.Excludes], Weight = rule.Weight });
+            EntitySGachaBanner seeded = ToRow(banner, SeedHash(banner), "seed");
+            if (!rows.TryGetValue(banner.GachaId, out EntitySGachaBanner? row))
+            {
+                db.GachaBanners.Add(seeded);
+                added++;
+            }
+            else if (row.SeedHash != seeded.SeedHash)
+            {
+                if (Fingerprint(row) == row.SeedHash)
+                {
+                    db.Entry(row).CurrentValues.SetValues(seeded);
+                    updated++;
+                }
+                else
+                {
+                    logger.LogInformation("Gacha banner {GachaId} was edited here and the seed changed it since; the edit is kept", banner.GachaId);
+                    kept++;
+                }
+            }
+        }
+
+        HashSet<int> inSeed = [.. _seed.All.Select(b => b.GachaId)];
+        foreach (EntitySGachaBanner row in rows.Values.Where(r => r.SeedHash != null && !inSeed.Contains(r.GachaId) && Fingerprint(r) == r.SeedHash))
+        {
+            db.GachaBanners.Remove(row);
+            removed++;
+        }
+
+        return new SyncCounts(added, updated, removed, kept);
+    }
+
+    /// <summary>Upserts a banner's row (and its preset's when missing), stamped with the seed's current fingerprint.</summary>
+    private void Write(UserDbContext db, BannerSetup setup, string by)
+    {
+        if (!db.GachaPresets.Any(p => p.Key == setup.Profile.Name))
+        {
+            WritePreset(db, setup.Profile, by);
+        }
+
+        EntitySGachaBanner fresh = ToRow(setup, SeedOf(setup.GachaId) is { } seed ? SeedHash(seed) : null, by);
+        EntitySGachaBanner? row = db.GachaBanners.AsTracking().FirstOrDefault(b => b.GachaId == setup.GachaId);
+        if (row == null)
+        {
+            db.GachaBanners.Add(fresh);
+        }
+        else
+        {
+            db.Entry(row).CurrentValues.SetValues(fresh);
         }
     }
 
-    private static BannerSetup ToSetup(GachaBannerRow row, RateProfile profile, IEnumerable<GachaBannerPhaseRow> phases, ILookup<(int, int), GachaBannerPhaseBonusRow> bonuses,
-        IEnumerable<GachaBannerFeaturedRow> featured, IEnumerable<GachaBannerRuleRow> rules) => new()
+    private void WritePreset(UserDbContext db, RateProfile profile, string by)
     {
-        GachaId = row.GachaId,
-        Title = row.Title,
-        Source = (BannerSource)row.Source,
-        SourceRef = row.SourceRef,
-        Profile = profile,
-        Enabled = row.Enabled,
-        Phases = [.. phases.OrderBy(p => p.SortOrder).Select(p => new PhaseSetup(p.Slot, (PhaseKind)p.Kind, (PriceType)p.PriceType, p.PriceId, p.Price, p.RegularPrice, p.Draws,
-            (LimitScope)p.LimitScope, p.Limit, p.LastSlot, [.. bonuses[(row.GachaId, p.Slot)].OrderBy(b => b.SortOrder).Select(b => new BannerBonus((PossessionType)b.PossessionType, b.PossessionId, b.Count))], p.ProfileKey, p.WeaponAttribute is { } element ? (AttributeType)element : null, p.LastSlotFeatured, p.LastSlotRules, p.FeaturedOnly))],
-        Featured = [.. featured.OrderBy(f => f.SortOrder).Select(f => new FeaturedItem((PossessionType)f.PossessionType, f.PossessionId, f.Share, f.PromotionOrder))],
-        Rules = [.. rules.OrderBy(r => r.SortOrder).Select(r => new FeaturedRule(r.Series, r.Characters, (RarityType)r.Rarity, r.Exclusive, r.Share, r.Include.Count == 0 ? null : r.Include, r.Exclude.Count == 0 ? null : r.Exclude, r.Weight))],
-        ExclusiveTiers = [.. row.ExclusiveTiers.Select(ParseTier).OfType<TierKey>()],
-        SharesMedalOf = row.SharesMedalOf,
-        WeaponAttribute = row.WeaponAttribute is { } attribute ? (AttributeType)attribute : null,
-        WeaponSkillBehaviour = row.WeaponSkillBehaviour is { } behaviour ? (SkillBehaviourType)behaviour : null,
-        UnownedCostumes = row.UnownedCostumes,
-        GuaranteeFeatured = row.GuaranteeFeatured,
-        AwakeningGrant = row.AwakeningGrant,
-        DuplicateRankWeights = string.IsNullOrWhiteSpace(row.DuplicateRankWeights) ? null : [.. row.DuplicateRankWeights.Split(',').Select(int.Parse)],
-        Listing = row.ListingAsset == null ? null : new BannerListing(row.ListingAsset, row.ListingStart, row.ListingEnd, row.ListingSortOrder),
-        StepUp = row.StepUp,
-        MaxRounds = row.MaxRounds
+        EntitySGachaPreset fresh = ToRow(profile, _seed.Profiles.TryGetValue(profile.Name, out RateProfile? seed) ? SeedHash(seed) : null, by);
+        EntitySGachaPreset? row = db.GachaPresets.AsTracking().FirstOrDefault(p => p.Key == profile.Name);
+        if (row == null)
+        {
+            db.GachaPresets.Add(fresh);
+        }
+        else
+        {
+            db.Entry(row).CurrentValues.SetValues(fresh);
+        }
+    }
+
+    private static EntitySGachaBanner ToRow(BannerSetup banner, string? seedHash, string by)
+    {
+        // The body is the seed's banner shape without the key and the columns' fields; phases are always listed.
+        BannerDto dto = BannerDto.From(banner, new Dictionary<string, IReadOnlyList<PhaseSetup>>()) with { Title = null, Profile = null, Enabled = null, Listing = null };
+        JsonObject body = JsonSerializer.SerializeToNode(dto, BodyOptions)!.AsObject();
+        body.Remove("gachaId");
+        return new EntitySGachaBanner
+        {
+            GachaId = banner.GachaId,
+            Title = banner.Title,
+            Enabled = banner.Enabled,
+            ProfileKey = banner.Profile.Name,
+            ListingAsset = banner.Listing?.Asset,
+            StartDatetime = banner.Listing?.Start ?? 0,
+            EndDatetime = banner.Listing?.End ?? 0,
+            SortOrder = banner.Listing?.SortOrder ?? 0,
+            Body = body.ToJsonString(BodyOptions),
+            SeedHash = seedHash,
+            UpdatedAt = DateTimeOffset.UtcNow,
+            UpdatedBy = by
+        };
+    }
+
+    private static EntitySGachaPreset ToRow(RateProfile profile, string? seedHash, string by) => new()
+    {
+        Key = profile.Name,
+        Title = profile.Title,
+        Body = JsonSerializer.Serialize(ProfileDto.From(profile) with { Title = null }, BodyOptions),
+        SeedHash = seedHash,
+        UpdatedAt = DateTimeOffset.UtcNow,
+        UpdatedBy = by
     };
 
-    private static TierKey? ParseTier(string text)
+    private BannerSetup? ToSetup(EntitySGachaBanner row, Dictionary<string, RateProfile> profiles, Dictionary<string, IReadOnlyList<PhaseSetup>> phasePresets)
     {
-        string[] parts = text.Split(':');
-        return parts.Length == 2 && Enum.TryParse(parts[0], out RarityType rarity) && Enum.TryParse(parts[1], out TierKind kind) ? new TierKey(rarity, kind) : null;
+        string profile = row.ProfileKey;
+        if (!profiles.ContainsKey(profile))
+        {
+            logger.LogWarning("Gacha banner {GachaId} names a missing preset '{Preset}'; it uses the standard one", row.GachaId, profile);
+            profile = GachaTable.Standard.Name;
+        }
+
+        List<string> errors = [];
+        BannerSetup? setup = null;
+        try
+        {
+            BannerDto body = JsonSerializer.Deserialize<BannerDto>(row.Body, BodyOptions) ?? new BannerDto();
+            setup = (body with
+            {
+                GachaId = row.GachaId,
+                Title = row.Title,
+                Profile = profile,
+                Enabled = row.Enabled,
+                Listing = row.ListingAsset == null ? null : ListingDto.From(new BannerListing(row.ListingAsset, row.StartDatetime, row.EndDatetime, row.SortOrder))
+            }).ToSetup(profiles, phasePresets, errors);
+        }
+        catch (JsonException e)
+        {
+            errors.Add(e.Message);
+        }
+
+        if (errors.Count > 0 || setup == null)
+        {
+            logger.LogWarning("Gacha banner {GachaId} can't be read and is left out: {Errors}", row.GachaId, string.Join(" ", errors));
+            return null;
+        }
+
+        return setup;
     }
+
+    private static RateProfile ToProfile(EntitySGachaPreset row)
+        => (JsonSerializer.Deserialize<ProfileDto>(row.Body, BodyOptions) ?? new ProfileDto()).ToProfile(row.Key) with { Title = row.Title };
+
+    /// <summary>The fingerprint of the seed's version of a banner.</summary>
+    private static string SeedHash(BannerSetup seed) => Fingerprint(ToRow(seed, null, ""));
+
+    private static string SeedHash(RateProfile seed) => Fingerprint(ToRow(seed, null, ""));
+
+    /// <summary>A row's fingerprint: everything an edit can change, not who or when.</summary>
+    private static string Fingerprint(EntitySGachaBanner row)
+        => Hash($"{row.Title}\n{row.Enabled}\n{row.ProfileKey}\n{row.ListingAsset}\n{row.StartDatetime}\n{row.EndDatetime}\n{row.SortOrder}\n{row.Body}");
+
+    private static string Fingerprint(EntitySGachaPreset row) => Hash($"{row.Title}\n{row.Body}");
+
+    private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     #endregion
 }

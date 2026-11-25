@@ -9,7 +9,8 @@
 <MudText Typo="Typo.h4" Class="mb-2">Banners</MudText>
 <MudText Typo="Typo.body2" Class="mb-3">
     What each premium banner sells and hands out: its rate preset, price phases, featured items and flags. The starting state is the seed
-    (Data/Custom/Gachas.json); a banner you changed is marked and can be put back. Changes apply to the next summon. Dates and art come from master data.
+    (Data/Custom/Gachas.json): a banner nobody changed here follows the seed at every start; a banner you changed keeps your change, is marked,
+    and can be put back. "Seed is newer" means the seed changed that banner after your change. Changes apply to the next summon.
 </MudText>
 
 <MudPaper Class="pa-3 mb-3">
@@ -19,6 +20,7 @@
         <MudSelect T="string" @bind-Value="_state" Label="State" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px">
             <MudSelectItem Value="@("all")">All</MudSelectItem>
             <MudSelectItem Value="@("changed")">Changed from the seed</MudSelectItem>
+            <MudSelectItem Value="@("newer")">Seed is newer</MudSelectItem>
             <MudSelectItem Value="@("errors")">With errors</MudSelectItem>
             <MudSelectItem Value="@("warnings")">With warnings</MudSelectItem>
             <MudSelectItem Value="@("disabled")">Disabled</MudSelectItem>
@@ -27,7 +29,7 @@
         <MudTextField T="int" @bind-Value="_newId" Label="New banner (gacha id)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:200px" />
         <MudButton Variant="Variant.Outlined" Href="@($"/admin/gacha/banners/{_newId}")" Disabled="_newId <= 0">Open</MudButton>
     </MudStack>
-    <MudText Typo="Typo.caption" Class="mt-2">@_banners.Count banners, @_banners.Count(b => Editor.Store.IsCustomized(b)) changed from the seed, @_problems.Values.Count(p => p.Any(x => x.IsError)) with errors.</MudText>
+    <MudText Typo="Typo.caption" Class="mt-2">@_banners.Count banners, @_banners.Count(b => Editor.Store.IsCustomized(b)) changed from the seed, @_banners.Count(b => Editor.Store.SeedIsNewer(b.GachaId)) with a newer seed, @_problems.Values.Count(p => p.Any(x => x.IsError)) with errors.</MudText>
 </MudPaper>
 
 <MudTable T="BannerSetup" Items="_banners" Filter="Matches" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm" RowsPerPage="50" Class="mb-4">
@@ -58,6 +60,10 @@
             @if (Editor.Store.IsCustomized(context))
             {
                 <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">changed</MudChip>
+            }
+            @if (Editor.Store.SeedIsNewer(context.GachaId))
+            {
+                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">seed is newer</MudChip>
             }
             @if (problems.Any(p => p.IsError))
             {
@@ -90,7 +96,7 @@
             @foreach (RateProfile profile in Editor.Current.Profiles.Values.OrderBy(p => p.Name))
             {
                 <tr>
-                    <td><span class="mono">@profile.Name</span> @profile.Title</td>
+                    <td><span class="mono">@profile.Name</span> @profile.Title @if (Editor.Store.PresetSeedIsNewer(profile.Name)) { <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">seed is newer</MudChip> }</td>
                     <td>@string.Join(", ", profile.Tiers.Select(t => $"{Stars(t.Rarity)} {t.Kind.ToString().ToLowerInvariant()} {t.Weight}"))</td>
                     <td>@(profile.LastSlot == null ? "—" : $"{Stars(profile.LastSlot.Value)}+ {profile.LastSlotKind?.ToString().ToLowerInvariant()}")</td>
                     <td>@_banners.Count(b => b.Profile.Name == profile.Name)</td>
@@ -158,6 +164,7 @@
     {
         List<GachaProblem> problems = _problems.GetValueOrDefault(banner.GachaId) ?? [];
         if (_state == "changed" && !Editor.Store.IsCustomized(banner)) return false;
+        if (_state == "newer" && !Editor.Store.SeedIsNewer(banner.GachaId)) return false;
         if (_state == "errors" && !problems.Any(p => p.IsError)) return false;
         if (_state == "warnings" && !problems.Any(p => !p.IsError)) return false;
         if (_state == "disabled" && banner.Enabled) return false;
