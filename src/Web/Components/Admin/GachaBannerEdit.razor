@@ -77,7 +77,10 @@
     </MudStack>
     <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
         <MudCheckBox T="bool" @bind-Value="_draft.UnownedCostumes" Label="Leave out 4★ costumes the user owns" />
-        <MudCheckBox T="bool" @bind-Value="_draft.GuaranteeFeatured" Label="Last slot is a featured costume" />
+        <MudSelect T="string" @bind-Value="_draft.Guarantee" Label="Last slot guarantee (multi-summons)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width:300px">
+            @foreach ((string value, string label) in GuaranteeOptions) { <MudSelectItem Value="@value">@label</MudSelectItem> }
+        </MudSelect>
+        <MudCheckBox T="bool" @bind-Value="_draft.BoostOtherSlots" Label="Featured boosted in the other slots" />
         <MudCheckBox T="bool" @bind-Value="_draft.StepUp" Label="Step-up (the phases are the steps; needs a listing)" />
         <MudNumericField T="int" @bind-Value="_draft.MaxRounds" Label="Step-up rounds (0 = no limit)" Min="0" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:260px" />
     </MudStack>
@@ -168,7 +171,7 @@
         Bonus items: TYPE ID COUNT, separated by ";" (e.g. MATERIAL 311003 2).
     </MudText>
     <MudSimpleTable Dense="true">
-        <thead><tr><th>Slot</th><th>Kind</th><th>Paid with</th><th>Item</th><th>Price</th><th>Regular</th><th>Draws</th><th>Limit</th><th>Count</th><th>Last slot held</th><th>Preset</th><th>Element</th><th>Featured last</th><th>+ rule costumes</th><th>Featured only</th><th>Bonus</th><th></th></tr></thead>
+        <thead><tr><th>Slot</th><th>Kind</th><th>Paid with</th><th>Item</th><th>Price</th><th>Regular</th><th>Draws</th><th>Limit</th><th>Count</th><th>Last slot held</th><th>Guarantee</th><th>Preset</th><th>Element</th><th>Featured only</th><th>Bonus</th><th></th></tr></thead>
         <tbody>
             @foreach (PhaseDraft phase in _draft.Phases)
             {
@@ -183,10 +186,9 @@
                     <td><MudSelect T="LimitScope" @bind-Value="phase.LimitScope" Margin="Margin.Dense" Dense="true">@foreach (LimitScope scope in Enum.GetValues<LimitScope>()) { <MudSelectItem Value="@scope">@scope</MudSelectItem> }</MudSelect></td>
                     <td><MudNumericField T="int" @bind-Value="phase.Limit" Margin="Margin.Dense" Min="0" Style="width:70px" /></td>
                     <td><MudCheckBox T="bool" @bind-Value="phase.LastSlot" /></td>
+                    <td><MudSelect T="string" @bind-Value="phase.Guarantee" Margin="Margin.Dense" Dense="true" Style="width:240px"><MudSelectItem Value="@("")">banner's</MudSelectItem>@foreach ((string value, string label) in GuaranteeOptions) { <MudSelectItem Value="@value">@label</MudSelectItem> }</MudSelect></td>
                     <td><MudSelect T="string" @bind-Value="phase.ProfileKey" Margin="Margin.Dense" Dense="true" Style="width:200px"><MudSelectItem Value="@("")">banner's own</MudSelectItem>@foreach (string key in Editor.Current.Profiles.Keys.Order()) { <MudSelectItem Value="@key">@key</MudSelectItem> }</MudSelect></td>
                     <td><MudSelect T="string" @bind-Value="phase.Attribute" Margin="Margin.Dense" Dense="true" Clearable="true"><MudSelectItem Value="@("")">any</MudSelectItem>@foreach (AttributeType element in Enum.GetValues<AttributeType>().Where(a => a != AttributeType.UNKNOWN)) { <MudSelectItem Value="@element.ToString()">@element</MudSelectItem> }</MudSelect></td>
-                    <td><MudCheckBox T="bool" @bind-Value="phase.LastSlotFeatured" /></td>
-                    <td><MudCheckBox T="bool" @bind-Value="phase.LastSlotRules" /></td>
                     <td><MudCheckBox T="bool" @bind-Value="phase.FeaturedOnly" /></td>
                     <td><MudTextField @bind-Value="phase.Bonus" Margin="Margin.Dense" /></td>
                     <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => _draft.Phases.Remove(phase)" /></td>
@@ -286,6 +288,38 @@
     public int GachaId { get; set; }
 
     private static readonly PriceType[] PriceTypes = [PriceType.GEM, PriceType.PAID_GEM, PriceType.CONSUMABLE_ITEM];
+
+    /// <summary>Every guarantee the form offers, as "RARITY KIND FROM" (kind ANY = any kind) and a label.</summary>
+    private static readonly (string Value, string Label)[] GuaranteeOptions =
+    [
+        .. from rarity in new[] { RarityType.S_RARE, RarityType.SS_RARE }
+           from kind in new TierKind?[] { null, TierKind.COSTUME, TierKind.WEAPON }
+           from source in kind == TierKind.COSTUME ? Enum.GetValues<GuaranteeSource>() : [GuaranteeSource.ANY]
+           let guarantee = new SlotGuarantee(rarity, kind, source)
+           select (Encode(guarantee), Describe(guarantee))
+    ];
+
+    private static string Encode(SlotGuarantee guarantee) => $"{guarantee.Rarity} {guarantee.Kind?.ToString() ?? "ANY"} {guarantee.From}";
+
+    private static SlotGuarantee? Decode(string value)
+    {
+        string[] parts = value.Split(' ');
+        return parts.Length != 3 ? null : new SlotGuarantee(Enum.Parse<RarityType>(parts[0]), parts[1] == "ANY" ? null : Enum.Parse<TierKind>(parts[1]), Enum.Parse<GuaranteeSource>(parts[2]));
+    }
+
+    private static string Describe(SlotGuarantee guarantee)
+    {
+        string stars = guarantee.Rarity == RarityType.SS_RARE ? "4★" : "3★ or higher";
+        string kind = guarantee.Kind?.ToString().ToLowerInvariant() ?? "any kind";
+        string from = guarantee.From switch
+        {
+            GuaranteeSource.FEATURED => ", a featured one",
+            GuaranteeSource.FEATURED_AND_RULES => ", featured or a rule's",
+            GuaranteeSource.RULES => ", a rule's",
+            _ => ""
+        };
+        return $"{stars} {kind}{from}";
+    }
     private static readonly TierKey[] ExclusiveOptions =
     [
         new(RarityType.SS_RARE, TierKind.COSTUME), new(RarityType.SS_RARE, TierKind.WEAPON),
@@ -432,7 +466,8 @@
         public string Skill { get; set; } = "";
         public string SharesMedalOf { get; set; } = "";
         public bool UnownedCostumes { get; set; }
-        public bool GuaranteeFeatured { get; set; }
+        public string Guarantee { get; set; } = Encode(SlotGuarantee.ThreeStar);
+        public bool BoostOtherSlots { get; set; } = true;
         public bool StepUp { get; set; }
         public int MaxRounds { get; set; }
         public int AwakeningGrant { get; set; }
@@ -457,7 +492,8 @@
             Skill = setup.WeaponSkillBehaviour?.ToString() ?? "",
             SharesMedalOf = setup.SharesMedalOf?.ToString() ?? "",
             UnownedCostumes = setup.UnownedCostumes,
-            GuaranteeFeatured = setup.GuaranteeFeatured,
+            Guarantee = Encode(setup.Guarantee),
+            BoostOtherSlots = setup.BoostOtherSlots,
             StepUp = setup.StepUp,
             MaxRounds = setup.MaxRounds,
             AwakeningGrant = setup.AwakeningGrant,
@@ -484,7 +520,8 @@
             WeaponSkillBehaviour = Skill == "" ? null : Enum.Parse<SkillBehaviourType>(Skill),
             SharesMedalOf = string.IsNullOrWhiteSpace(SharesMedalOf) ? null : int.Parse(SharesMedalOf),
             UnownedCostumes = UnownedCostumes,
-            GuaranteeFeatured = GuaranteeFeatured,
+            Guarantee = Decode(Guarantee) ?? SlotGuarantee.ThreeStar,
+            BoostOtherSlots = BoostOtherSlots,
             StepUp = StepUp,
             MaxRounds = StepUp ? MaxRounds : 0,
             AwakeningGrant = AwakeningGrant,
@@ -534,8 +571,7 @@
         public string Bonus { get; set; } = "";
         public string ProfileKey { get; set; } = "";
         public string Attribute { get; set; } = "";
-        public bool LastSlotFeatured { get; set; }
-        public bool LastSlotRules { get; set; }
+        public string Guarantee { get; set; } = "";
         public bool FeaturedOnly { get; set; }
 
         public static PhaseDraft From(PhaseSetup phase) => new()
@@ -552,8 +588,7 @@
             LastSlot = phase.LastSlot,
             ProfileKey = phase.ProfileKey ?? "",
             Attribute = phase.WeaponAttribute?.ToString() ?? "",
-            LastSlotFeatured = phase.LastSlotFeatured,
-            LastSlotRules = phase.LastSlotRules,
+            Guarantee = phase.Guarantee == null ? "" : Encode(phase.Guarantee),
             FeaturedOnly = phase.FeaturedOnly,
             Bonus = string.Join("; ", phase.Bonuses.Select(b => $"{b.PossessionType} {b.PossessionId} {b.Count}"))
         };
@@ -573,7 +608,7 @@
             }
 
             int limit = LimitScope == LimitScope.ONCE ? 1 : LimitScope == LimitScope.NONE ? 0 : Limit;
-            return new PhaseSetup(Slot, Kind, PriceType, PriceId, Price, RegularPrice, Draws, LimitScope, limit, LastSlot, bonus.Count == 0 ? null : bonus, string.IsNullOrWhiteSpace(ProfileKey) ? null : ProfileKey.Trim(), Attribute == "" ? null : Enum.Parse<AttributeType>(Attribute), LastSlotFeatured, LastSlotRules, FeaturedOnly);
+            return new PhaseSetup(Slot, Kind, PriceType, PriceId, Price, RegularPrice, Draws, LimitScope, limit, LastSlot, bonus.Count == 0 ? null : bonus, string.IsNullOrWhiteSpace(ProfileKey) ? null : ProfileKey.Trim(), Attribute == "" ? null : Enum.Parse<AttributeType>(Attribute), Decode(Guarantee), FeaturedOnly);
         }
     }
 }

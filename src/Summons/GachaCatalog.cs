@@ -27,11 +27,8 @@ public sealed record PricePhase
     /// <summary>A step that only draws weapons of one element (and costumes whose weapon is of it); null = the banner's own pool.</summary>
     public AttributeType? WeaponAttribute { get; init; }
 
-    /// <summary>A step whose held last slot is one of the banner's featured costumes, the featured keeping their boost in the other slots.</summary>
-    public bool LastSlotFeatured { get; init; }
-
-    /// <summary>With <see cref="LastSlotFeatured"/>: the costumes the banner's rules add have a part of the held slot as well.</summary>
-    public bool LastSlotRules { get; init; }
+    /// <summary>What the last summon of each execution is guaranteed to be; null = nothing.</summary>
+    public SlotGuarantee? Guarantee { get; init; }
 
     /// <summary>A step that holds only the featured costumes and weapons at 4-star.</summary>
     public bool FeaturedOnly { get; init; }
@@ -71,25 +68,44 @@ public sealed record GachaProblem(int GachaId, bool IsError, string Message)
 
 /// <summary>
 /// A banner's built pools: every tier with its items (featured with their shares, the rest equal), the pools of the
-/// other slots of a "featured costume in the last slot" banner (no featured boost) and that slot's pool.
+/// slots that aren't guaranteed when the featured get no boost there, and the pools a guaranteed slot can draw from.
 /// </summary>
 public sealed class BannerPools
 {
     public required IReadOnlyDictionary<TierKey, TierPool> Tiers { get; init; }
 
-    /// <summary>For <see cref="BannerSetup.GuaranteeFeatured"/>: the pools of the slots that aren't guaranteed.</summary>
+    /// <summary>Without <see cref="BannerSetup.BoostOtherSlots"/>: the pools of the slots that aren't guaranteed.</summary>
     public IReadOnlyDictionary<TierKey, TierPool>? UnboostedTiers { get; init; }
 
-    /// <summary>For <see cref="BannerSetup.GuaranteeFeatured"/>: the featured costumes, by their shares.</summary>
+    /// <summary><see cref="GuaranteeSource.FEATURED"/>: the featured costumes, by their shares.</summary>
     public TierPool? GuaranteedPool { get; init; }
 
-    /// <summary>For a step that holds its last slot to the featured costumes and the rules' costumes: the featured by their shares, the rules' costumes sharing what is left.</summary>
+    /// <summary><see cref="GuaranteeSource.FEATURED_AND_RULES"/>: the featured by their shares, the rules' costumes sharing what is left.</summary>
     public TierPool? GuaranteedWithRules { get; init; }
 
-    /// <summary>For a step that holds its last slot to the costumes the banner's rules add alone (featured or not, at their weights).</summary>
+    /// <summary><see cref="GuaranteeSource.RULES"/>: the costumes the banner's rules add (featured or not, at their weights).</summary>
     public TierPool? GuaranteedRulesOnly { get; init; }
 
     public TierPool Tier(TierKey key) => Tiers.GetValueOrDefault(key, TierPool.Empty);
+
+    /// <summary>
+    /// The pool a guaranteed slot draws from when it isn't the rolled tier's; null = the rolled tier like any other summon
+    /// (also when the banner has no featured costume to draw). The draw and the rates both use it.
+    /// </summary>
+    public TierPool? Held(SlotGuarantee? guarantee)
+    {
+        if (guarantee is not { Kind: TierKind.COSTUME, From: not GuaranteeSource.ANY } || GuaranteedPool == null)
+        {
+            return null;
+        }
+
+        return guarantee.From switch
+        {
+            GuaranteeSource.RULES => GuaranteedRulesOnly ?? GuaranteedPool,
+            GuaranteeSource.FEATURED_AND_RULES => GuaranteedWithRules ?? GuaranteedPool,
+            _ => GuaranteedPool
+        };
+    }
 }
 
 /// <summary>
@@ -160,31 +176,10 @@ public sealed class GachaCatalog
         if (featuredOnly)
         {
             // Only the listed featured costumes and weapons at 4-star: the rules' costumes are out, both 4-star tiers hold the featured alone.
-            built = built with { Rules = [], ExclusiveTiers = [.. setup.ExclusiveTiers, new TierKey(RarityType.SS_RARE, TierKind.COSTUME), new TierKey(RarityType.SS_RARE, TierKind.WEAPON)], GuaranteeFeatured = false };
+            built = built with { Rules = [], ExclusiveTiers = [.. setup.ExclusiveTiers, new TierKey(RarityType.SS_RARE, TierKind.COSTUME), new TierKey(RarityType.SS_RARE, TierKind.WEAPON)], BoostOtherSlots = true };
         }
 
         return built;
-    }
-
-    /// <summary>
-    /// The pool a phase's held last slot draws from when it isn't the rolled tier's: the featured costumes (a
-    /// <see cref="BannerSetup.GuaranteeFeatured"/> banner, or a "featured last" step), with the rules' costumes, or the rules'
-    /// costumes alone. Null = the held slot draws from its rolled tier like any other summon. The draw and the rates both use it.
-    /// </summary>
-    public static TierPool? HeldPool(BannerSetup setup, RateProfile profile, PricePhase? phase, BannerPools pools)
-    {
-        bool lastSlotFeatured = phase?.LastSlotFeatured ?? false, lastSlotRules = phase?.LastSlotRules ?? false;
-        if (profile.LastSlotKind != TierKind.COSTUME || pools.GuaranteedPool == null || !(setup.GuaranteeFeatured || lastSlotFeatured || lastSlotRules))
-        {
-            return null;
-        }
-
-        if (lastSlotRules && !lastSlotFeatured && pools.GuaranteedRulesOnly != null)
-        {
-            return pools.GuaranteedRulesOnly;
-        }
-
-        return lastSlotRules && pools.GuaranteedWithRules != null ? pools.GuaranteedWithRules : pools.GuaranteedPool;
     }
 
     public IReadOnlyList<PromotionSlide> Slides(int gachaId) => _slides.GetValueOrDefault(gachaId) ?? [];
@@ -279,13 +274,12 @@ public sealed class GachaCatalog
     /// <summary>A banner's price phase as the draw uses it (also for the admin preview of an unsaved setup).</summary>
     public static PricePhase PhaseOf(int gachaId, PhaseSetup phase, BannerSetup setup, IReadOnlyDictionary<string, RateProfile> profiles)
     {
-        // A phase can roll with its own profile (a step of a step-up); the last slot it holds is that profile's.
+        // A phase can roll with its own profile and have its own guarantee (a step of a step-up).
         RateProfile? own = phase.ProfileKey is { } key ? profiles.GetValueOrDefault(key) : null;
-        RateProfile profile = own ?? setup.Profile;
-        return ToPricePhase(gachaId, phase, profile, own, setup.StepUp) with { WeaponAttribute = setup.StepUp ? phase.WeaponAttribute : null, LastSlotFeatured = setup.StepUp && phase.LastSlotFeatured, LastSlotRules = setup.StepUp && phase.LastSlotRules, FeaturedOnly = setup.StepUp && phase.FeaturedOnly };
+        return ToPricePhase(gachaId, phase, phase.GuaranteeOn(setup), own, setup.StepUp) with { WeaponAttribute = setup.StepUp ? phase.WeaponAttribute : null, FeaturedOnly = setup.StepUp && phase.FeaturedOnly };
     }
 
-    private static PricePhase ToPricePhase(int gachaId, PhaseSetup phase, RateProfile profile, RateProfile? own, bool stepUp) => new()
+    private static PricePhase ToPricePhase(int gachaId, PhaseSetup phase, SlotGuarantee? guarantee, RateProfile? own, bool stepUp) => new()
     {
         PhaseId = gachaId * PhaseIdMultiplier + phase.Slot,
         Kind = stepUp ? null : phase.Kind,
@@ -296,8 +290,9 @@ public sealed class GachaCatalog
         Price = phase.Price,
         RegularPrice = phase.RegularPrice,
         DrawCount = phase.Draws,
-        FixedRarityMin = phase.LastSlot ? (int)(profile.LastSlot ?? 0) : 0,
-        FixedCount = phase.LastSlot && profile.LastSlot != null ? 1 : 0,
+        Guarantee = guarantee,
+        FixedRarityMin = guarantee == null ? 0 : (int)guarantee.Rarity,
+        FixedCount = guarantee == null ? 0 : 1,
         LimitScope = phase.LimitScope,
         Limit = phase.EffectiveLimit,
         Bonus = phase.Bonuses
@@ -317,8 +312,8 @@ public sealed class GachaCatalog
     {
         Dictionary<(PossessionType, int), double> featured = FeaturedShares(items, setup, poolAsOf);
         Dictionary<TierKey, TierPool> tiers = BuildTiers(items, setup, poolAsOf, pool, pairs, featured, setup.AllExclusiveTiers);
-        bool heldLast = setup.Phases.Any(p => p.LastSlotFeatured || p.LastSlotRules);
-        if (!setup.GuaranteeFeatured && !heldLast)
+        bool held = setup.Guarantee.From != GuaranteeSource.ANY || setup.Phases.Any(p => p.Guarantee is { From: not GuaranteeSource.ANY });
+        if (setup.BoostOtherSlots && !held)
         {
             return new BannerPools { Tiers = tiers };
         }
@@ -331,7 +326,7 @@ public sealed class GachaCatalog
         return new BannerPools
         {
             Tiers = tiers,
-            UnboostedTiers = setup.GuaranteeFeatured ? BuildTiers(items, setup, poolAsOf, pool, pairs, addedByRules, new HashSet<TierKey>()) : null,
+            UnboostedTiers = !setup.BoostOtherSlots ? BuildTiers(items, setup, poolAsOf, pool, pairs, addedByRules, new HashSet<TierKey>()) : null,
             GuaranteedPool = guaranteed.Count > 0 ? new TierPool([], guaranteed) : null,
             GuaranteedWithRules = WithRules(tiers, featured, listed),
             GuaranteedRulesOnly = RulesOnly(items, setup, poolAsOf, tiers)
@@ -646,10 +641,10 @@ public sealed class GachaCatalog
         foreach (PhaseSetup phase in setup.Phases)
         {
             PricePhase priced = PhaseOf(setup.GachaId, phase, setup, profiles ?? new Dictionary<string, RateProfile>());
-            RateProfile profile = priced.Profile ?? setup.Profile;
             BannerPools phasePools = priced.WeaponAttribute != null || priced.FeaturedOnly ? BuildPools(items, ForPhase(setup, priced.WeaponAttribute, priced.FeaturedOnly), start, pool, pairs) : pools;
-            if (profile.LastSlot is { } promised && HeldPool(setup, profile, priced, phasePools) is { } held)
+            if (priced.Guarantee is { } guarantee && phasePools.Held(guarantee) is { } held)
             {
+                RarityType promised = guarantee.Rarity;
                 foreach (PoolItem item in held.Featured.Select(f => f.Item).Concat(held.Rest).Where(i => i.Rarity < promised).DistinctBy(i => i.PossessionId))
                 {
                     Error($"phase {phase.Slot}: its held last slot can give costume {item.PossessionId} ({item.Rarity}), below the {promised} it promises.");
@@ -692,9 +687,10 @@ public sealed class GachaCatalog
     public static (List<TierRate> Tiers, List<ItemRate> Items) RatesOf(BannerSetup setup, PricePhase? phase, BannerPools pools)
     {
         RateProfile profile = phase?.Profile ?? setup.Profile;
-        TierPool? held = HeldPool(setup, profile, phase, pools);
+        SlotGuarantee? guarantee = phase == null ? setup.Guarantee : phase.Guarantee;
+        TierPool? held = pools.Held(guarantee);
         Dictionary<TierKey, double> normal = Normalize(profile.Effective());
-        Dictionary<TierKey, double> last = profile.LastSlot is { } minRarity ? Normalize(profile.Effective(minRarity, profile.LastSlotKind)) : normal;
+        Dictionary<TierKey, double> last = guarantee is { } g ? Normalize(profile.Effective(g.Rarity, g.Kind)) : normal;
         IReadOnlyDictionary<TierKey, TierPool> slotTiers = pools.UnboostedTiers ?? pools.Tiers;
         IReadOnlySet<TierKey> exclusive = setup.AllExclusiveTiers;
 

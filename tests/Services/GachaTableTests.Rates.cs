@@ -55,10 +55,10 @@ public partial class GachaTableTests
     [InlineData(0.999)]
     public void LastSlotHeldToAKind_AlwaysGivesThatKindAtTheMinimumRarityOrHigher(double unit)
     {
-        GachaTable table = GachaSeed.Parse("""{ "profiles": { "sure": { "tiers": [ { "rarity": "SS_RARE", "kind": "COSTUME", "weight": 2 }, { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 3 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 95 } ], "lastSlot": "SS_RARE", "lastSlotKind": "COSTUME" } }, "banners": [ { "gachaId": 7, "profile": "sure" } ] }""");
+        GachaTable table = GachaSeed.Parse("""{ "profiles": { "sure": { "tiers": [ { "rarity": "SS_RARE", "kind": "COSTUME", "weight": 2 }, { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 3 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 95 } ] } }, "banners": [ { "gachaId": 7, "profile": "sure", "guarantee": { "rarity": "SS_RARE", "kind": "COSTUME" } } ] }""");
 
         RateProfile profile = table.ProfileOf(7);
-        RateTier tier = profile.Roll(unit, RarityType.SS_RARE, profile.LastSlotKind);
+        RateTier tier = profile.Roll(unit, RarityType.SS_RARE, table.Find(7)!.Guarantee.Kind);
 
         Assert.Equal((RarityType.SS_RARE, TierKind.COSTUME), (tier.Rarity, tier.Kind));
     }

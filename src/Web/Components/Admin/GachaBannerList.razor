@@ -91,14 +91,13 @@
     <MudText Typo="Typo.h6" Class="mb-1">Rate presets</MudText>
     <MudText Typo="Typo.body2" Class="mb-2">A preset is a full rate table. Every banner that uses a preset follows its changes. Weights are relative (they don't have to add up to 100).</MudText>
     <MudSimpleTable Dense="true" Class="mb-2">
-        <thead><tr><th>Preset</th><th>Tiers</th><th>Last slot</th><th>Banners</th><th></th></tr></thead>
+        <thead><tr><th>Preset</th><th>Tiers</th><th>Banners</th><th></th></tr></thead>
         <tbody>
             @foreach (RateProfile profile in Editor.Current.Profiles.Values.OrderBy(p => p.Name))
             {
                 <tr>
                     <td><span class="mono">@profile.Name</span> @profile.Title @if (Editor.Store.PresetSeedIsNewer(profile.Name)) { <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">seed is newer</MudChip> }</td>
                     <td>@string.Join(", ", profile.Tiers.Select(t => $"{Stars(t.Rarity)} {t.Kind.ToString().ToLowerInvariant()} {t.Weight}"))</td>
-                    <td>@(profile.LastSlot == null ? "—" : $"{Stars(profile.LastSlot.Value)}+ {profile.LastSlotKind?.ToString().ToLowerInvariant()}")</td>
                     <td>@_banners.Count(b => b.Profile.Name == profile.Name)</td>
                     <td><MudButton Size="Size.Small" OnClick="() => EditPreset(profile)">Edit</MudButton></td>
                 </tr>
@@ -111,12 +110,6 @@
             <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
                 <MudTextField @bind-Value="_preset.Name" Label="Name (a new name makes a copy)" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 <MudTextField @bind-Value="_preset.Title" Label="Title" Variant="Variant.Outlined" Margin="Margin.Dense" />
-                <MudSelect T="string" @bind-Value="_preset.LastSlot" Label="Last slot" Variant="Variant.Outlined" Margin="Margin.Dense">
-                    @foreach (string option in LastSlotOptions)
-                    {
-                        <MudSelectItem Value="@option">@option</MudSelectItem>
-                    }
-                </MudSelect>
             </MudStack>
             <MudTextField @bind-Value="_preset.Tiers" Label="Tiers (RARITY KIND WEIGHT, one per line)" Lines="6" Variant="Variant.Outlined" />
             <MudStack Row="true" Spacing="2">
@@ -141,7 +134,6 @@
 </MudPaper>
 
 @code {
-    private static readonly string[] LastSlotOptions = ["none", "S_RARE", "SS_RARE", "S_RARE COSTUME", "SS_RARE COSTUME", "S_RARE WEAPON", "SS_RARE WEAPON"];
 
     private List<BannerSetup> _banners = [];
     private Dictionary<int, List<GachaProblem>> _problems = [];
@@ -195,7 +187,6 @@
     {
         Name = profile.Name,
         Title = profile.Title,
-        LastSlot = profile.LastSlot == null ? "none" : $"{profile.LastSlot}{(profile.LastSlotKind == null ? "" : " " + profile.LastSlotKind)}",
         Tiers = string.Join("\n", profile.Tiers.Select(t => $"{t.Rarity} {t.Kind} {t.Weight.ToString(System.Globalization.CultureInfo.InvariantCulture)}"))
     };
 
@@ -232,7 +223,6 @@
     {
         public string Name { get; set; } = "";
         public string Title { get; set; } = "";
-        public string LastSlot { get; set; } = "none";
         public string Tiers { get; set; } = "";
 
         public RateProfile ToProfile()
@@ -250,10 +240,7 @@
                 tiers.Add(new RateTier(rarity, kind, weight));
             }
 
-            string[] last = LastSlot.Split(' ');
-            RarityType? lastSlot = last[0] == "none" ? null : Enum.Parse<RarityType>(last[0]);
-            TierKind? lastKind = last.Length > 1 ? Enum.Parse<TierKind>(last[1]) : null;
-            return new RateProfile(Name.Trim(), tiers, lastSlot, lastKind, Title.Trim());
+            return new RateProfile(Name.Trim(), tiers, Title.Trim());
         }
     }
 }

@@ -468,8 +468,7 @@ public partial class GachaTableTests
         AddCostume(masterDb, 703, 803, shopItemId: 3);
 
         // 701 and 702 are switched off in the general pool; only 701 is featured, and the last summon of a 10x is a featured costume.
-        RateProfile profile = new("guaranteed", GachaTable.Standard.Tiers, RarityType.SS_RARE, TierKind.COSTUME);
-        GachaTable gachas = new([new BannerSetup { GachaId = PremiumBannerId, Profile = profile, Featured = [new(PossessionType.COSTUME, 701, 0.5)], GuaranteeFeatured = true }]);
+        GachaTable gachas = new([new BannerSetup { GachaId = PremiumBannerId, Featured = [new(PossessionType.COSTUME, 701, 0.5)], Guarantee = new SlotGuarantee(RarityType.SS_RARE, TierKind.COSTUME, GuaranteeSource.FEATURED), BoostOtherSlots = false }]);
         GachaServiceImpl service = CreateService(masterDb, new DarkUserMemoryDatabase { UserId = UserId }, new DevModeOptions { FreeGacha = true }, gachas, new GeneralPool([701, 702], []));
 
         for (int round = 0; round < 100; round++)
@@ -487,17 +486,15 @@ public partial class GachaTableTests
         AddCostume(masterDb, 701, 801, shopItemId: 1);
         AddCostume(masterDb, 702, 802, shopItemId: 2);
 
-        // Step 1 is a plain 10x with a bonus; step 2 rolls with a profile whose last slot is a costume, so it is the featured one.
-        RateProfile guaranteed = new("guaranteed", GachaTable.Standard.Tiers, RarityType.SS_RARE, TierKind.COSTUME);
+        // Step 1 is a plain 10x with a bonus; step 2 guarantees a featured costume.
         PhaseSetup[] steps =
         [
             new(1, PhaseKind.MULTI, PriceType.PAID_GEM, 0, 1500, 3000, 10, LastSlot: true, Bonus: [new(PossessionType.MATERIAL, 311003, 3)]),
-            new(2, PhaseKind.MULTI, PriceType.PAID_GEM, 0, 3000, 3000, 10, LastSlot: true, ProfileKey: "guaranteed")
+            new(2, PhaseKind.MULTI, PriceType.PAID_GEM, 0, 3000, 3000, 10, LastSlot: true, Guarantee: new SlotGuarantee(RarityType.SS_RARE, TierKind.COSTUME, GuaranteeSource.FEATURED))
         ];
         const int stepUpId = 501001;
         GachaTable gachas = new(
-            [new BannerSetup { GachaId = stepUpId, StepUp = true, Listing = new BannerListing("step_up_501001"), Featured = [new(PossessionType.COSTUME, 701, 0.5, 1)], GuaranteeFeatured = true, Phases = steps }],
-            new Dictionary<string, RateProfile> { [GachaTable.Standard.Name] = GachaTable.Standard, ["guaranteed"] = guaranteed });
+            [new BannerSetup { GachaId = stepUpId, StepUp = true, Listing = new BannerListing("step_up_501001"), Featured = [new(PossessionType.COSTUME, 701, 0.5, 1)], BoostOtherSlots = false, Phases = steps }]);
         DarkUserMemoryDatabase userDb = new() { UserId = UserId };
         GachaServiceImpl service = CreateService(masterDb, userDb, new DevModeOptions { FreeGacha = true }, gachas, new GeneralPool([701, 702], []));
 
@@ -589,8 +586,7 @@ public partial class GachaTableTests
         masterDb.EntityMCostumeAwakenMaterialGroup.Add(new EntityMCostumeAwakenMaterialGroup { CostumeAwakenMaterialGroupId = 10, MaterialId = 5001, Count = 2 });
         masterDb.EntityMCostumeAwakenMaterialGroup.Add(new EntityMCostumeAwakenMaterialGroup { CostumeAwakenMaterialGroupId = 11, MaterialId = 5002, Count = 5 });
 
-        RateProfile profile = new("guaranteed", GachaTable.Standard.Tiers, RarityType.SS_RARE, TierKind.COSTUME);
-        GachaTable gachas = new([new BannerSetup { GachaId = PremiumBannerId, Profile = profile, Featured = [new(PossessionType.COSTUME, 701, 1)], GuaranteeFeatured = true, AwakeningGrant = 5 }]);
+        GachaTable gachas = new([new BannerSetup { GachaId = PremiumBannerId, Featured = [new(PossessionType.COSTUME, 701, 1)], Guarantee = new SlotGuarantee(RarityType.SS_RARE, TierKind.COSTUME, GuaranteeSource.FEATURED), BoostOtherSlots = false, AwakeningGrant = 5 }]);
         DarkUserMemoryDatabase userDb = new() { UserId = UserId };
         GachaServiceImpl service = CreateService(masterDb, userDb, new DevModeOptions { FreeGacha = true }, gachas, new GeneralPool([701], []));
 

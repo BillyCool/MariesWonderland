@@ -137,7 +137,7 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
     private static string Compact(BannerSetup? setup) => setup == null ? "—" : System.Text.Json.JsonSerializer.Serialize(BannerDto.From(setup, new Dictionary<string, IReadOnlyList<PhaseSetup>>()), CompactOptions);
 
     private static string Describe(RateProfile? profile)
-        => profile == null ? "—" : $"{string.Join(", ", profile.Tiers.Select(t => $"{t.Rarity} {t.Kind} {t.Weight}"))}, last slot {profile.LastSlot?.ToString() ?? "none"} {profile.LastSlotKind}";
+        => profile == null ? "—" : string.Join(", ", profile.Tiers.Select(t => $"{t.Rarity} {t.Kind} {t.Weight}"));
 
     private static readonly System.Text.Json.JsonSerializerOptions CompactOptions = new(GachaSeed.JsonOptions) { WriteIndented = false };
 }

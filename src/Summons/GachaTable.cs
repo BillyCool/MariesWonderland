@@ -21,12 +21,35 @@ public sealed record RateTier(RarityType Rarity, TierKind Kind, double Weight)
     public TierKey Key => new(Rarity, Kind);
 }
 
+/// <summary>Where a guaranteed last summon draws from once its tier is rolled.</summary>
+public enum GuaranteeSource
+{
+    /// <summary>The rolled tier, like any other summon.</summary>
+    ANY,
+
+    /// <summary>The featured costumes alone (the listed ones when there are any, else those of the rules).</summary>
+    FEATURED,
+
+    /// <summary>The listed featured costumes at their shares, and the costumes the rules add splitting what they leave.</summary>
+    FEATURED_AND_RULES,
+
+    /// <summary>The costumes the rules add alone, by the rules' weights.</summary>
+    RULES
+}
+
 /// <summary>
-/// A named rate table (a preset). <see cref="LastSlot"/> is the rarity the last summon of a multi-summon is held to: the
-/// tiers below it hand their odds to the tiers at that rarity for that roll. <see cref="LastSlotKind"/> holds that summon
-/// to one kind as well.
+/// What the last summon of a multi-summon is guaranteed to be: at least <see cref="Rarity"/> (the tiers below hand their
+/// odds to the tiers of that rarity for that roll), only <see cref="Kind"/> when set, drawn from <see cref="From"/>
+/// (anything other than <see cref="GuaranteeSource.ANY"/> needs <see cref="TierKind.COSTUME"/>).
 /// </summary>
-public sealed record RateProfile(string Name, IReadOnlyList<RateTier> Tiers, RarityType? LastSlot, TierKind? LastSlotKind = null, string Title = "")
+public sealed record SlotGuarantee(RarityType Rarity, TierKind? Kind = null, GuaranteeSource From = GuaranteeSource.ANY)
+{
+    /// <summary>The regular guarantee: 3-star or higher, of any kind.</summary>
+    public static readonly SlotGuarantee ThreeStar = new(RarityType.S_RARE);
+}
+
+/// <summary>A named rate table (a preset): the odds of each rarity and kind. What the last summon is guaranteed to be is the banner's or phase's <see cref="SlotGuarantee"/>.</summary>
+public sealed record RateProfile(string Name, IReadOnlyList<RateTier> Tiers, string Title = "")
 {
     /// <summary>
     /// The tier a roll lands on. <paramref name="unit"/> is a number in [0, 1). With <paramref name="minRarity"/> the
@@ -123,12 +146,15 @@ public enum LimitScope
 
 /// <summary>
 /// One purchasable action of a banner. Its client id is <c>gachaId * 10 + <see cref="Slot"/></c>. <see cref="LastSlot"/>
-/// holds the last summon of each execution to the profile's last-slot rarity. <see cref="ProfileKey"/> rolls this phase with
-/// another rate profile than the banner's (a step-up's steps differ in rates and in what the last slot is held to).
+/// guarantees the last summon of each execution: <see cref="Guarantee"/>, or the banner's when null. <see cref="ProfileKey"/>
+/// rolls this phase with another rate profile than the banner's (a step-up's steps can differ in rates).
 /// </summary>
-public sealed record PhaseSetup(int Slot, PhaseKind Kind, PriceType PriceType, int PriceId, int Price, int RegularPrice, int Draws, LimitScope LimitScope = LimitScope.NONE, int Limit = 0, bool LastSlot = false, IReadOnlyList<BannerBonus>? Bonus = null, string? ProfileKey = null, AttributeType? WeaponAttribute = null, bool LastSlotFeatured = false, bool LastSlotRules = false, bool FeaturedOnly = false)
+public sealed record PhaseSetup(int Slot, PhaseKind Kind, PriceType PriceType, int PriceId, int Price, int RegularPrice, int Draws, LimitScope LimitScope = LimitScope.NONE, int Limit = 0, bool LastSlot = false, IReadOnlyList<BannerBonus>? Bonus = null, string? ProfileKey = null, AttributeType? WeaponAttribute = null, SlotGuarantee? Guarantee = null, bool FeaturedOnly = false)
 {
     public IReadOnlyList<BannerBonus> Bonuses => Bonus ?? [];
+
+    /// <summary>What this phase's last summon is guaranteed to be on <paramref name="banner"/>; null = nothing (not held).</summary>
+    public SlotGuarantee? GuaranteeOn(BannerSetup banner) => LastSlot ? Guarantee ?? banner.Guarantee : null;
 
     /// <summary>The executions allowed (0 = no limit).</summary>
     public int EffectiveLimit => LimitScope switch { LimitScope.NONE => 0, LimitScope.ONCE => 1, _ => Limit };
@@ -149,7 +175,8 @@ public enum BannerSource
 /// <item><see cref="SharesMedalOf"/>: a banner with no medal row of its own hands out that banner's shard.</item>
 /// <item><see cref="WeaponAttribute"/> / <see cref="WeaponSkillBehaviour"/>: only weapons of that attribute, or with a skill of that behaviour, are in the pool; a costume only when its weapon is.</item>
 /// <item><see cref="ExclusiveTiers"/>: tiers that hold only the featured items (shares normalized, nothing else can come up).</item>
-/// <item><see cref="GuaranteeFeatured"/>: the profile's last slot is a featured costume, and the featured items get no boost in the other slots.</item>
+/// <item><see cref="Guarantee"/>: what the last summon of a multi-summon is guaranteed to be (a phase can have its own).</item>
+/// <item><see cref="BoostOtherSlots"/>: false gives the featured items no boost outside the guaranteed slot (they come up there instead).</item>
 /// <item><see cref="UnownedCostumes"/>: the 4-star costume tier skips costumes the user owns, unless they own every one.</item>
 /// <item><see cref="Listing"/>: the banner image and dates of a banner that master data has no banner row for.</item>
 /// <item><see cref="DuplicateRankWeights"/>: the odds of duplicate ranks 1 (most materials) to 5, instead of equal ones.</item>
@@ -186,7 +213,11 @@ public sealed record BannerSetup
 
     public bool UnownedCostumes { get; init; }
 
-    public bool GuaranteeFeatured { get; init; }
+    /// <summary>What the last summon of a held phase is guaranteed to be, unless the phase has its own.</summary>
+    public SlotGuarantee Guarantee { get; init; } = SlotGuarantee.ThreeStar;
+
+    /// <summary>False: the featured items get no boost in the slots that aren't guaranteed.</summary>
+    public bool BoostOtherSlots { get; init; } = true;
 
     /// <summary>
     /// Every costume this banner hands out (new or a duplicate) comes with the materials for this many awakenings in the gift
@@ -258,8 +289,7 @@ public sealed class GachaTable
             new RateTier(RarityType.S_RARE, TierKind.COSTUME, 5),
             new RateTier(RarityType.S_RARE, TierKind.WEAPON, 10),
             new RateTier(RarityType.RARE, TierKind.WEAPON, 80)
-        ],
-        RarityType.S_RARE);
+        ]);
 
     public static readonly GachaTable Empty = new([]);
 

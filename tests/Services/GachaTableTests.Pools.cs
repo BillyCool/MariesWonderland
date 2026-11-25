@@ -164,8 +164,8 @@ public partial class GachaTableTests
         AddCostume(masterDb, 702, 802, shopItemId: 2, rarity: RarityType.S_RARE);
         SummonItems items = SummonItems.Build(masterDb);
         CostumeWeaponPairs.Snapshot pairs = GachaTestKit.PairsFromShop(masterDb).Current;
-        RateProfile held = new("held", [new RateTier(RarityType.SS_RARE, TierKind.COSTUME, 5), new RateTier(RarityType.S_RARE, TierKind.COSTUME, 10), new RateTier(RarityType.RARE, TierKind.WEAPON, 85)], RarityType.SS_RARE, TierKind.COSTUME);
-        PhaseSetup Step(int slot) => new(slot, PhaseKind.MULTI, PriceType.GEM, 0, 3000, 3000, 10, LastSlot: true, LastSlotFeatured: true);
+        RateProfile held = new("held", [new RateTier(RarityType.SS_RARE, TierKind.COSTUME, 5), new RateTier(RarityType.S_RARE, TierKind.COSTUME, 10), new RateTier(RarityType.RARE, TierKind.WEAPON, 85)]);
+        PhaseSetup Step(int slot) => new(slot, PhaseKind.MULTI, PriceType.GEM, 0, 3000, 3000, 10, LastSlot: true, Guarantee: new SlotGuarantee(RarityType.SS_RARE, TierKind.COSTUME, GuaranteeSource.FEATURED));
         BannerSetup StepUp(params FeaturedItem[] featured) => new() { GachaId = PremiumBannerId, StepUp = true, Profile = held, Phases = [Step(1), Step(2)], Featured = featured, Listing = new BannerListing("step_up") };
 
         List<string> Errors(BannerSetup setup) => [.. GachaCatalog.Validate(items, setup, new GeneralPool().Current, pairs).Where(p => p.IsError).Select(p => p.Message)];
@@ -190,22 +190,22 @@ public partial class GachaTableTests
         GeneralPoolRules pool = new GeneralPool().Current;
         long asOf = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         TierKey costumes = new(RarityType.SS_RARE, TierKind.COSTUME), weapons = new(RarityType.SS_RARE, TierKind.WEAPON);
-        RateProfile held = new("held", [new RateTier(RarityType.SS_RARE, TierKind.COSTUME, 5), new RateTier(RarityType.SS_RARE, TierKind.WEAPON, 5), new RateTier(RarityType.RARE, TierKind.WEAPON, 90)], RarityType.SS_RARE, TierKind.COSTUME);
-        PhaseSetup Step(int slot, bool featured = false, bool rules = false, bool featuredOnly = false)
-            => new(slot, PhaseKind.MULTI, PriceType.GEM, 0, 3000, 3000, 10, LastSlot: true, LastSlotFeatured: featured, LastSlotRules: rules, FeaturedOnly: featuredOnly);
+        RateProfile held = new("held", [new RateTier(RarityType.SS_RARE, TierKind.COSTUME, 5), new RateTier(RarityType.SS_RARE, TierKind.WEAPON, 5), new RateTier(RarityType.RARE, TierKind.WEAPON, 90)]);
+        PhaseSetup Step(int slot, GuaranteeSource? from = null, bool featuredOnly = false)
+            => new(slot, PhaseKind.MULTI, PriceType.GEM, 0, 3000, 3000, 10, LastSlot: true, Guarantee: from is { } source ? new SlotGuarantee(RarityType.SS_RARE, TierKind.COSTUME, source) : null, FeaturedOnly: featuredOnly);
         BannerSetup setup = new()
         {
             GachaId = PremiumBannerId,
             StepUp = true,
             Profile = held,
-            Phases = [Step(1, rules: true), Step(2, featured: true, rules: true), Step(3, featured: true), Step(4, featuredOnly: true)],
+            Phases = [Step(1, GuaranteeSource.RULES), Step(2, GuaranteeSource.FEATURED_AND_RULES), Step(3, GuaranteeSource.FEATURED), Step(4, featuredOnly: true)],
             Featured = [new(PossessionType.COSTUME, 701, 0.5), new(PossessionType.WEAPON, 805, 0.5)],
             Rules = [new FeaturedRule([], [], RarityType.SS_RARE, false, 0, [702, 703], null, 2)],
             Listing = new BannerListing("step_up")
         };
         BannerPools pools = GachaCatalog.BuildPools(items, setup, asOf, pool, pairs);
         Dictionary<int, double> Shares(TierPool tier) => tier.Featured.ToDictionary(f => f.Item.PossessionId, f => f.Share);
-        TierPool? Held(int slot) => GachaCatalog.HeldPool(setup, held, GachaCatalog.PhaseOf(setup.GachaId, setup.Phases[slot - 1], setup, new Dictionary<string, RateProfile>()), pools);
+        TierPool? Held(int slot) => pools.Held(GachaCatalog.PhaseOf(setup.GachaId, setup.Phases[slot - 1], setup, new Dictionary<string, RateProfile>()).Guarantee);
 
         // A rule with weight 2 gives its costumes twice the chance of a plain costume of what the listed ones leave.
         TierPool tier = pools.Tier(costumes);

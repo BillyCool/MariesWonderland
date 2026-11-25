@@ -11,7 +11,7 @@ namespace MariesWonderland.Summons;
 /// <summary>A part of a banner's setup that can be reset on its own.</summary>
 public enum BannerPart
 {
-    /// <summary>The rate profile.</summary>
+    /// <summary>The rate profile and the last-slot guarantee.</summary>
     RATES,
 
     /// <summary>Featured items, rules and exclusive tiers.</summary>
@@ -55,9 +55,10 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             _seedPath = path;
             _seed = File.Exists(path) ? GachaSeed.Load(path) : GachaTable.Empty;
             using UserDbContext db = createContext();
-            SyncCounts presets = SyncPresets(db);
-            db.SaveChanges();
+            // Banners first: a preset the seed dropped can go once no banner row names it.
             SyncCounts banners = SyncBanners(db);
+            db.SaveChanges();
+            SyncCounts presets = SyncPresets(db);
             db.SaveChanges();
             logger.LogInformation("Gacha seed {Path}: presets {Presets}; banners {Banners}", path, presets, banners);
             Load();
@@ -71,7 +72,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         {
             using UserDbContext db = createContext();
             List<EntitySGachaPreset> presetRows = [.. db.GachaPresets];
-            Dictionary<string, RateProfile> profiles = presetRows.ToDictionary(p => p.Key, ToProfile);
+            Dictionary<string, RateProfile> profiles = presetRows.Select(ToProfile).OfType<RateProfile>().ToDictionary(p => p.Name);
             profiles.TryAdd(GachaTable.Standard.Name, GachaTable.Standard);
             Dictionary<string, IReadOnlyList<PhaseSetup>> phasePresets = _seed.PhasePresetsByName.ToDictionary(p => p.Key, p => p.Value);
             List<EntitySGachaBanner> bannerRows = [.. db.GachaBanners];
@@ -211,8 +212,8 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
     /// <summary>The <paramref name="part"/> of <paramref name="from"/> put into <paramref name="into"/>.</summary>
     public static BannerSetup Take(BannerPart part, BannerSetup from, BannerSetup into) => part switch
     {
-        BannerPart.RATES => into with { Profile = from.Profile },
-        BannerPart.FEATURED => into with { Featured = from.Featured, Rules = from.Rules, ExclusiveTiers = from.ExclusiveTiers, GuaranteeFeatured = from.GuaranteeFeatured, UnownedCostumes = from.UnownedCostumes },
+        BannerPart.RATES => into with { Profile = from.Profile, Guarantee = from.Guarantee, BoostOtherSlots = from.BoostOtherSlots },
+        BannerPart.FEATURED => into with { Featured = from.Featured, Rules = from.Rules, ExclusiveTiers = from.ExclusiveTiers, UnownedCostumes = from.UnownedCostumes },
         BannerPart.PHASES => into with { Phases = from.Phases },
         _ => into with
         {
@@ -423,8 +424,18 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         return setup;
     }
 
-    private static RateProfile ToProfile(EntitySGachaPreset row)
-        => (JsonSerializer.Deserialize<ProfileDto>(row.Body, BodyOptions) ?? new ProfileDto()).ToProfile(row.Key) with { Title = row.Title };
+    private RateProfile? ToProfile(EntitySGachaPreset row)
+    {
+        try
+        {
+            return (JsonSerializer.Deserialize<ProfileDto>(row.Body, BodyOptions) ?? new ProfileDto()).ToProfile(row.Key) with { Title = row.Title };
+        }
+        catch (JsonException e)
+        {
+            logger.LogWarning("Gacha preset {Key} can't be read and is left out: {Error}", row.Key, e.Message);
+            return null;
+        }
+    }
 
     /// <summary>The fingerprint of the seed's version of a banner.</summary>
     private static string SeedHash(BannerSetup seed) => Fingerprint(ToRow(seed, null, ""));

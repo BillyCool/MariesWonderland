@@ -21,7 +21,7 @@ public partial class GachaTableTests
     {
         GachaTable table = GachaSeed.Parse("""
             {
-              "profiles": { "boosted": { "title": "x1.5", "tiers": [ { "rarity": "SS_RARE", "kind": "COSTUME", "weight": 3 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 97 } ], "lastSlot": "SS_RARE" } },
+              "profiles": { "boosted": { "title": "x1.5", "tiers": [ { "rarity": "SS_RARE", "kind": "COSTUME", "weight": 3 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 97 } ] } },
               "phasePresets": { "freeDaily": [ { "slot": 2, "kind": "MULTI", "priceType": "GEM", "price": 0, "draws": 10, "limitScope": "PER_DAY", "limit": 1 } ] },
               "banners": [
                 { "gachaId": 7, "profile": "boosted", "phasePreset": "freeDaily", "rules": [ { "series": [ 6 ], "rarity": "SS_RARE", "exclusive": true } ] },
@@ -52,7 +52,7 @@ public partial class GachaTableTests
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Banner("\"profile\":\"nope\"")));
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Banner("\"featured\":[{\"type\":\"COSTUME\",\"id\":1,\"share\":1.5}]")));
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Banner("\"weaponAttribute\":\"FIRE\",\"weaponSkillBehaviour\":\"RECOVERY\"")));
-        Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Banner("\"guaranteeFeatured\":true,\"featured\":[{\"type\":\"COSTUME\",\"id\":1,\"share\":0.5}]")));
+        Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Banner("\"guarantee\":{\"rarity\":\"SS_RARE\",\"from\":\"FEATURED\"},\"featured\":[{\"type\":\"COSTUME\",\"id\":1,\"share\":0.5}]")));
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Banner("\"rules\":[{\"rarity\":\"SS_RARE\",\"exclusive\":true}]")));
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Phases("")));                                                                                                 // no phase
         Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(Phases("{\"slot\":2,\"kind\":\"MULTI\",\"priceType\":\"GEM\",\"price\":1,\"draws\":10},{\"slot\":2,\"kind\":\"MULTI\",\"priceType\":\"GEM\",\"price\":1,\"draws\":10}")));    // a slot twice
@@ -67,6 +67,32 @@ public partial class GachaTableTests
 
         GachaTable ok = GachaSeed.Parse(Phases("{\"slot\":2,\"kind\":\"MULTI\",\"priceType\":\"GEM\",\"price\":0,\"draws\":10,\"limitScope\":\"PER_DAY\",\"limit\":1}"));
         Assert.Equal(1, ok.Find(1)!.Phases.Single().EffectiveLimit);
+    }
+
+    [Fact]
+    public void Parse_ReadsTheGuarantee_OfTheBannerAndOfAPhase_AndRefusesOneThatCannotWork()
+    {
+        static string File(string banner) => "{\"banners\":[{\"gachaId\":1,\"featured\":[{\"type\":\"COSTUME\",\"id\":5,\"share\":0.5}]," + banner + "}]}";
+        string steps = "\"stepUp\":true,\"listing\":{\"asset\":\"step_up\"},\"phases\":[{\"slot\":1,\"kind\":\"MULTI\",\"priceType\":\"GEM\",\"price\":1,\"draws\":10},"
+            + "{\"slot\":2,\"kind\":\"MULTI\",\"priceType\":\"GEM\",\"price\":1,\"draws\":10,\"guarantee\":{\"rarity\":\"SS_RARE\",\"kind\":\"COSTUME\",\"from\":\"FEATURED\"}}]";
+
+        BannerSetup plain = GachaSeed.Parse(File("\"title\":\"x\"")).Find(1)!;
+        Assert.Equal(SlotGuarantee.ThreeStar, plain.Guarantee);
+        Assert.True(plain.BoostOtherSlots);
+
+        BannerSetup banner = GachaSeed.Parse(File("\"guarantee\":{\"rarity\":\"SS_RARE\",\"kind\":\"COSTUME\",\"from\":\"FEATURED\"},\"boostOtherSlots\":false")).Find(1)!;
+        Assert.Equal(new SlotGuarantee(RarityType.SS_RARE, TierKind.COSTUME, GuaranteeSource.FEATURED), banner.Guarantee);
+        Assert.False(banner.BoostOtherSlots);
+        Assert.Equal(banner.Guarantee, banner.Phases.Single(p => p.Slot == 2).GuaranteeOn(banner));
+        Assert.Null(banner.Phases.Single(p => p.Slot == 1).GuaranteeOn(banner));   // a single summon isn't held
+
+        BannerSetup stepUp = GachaSeed.Parse(File(steps)).Find(1)!;
+        Assert.Equal(SlotGuarantee.ThreeStar, stepUp.Phases[0].GuaranteeOn(stepUp));
+        Assert.Equal(GuaranteeSource.FEATURED, stepUp.Phases[1].GuaranteeOn(stepUp)!.From);
+
+        Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(File("\"guarantee\":{\"rarity\":\"SS_RARE\",\"from\":\"FEATURED\"}")));                   // featured, but of any kind
+        Assert.Throws<InvalidDataException>(() => GachaSeed.Parse(File("\"guarantee\":{\"rarity\":\"SS_RARE\",\"kind\":\"COSTUME\",\"from\":\"RULES\"}")));  // the rules' costumes, without a rule
+        Assert.Throws<InvalidDataException>(() => GachaSeed.Parse("{\"profiles\":{\"weapons\":{\"tiers\":[{\"rarity\":\"RARE\",\"kind\":\"WEAPON\",\"weight\":1}]}},\"banners\":[{\"gachaId\":1,\"profile\":\"weapons\",\"guarantee\":{\"rarity\":\"SS_RARE\"}}]}"));  // no tier to land on
     }
 
     [Fact]
@@ -107,11 +133,11 @@ public partial class GachaTableTests
     [Fact]
     public void MergePresets_ReusesAnIdenticalPreset_AndRenamesADifferentOneWithTheSameName()
     {
-        RateProfile ours = new("boosted", [new RateTier(RarityType.SS_RARE, TierKind.COSTUME, 3), new RateTier(RarityType.RARE, TierKind.WEAPON, 97)], RarityType.SS_RARE);
+        RateProfile ours = new("boosted", [new RateTier(RarityType.SS_RARE, TierKind.COSTUME, 3), new RateTier(RarityType.RARE, TierKind.WEAPON, 97)]);
         RateProfile oursTaken = ours with { Name = "boosted (1)" };
         Dictionary<string, RateProfile> existing = new() { ["standard"] = GachaTable.Standard, ["boosted"] = ours, ["boosted (1)"] = oursTaken with { Tiers = [new RateTier(RarityType.RARE, TierKind.WEAPON, 1)] } };
 
-        static string File(string weight) => "{\"profiles\":{\"boosted\":{\"tiers\":[{\"rarity\":\"SS_RARE\",\"kind\":\"COSTUME\",\"weight\":" + weight + "},{\"rarity\":\"RARE\",\"kind\":\"WEAPON\",\"weight\":97}],\"lastSlot\":\"SS_RARE\"}},"
+        static string File(string weight) => "{\"profiles\":{\"boosted\":{\"tiers\":[{\"rarity\":\"SS_RARE\",\"kind\":\"COSTUME\",\"weight\":" + weight + "},{\"rarity\":\"RARE\",\"kind\":\"WEAPON\",\"weight\":97}]}},"
             + "\"banners\":[{\"gachaId\":7,\"profile\":\"boosted\"},{\"gachaId\":8}]}";
 
         (List<RateProfile> same, List<BannerSetup> sameBanners) = GachaSeed.MergePresets(existing, GachaSeed.Parse(File("3")), ["boosted"]);

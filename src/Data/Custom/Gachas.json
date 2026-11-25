@@ -1,5 +1,5 @@
 {
-  "_about": "What master data doesn't hold for premium banners (the seed of the banner tables; the admin site edits the database copy). profiles: full rate tables (weights per rarity and kind; lastSlot holds the last summon of a multi-summon to a rarity, lastSlotKind to a kind). phasePresets: named price phase lists ('regular' is built in: 300 gems, 3000 gems, the single and 10x tickets). A banner: profile (default standard), phases or phasePreset (default regular), featured items (share = fraction of the item's own tier), rules (every summonable costume of the series or characters released by the banner's start), exclusive tiers (only the featured items, shares normalized), and flags. A costume always comes with its weapon (CostumeWeaponPairs.json). Rules and reasoning: docs/systems/gacha.md.",
+  "_about": "What master data doesn't hold for premium banners (the seed of the banner tables; the admin site edits the database copy). profiles: full rate tables (weights per rarity and kind). A banner's guarantee { rarity, kind, from } is what the last summon of a multi-summon is guaranteed to be (default 3-star or higher, any kind); from is FEATURED, FEATURED_AND_RULES or RULES for a featured or rule costume; a phase can have its own; boostOtherSlots false gives the featured no boost outside that slot. phasePresets: named price phase lists ('regular' is built in: 300 gems, 3000 gems, the single and 10x tickets). A banner: profile (default standard), phases or phasePreset (default regular), featured items (share = fraction of the item's own tier), rules (every summonable costume of the series or characters released by the banner's start), exclusive tiers (only the featured items, shares normalized), and flags. A costume always comes with its weapon (CostumeWeaponPairs.json). Rules and reasoning: docs/systems/gacha.md.",
   "profiles": {
     "standard": {
       "title": "Regular premium banner",
@@ -29,8 +29,7 @@
           "kind": "WEAPON",
           "weight": 80
         }
-      ],
-      "lastSlot": "S_RARE"
+      ]
     },
     "festival": {
       "title": "Mama's Exciting Festival",
@@ -55,8 +54,7 @@
           "kind": "WEAPON",
           "weight": 75
         }
-      ],
-      "lastSlot": "S_RARE"
+      ]
     },
     "doubled4star": {
       "title": "The 4-star rate doubled",
@@ -86,71 +84,7 @@
           "kind": "WEAPON",
           "weight": 75
         }
-      ],
-      "lastSlot": "S_RARE"
-    },
-    "guaranteed4StarCostume": {
-      "title": "Standard odds for the first nine summons of a 10x; the last one is a 4-star costume for sure",
-      "tiers": [
-        {
-          "rarity": "SS_RARE",
-          "kind": "COSTUME",
-          "weight": 2
-        },
-        {
-          "rarity": "SS_RARE",
-          "kind": "WEAPON",
-          "weight": 3
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "WEAPON",
-          "weight": 10
-        },
-        {
-          "rarity": "RARE",
-          "kind": "WEAPON",
-          "weight": 80
-        }
-      ],
-      "lastSlot": "SS_RARE",
-      "lastSlotKind": "COSTUME"
-    },
-    "fourStarWeaponLastSlot": {
-      "title": "Standard odds, but the last summon of a 10x is a 4-star for sure",
-      "tiers": [
-        {
-          "rarity": "SS_RARE",
-          "kind": "COSTUME",
-          "weight": 2
-        },
-        {
-          "rarity": "SS_RARE",
-          "kind": "WEAPON",
-          "weight": 3
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "WEAPON",
-          "weight": 10
-        },
-        {
-          "rarity": "RARE",
-          "kind": "WEAPON",
-          "weight": 80
-        }
-      ],
-      "lastSlot": "SS_RARE"
+      ]
     },
     "boosted4star15": {
       "title": "The 4-star rate x1.5",
@@ -180,8 +114,7 @@
           "kind": "WEAPON",
           "weight": 77.5
         }
-      ],
-      "lastSlot": "S_RARE"
+      ]
     },
     "unownedCostume": {
       "title": "A single summon that is always a 4-star costume",
@@ -221,40 +154,7 @@
           "kind": "WEAPON",
           "weight": 72.5
         }
-      ],
-      "lastSlot": "S_RARE"
-    },
-    "doubledGuaranteed4StarCostume": {
-      "title": "The doubled 4-star rate with the last summon of a 10x a 4-star costume for sure",
-      "tiers": [
-        {
-          "rarity": "SS_RARE",
-          "kind": "COSTUME",
-          "weight": 4
-        },
-        {
-          "rarity": "SS_RARE",
-          "kind": "WEAPON",
-          "weight": 6
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "WEAPON",
-          "weight": 10
-        },
-        {
-          "rarity": "RARE",
-          "kind": "WEAPON",
-          "weight": 75
-        }
-      ],
-      "lastSlot": "SS_RARE",
-      "lastSlotKind": "COSTUME"
+      ]
     },
     "weapon4star15": {
       "title": "4-star weapon rate x1.5",
@@ -284,8 +184,7 @@
           "kind": "WEAPON",
           "weight": 78.5
         }
-      ],
-      "lastSlot": "S_RARE"
+      ]
     },
     "ticket4Star": {
       "title": "A 4-star ticket: costume 40%, weapon 60% (the simulator's 4-star ticket)",
@@ -360,39 +259,7 @@
           "kind": "WEAPON",
           "weight": 80
         }
-      ],
-      "lastSlot": "S_RARE"
-    },
-    "doubledFourStarWeaponLastSlot": {
-      "title": "The 4-star rate doubled; the last summon of a 10x is a 4-star for sure",
-      "tiers": [
-        {
-          "rarity": "SS_RARE",
-          "kind": "COSTUME",
-          "weight": 4
-        },
-        {
-          "rarity": "SS_RARE",
-          "kind": "WEAPON",
-          "weight": 6
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "WEAPON",
-          "weight": 10
-        },
-        {
-          "rarity": "RARE",
-          "kind": "WEAPON",
-          "weight": 75
-        }
-      ],
-      "lastSlot": "SS_RARE"
+      ]
     },
     "fourStarCostumesOnly": {
       "title": "Standard odds with the whole 4-star rate on costumes (no 4-star weapon on its own)",
@@ -417,35 +284,7 @@
           "kind": "WEAPON",
           "weight": 80
         }
-      ],
-      "lastSlot": "S_RARE"
-    },
-    "fourStarCostumesOnlyGuaranteed": {
-      "title": "The whole 4-star rate on costumes; the last summon of a 10x is a 4-star costume for sure",
-      "tiers": [
-        {
-          "rarity": "SS_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "WEAPON",
-          "weight": 10
-        },
-        {
-          "rarity": "RARE",
-          "kind": "WEAPON",
-          "weight": 80
-        }
-      ],
-      "lastSlot": "SS_RARE",
-      "lastSlotKind": "COSTUME"
+      ]
     },
     "fourStarCostumesOnlyDoubled": {
       "title": "Only costumes at 4-star, at twice the rate; their weapons come with them",
@@ -470,67 +309,7 @@
           "kind": "WEAPON",
           "weight": 75
         }
-      ],
-      "lastSlot": "S_RARE"
-    },
-    "fourStarCostumesOnlyDoubledGuaranteed": {
-      "title": "Only costumes at 4-star, at twice the rate; the last of the 10 is a 4-star costume",
-      "tiers": [
-        {
-          "rarity": "SS_RARE",
-          "kind": "COSTUME",
-          "weight": 10
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "WEAPON",
-          "weight": 10
-        },
-        {
-          "rarity": "RARE",
-          "kind": "WEAPON",
-          "weight": 75
-        }
-      ],
-      "lastSlot": "SS_RARE",
-      "lastSlotKind": "COSTUME"
-    },
-    "weapon4star15GuaranteedCostume": {
-      "title": "The 4-star weapon rate x1.5; the last of the 10 is a 4-star costume",
-      "tiers": [
-        {
-          "rarity": "SS_RARE",
-          "kind": "COSTUME",
-          "weight": 2
-        },
-        {
-          "rarity": "SS_RARE",
-          "kind": "WEAPON",
-          "weight": 4.5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "COSTUME",
-          "weight": 5
-        },
-        {
-          "rarity": "S_RARE",
-          "kind": "WEAPON",
-          "weight": 10
-        },
-        {
-          "rarity": "RARE",
-          "kind": "WEAPON",
-          "weight": 78.5
-        }
-      ],
-      "lastSlot": "SS_RARE",
-      "lastSlotKind": "COSTUME"
+      ]
     }
   },
   "phasePresets": {
@@ -962,7 +741,10 @@
       "gachaId": 42,
       "title": "Jumpstart Summons (48 Hours Only)",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME"
+      },
       "phases": [
         {
           "slot": 2,
@@ -1492,7 +1274,10 @@
       "gachaId": 66,
       "title": "Paid Gems Exclusive 15 Million Global Downloads Commemoration 4-star Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME"
+      },
       "phasePreset": "paidOnly",
       "listing": {
         "asset": "limited_66",
@@ -2351,7 +2136,9 @@
       "gachaId": 124,
       "title": "New Year's Holidays Guaranteed 4-star Free Summons",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -5108,7 +4895,10 @@
       "gachaId": 401,
       "title": "Japanese 1.5-Year Anniversary 4★ Character Guaranteed Summons (Paid Gems Only)",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME"
+      },
       "phases": [
         {
           "slot": 2,
@@ -5635,7 +5425,10 @@
       "gachaId": 411,
       "title": "48 Hours Only Character Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME"
+      },
       "rules": [
         {
           "series": [
@@ -5811,7 +5604,10 @@
       "gachaId": 415,
       "title": "The Sun and the Moon New Chapter 4★ Character Guaranteed Summons (Paid Gems Only)",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME"
+      },
       "phases": [
         {
           "slot": 2,
@@ -8146,7 +7942,9 @@
       "gachaId": 468,
       "title": "Paid Only: Recollections of Dusk Support Barrier Weapon Guaranteed Summons Vol. 1",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -8579,7 +8377,9 @@
       "gachaId": 469,
       "title": "Recollections of Dusk Support Barrier Weapon Guaranteed Summons Paid Gems Only Vol. 2",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -9005,7 +8805,9 @@
       "gachaId": 470,
       "title": "Recollections of Dusk Support Barrier Weapon Guaranteed Summons Paid Gems Only Vol. 3",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -9981,7 +9783,12 @@
       "gachaId": 483,
       "title": "Fate Boards Conquest Healer Character Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -10010,7 +9817,6 @@
           "share": 0.333333
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_483",
         "start": "2023-03-17T02:00:00+00:00",
@@ -10403,7 +10209,10 @@
       "gachaId": 492,
       "title": "48 Hours Only Jumpstart Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME"
+      },
       "rules": [
         {
           "series": [
@@ -10443,7 +10252,12 @@
       "gachaId": 493,
       "title": "Paid-Only Attack Character Guaranteed",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -10472,7 +10286,6 @@
           "share": 0.333333
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_493",
         "start": "2023-04-14T02:00:00+00:00",
@@ -10846,7 +10659,12 @@
       "gachaId": 501,
       "title": "The People and the World Release Commemoration Paid-Only Summons Vol.1",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -10858,7 +10676,6 @@
           "limit": 3
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_501",
         "start": "2023-05-18T02:00:00+00:00",
@@ -10914,8 +10731,12 @@
       "gachaId": 502,
       "title": "The People and the World Release Commemoration Paid-Only Summons Vol.2",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
-      "guaranteeFeatured": true,
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -10964,7 +10785,12 @@
       "gachaId": 503,
       "title": "Fate Boards Conquest Support Character Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -10993,7 +10819,6 @@
           "share": 0.333333
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_503",
         "start": "2023-05-19T02:00:00+00:00",
@@ -11118,7 +10943,12 @@
       "gachaId": 506,
       "title": "Healer/Support 4★ Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -11147,7 +10977,6 @@
           "share": 0.333333
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_506",
         "start": "2023-05-22T02:00:00+00:00",
@@ -11160,7 +10989,12 @@
       "gachaId": 507,
       "title": "Healer/Support 4★ Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -11184,7 +11018,6 @@
           "share": 0.5
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_507",
         "sortOrder": 7977
@@ -11364,7 +11197,12 @@
       "gachaId": 514,
       "title": "Paid-Only Abyssal Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -11389,7 +11227,6 @@
           "share": 0.999996
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_514",
         "start": "2023-06-23T02:00:00+00:00",
@@ -11401,7 +11238,12 @@
       "gachaId": 515,
       "title": "Resurrected Summer Character Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -11450,7 +11292,6 @@
           "share": 0.142857
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_515",
         "start": "2023-06-26T02:00:00+00:00",
@@ -11462,7 +11303,12 @@
       "gachaId": 516,
       "title": "Resurrected Summer Character Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -11509,7 +11355,6 @@
           "share": 0.142857
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_516",
         "sortOrder": 7996
@@ -12446,7 +12291,13 @@
       "gachaId": 545,
       "title": "Paid-only RoD Resonant Character Guaranteed Frozen-Heart Revolutionary Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -12485,7 +12336,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_545",
         "start": "2023-08-31T02:00:00+00:00",
@@ -12537,7 +12387,13 @@
       "gachaId": 547,
       "title": "Paid-only RoD Resonant Character Guaranteed Frozen-Heart Princess Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -12576,7 +12432,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_547",
         "start": "2023-08-31T02:00:00+00:00",
@@ -12817,7 +12672,13 @@
       "gachaId": 558,
       "title": "Frozen-Heart Convict Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -12856,7 +12717,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_558",
         "start": "2023-10-09T02:00:00+00:00",
@@ -12868,7 +12728,13 @@
       "gachaId": 559,
       "title": "Frozen-Heart Warlady Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -12907,7 +12773,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_559",
         "start": "2023-10-16T02:00:00+00:00",
@@ -12919,7 +12784,13 @@
       "gachaId": 560,
       "title": "Frozen-Heart Truant Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -12958,7 +12829,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_560",
         "start": "2023-10-23T02:00:00+00:00",
@@ -13092,7 +12962,13 @@
       "gachaId": 570,
       "title": "Frozen-Heart Automaton Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -13131,7 +13007,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_570",
         "start": "2023-11-20T02:00:00+00:00",
@@ -13143,7 +13018,13 @@
       "gachaId": 571,
       "title": "Frozen-Heart Swordmaster Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -13182,7 +13063,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_571",
         "start": "2023-11-20T02:00:00+00:00",
@@ -13232,7 +13112,13 @@
       "gachaId": 573,
       "title": "Japanese 1000-Day Anniversary Revised Specific Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -13264,7 +13150,6 @@
           "share": 0.25
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_573",
         "start": "2023-11-14T02:00:00+00:00",
@@ -13422,7 +13307,13 @@
       "gachaId": 578,
       "title": "Frozen-Heart Contractor Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -13461,7 +13352,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_578",
         "start": "2023-12-11T02:00:00+00:00",
@@ -13473,7 +13363,13 @@
       "gachaId": 579,
       "title": "Frozen-Heart Has-Been Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -13512,7 +13408,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_579",
         "start": "2023-12-29T02:00:00+00:00",
@@ -13678,7 +13573,12 @@
       "gachaId": 584,
       "title": "Paid-Only Max Awakening 4-Star Boor or Exile Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 1,
@@ -13747,7 +13647,6 @@
           "kind": "COSTUME"
         }
       ],
-      "guaranteeFeatured": true,
       "awakeningGrant": 5,
       "listing": {
         "asset": "limited_584",
@@ -13907,7 +13806,12 @@
       "gachaId": 589,
       "title": "New Year's Resurrected Festive Character (Paid-Only Guaranteed Summons Vol.1)",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -13929,7 +13833,6 @@
           "share": 0.5
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_589",
         "start": "2024-01-01T08:00:00+00:00",
@@ -13941,7 +13844,12 @@
       "gachaId": 590,
       "title": "New Year's Resurrected Festive Character (Paid-Only Guaranteed Summons Vol.2)",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -13963,7 +13871,6 @@
           "share": 0.5
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_590",
         "start": "2024-01-01T08:00:00+00:00",
@@ -14052,7 +13959,12 @@
       "gachaId": 593,
       "title": "Paid-Only Max Awakening Specific Powerful Debris Character Guaranteed Summons",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 1,
@@ -14098,7 +14010,6 @@
           "kind": "COSTUME"
         }
       ],
-      "guaranteeFeatured": true,
       "awakeningGrant": 5,
       "listing": {
         "asset": "limited_593",
@@ -14139,7 +14050,12 @@
       "gachaId": 595,
       "title": "End of the Year New Year Countdown (Paid-Only Summons Vol.1)",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -14161,7 +14077,6 @@
           "share": 0.5
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_595",
         "start": "2023-12-28T02:00:00+00:00",
@@ -14173,7 +14088,12 @@
       "gachaId": 596,
       "title": "End of the Year New Year Countdown (Paid-Only Summons Vol.2)",
       "source": "ADMIN",
-      "profile": "guaranteed4StarCostume",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -14200,7 +14120,6 @@
           "share": 0.333333
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_596",
         "start": "2023-12-28T02:00:00+00:00",
@@ -14253,7 +14172,13 @@
       "gachaId": 598,
       "title": "Frozen-Heart Inmate Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -14292,7 +14217,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_598",
         "start": "2024-01-29T02:00:00+00:00",
@@ -14304,7 +14228,13 @@
       "gachaId": 599,
       "title": "Frozen-Heart Beast Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -14343,7 +14273,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_599",
         "start": "2024-01-15T02:00:00+00:00",
@@ -14939,7 +14868,13 @@
       "gachaId": 611,
       "title": "Frozen-Heart Adventurer Conquest Summons",
       "source": "ADMIN",
-      "profile": "doubledGuaranteed4StarCostume",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE",
+        "kind": "COSTUME",
+        "from": "FEATURED"
+      },
+      "boostOtherSlots": false,
       "phases": [
         {
           "slot": 2,
@@ -14978,7 +14913,6 @@
           "share": 0.2
         }
       ],
-      "guaranteeFeatured": true,
       "listing": {
         "asset": "limited_611",
         "start": "2024-02-09T02:00:00+00:00",
@@ -23203,7 +23137,6 @@
       "title": "Black Friday Multi-Step Summons",
       "source": "ADMIN",
       "stepUp": true,
-      "guaranteeFeatured": true,
       "featured": [
         {
           "type": "COSTUME",
@@ -23285,7 +23218,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume"
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         },
         {
           "slot": 5,
@@ -23307,7 +23244,8 @@
         "sortOrder": 9600,
         "start": "2021-11-26T08:00:00+00:00",
         "end": "2021-11-30T07:59:59+00:00"
-      }
+      },
+      "boostOtherSlots": false
     },
     {
       "gachaId": 9000035,
@@ -24017,7 +23955,10 @@
       "source": "ADMIN",
       "stepUp": true,
       "maxRounds": 1,
-      "profile": "doubledFourStarWeaponLastSlot",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 1,
@@ -24269,14 +24210,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501001,
               "count": 2
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -24415,14 +24359,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501001,
               "count": 2
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -24514,6 +24461,9 @@
           "priceType": "GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "CONSUMABLE_ITEM",
@@ -24525,8 +24475,7 @@
               "id": 4001,
               "count": 50
             }
-          ],
-          "profile": "fourStarWeaponLastSlot"
+          ]
         },
         {
           "slot": 2,
@@ -24577,6 +24526,10 @@
           "priceType": "GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -24584,7 +24537,7 @@
               "count": 5
             }
           ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          "profile": "fourStarCostumesOnly"
         }
       ],
       "listing": {
@@ -24694,14 +24647,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501001,
               "count": 2
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -25038,6 +24994,9 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -25054,8 +25013,7 @@
               "id": 200004,
               "count": 1000
             }
-          ],
-          "profile": "fourStarWeaponLastSlot"
+          ]
         },
         {
           "slot": 2,
@@ -25082,6 +25040,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "CONSUMABLE_ITEM",
@@ -25093,8 +25055,7 @@
               "id": 200004,
               "count": 1000
             }
-          ],
-          "profile": "guaranteed4StarCostume"
+          ]
         }
       ],
       "listing": {
@@ -25117,6 +25078,9 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "CONSUMABLE_ITEM",
@@ -25128,8 +25092,7 @@
               "id": 200004,
               "count": 1000
             }
-          ],
-          "profile": "fourStarWeaponLastSlot"
+          ]
         },
         {
           "slot": 2,
@@ -25161,6 +25124,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -25177,8 +25144,7 @@
               "id": 312003,
               "count": 1
             }
-          ],
-          "profile": "guaranteed4StarCostume"
+          ]
         }
       ],
       "listing": {
@@ -25317,6 +25283,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -25324,7 +25294,7 @@
               "count": 2
             }
           ],
-          "profile": "fourStarCostumesOnlyDoubledGuaranteed"
+          "profile": "fourStarCostumesOnlyDoubled"
         }
       ],
       "listing": {
@@ -25465,6 +25435,9 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "CONSUMABLE_ITEM",
@@ -25476,8 +25449,7 @@
               "id": 200004,
               "count": 2180
             }
-          ],
-          "profile": "fourStarWeaponLastSlot"
+          ]
         },
         {
           "slot": 2,
@@ -25509,6 +25481,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -25525,8 +25501,7 @@
               "id": 322002,
               "count": 1
             }
-          ],
-          "profile": "guaranteed4StarCostume"
+          ]
         }
       ],
       "listing": {
@@ -25877,6 +25852,9 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -25894,7 +25872,7 @@
               "count": 1
             }
           ],
-          "profile": "doubledFourStarWeaponLastSlot"
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -26014,14 +25992,16 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "CONSUMABLE_ITEM",
               "id": 2003,
               "count": 50
             }
-          ],
-          "profile": "fourStarWeaponLastSlot"
+          ]
         },
         {
           "slot": 2,
@@ -26043,14 +26023,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 5
             }
-          ],
-          "profile": "guaranteed4StarCostume"
+          ]
         }
       ],
       "listing": {
@@ -26119,14 +26102,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 5
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -26293,6 +26279,9 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -26310,7 +26299,7 @@
               "count": 1
             }
           ],
-          "profile": "doubledFourStarWeaponLastSlot"
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -26379,14 +26368,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 5
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -26456,14 +26448,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 5
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -26534,14 +26529,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 5
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -26616,14 +26614,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 5
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed"
+          ]
         }
       ],
       "listing": {
@@ -26639,7 +26640,10 @@
       "source": "ADMIN",
       "stepUp": true,
       "maxRounds": 1,
-      "profile": "doubledFourStarWeaponLastSlot",
+      "profile": "doubled4star",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 1,
@@ -26910,6 +26914,9 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -26927,7 +26934,7 @@
               "count": 1
             }
           ],
-          "profile": "doubledFourStarWeaponLastSlot"
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -27040,7 +27047,6 @@
       "title": "Mama's Exciting Festival Multi-Step Summons",
       "source": "ADMIN",
       "stepUp": true,
-      "guaranteeFeatured": true,
       "profile": "doubled4star",
       "featured": [
         {
@@ -27112,7 +27118,11 @@
           "priceType": "GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "doubledGuaranteed4StarCostume"
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -27120,7 +27130,8 @@
         "sortOrder": 9920,
         "start": "2023-02-06T02:00:00+00:00",
         "end": "2023-02-17T22:59:59+00:00"
-      }
+      },
+      "boostOtherSlots": false
     },
     {
       "gachaId": 553001,
@@ -27300,6 +27311,10 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -27307,7 +27322,7 @@
               "count": 1
             }
           ],
-          "profile": "doubledGuaranteed4StarCostume"
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -27573,6 +27588,10 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -27580,7 +27599,7 @@
               "count": 1
             }
           ],
-          "profile": "doubledGuaranteed4StarCostume"
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -27733,8 +27752,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -27809,8 +27831,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -27885,8 +27910,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -27961,8 +27989,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -28036,8 +28067,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -28105,8 +28139,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -28174,8 +28211,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -28248,8 +28288,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -28321,8 +28364,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -28394,8 +28440,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -28484,15 +28533,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 2
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotFeatured": true
+          ]
         }
       ],
       "listing": {
@@ -28581,15 +28633,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501001,
               "count": 2
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotFeatured": true
+          ]
         }
       ],
       "listing": {
@@ -28688,15 +28743,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 2
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotFeatured": true
+          ]
         }
       ],
       "listing": {
@@ -28785,15 +28843,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 2
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotFeatured": true
+          ]
         }
       ],
       "listing": {
@@ -28861,7 +28922,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "fourStarCostumesOnlyDoubledGuaranteed"
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
+          "profile": "fourStarCostumesOnlyDoubled"
         }
       ],
       "listing": {
@@ -28929,7 +28994,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "fourStarCostumesOnlyDoubledGuaranteed"
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
+          "profile": "fourStarCostumesOnlyDoubled"
         }
       ],
       "listing": {
@@ -28981,7 +29050,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "weaponAttribute": "LIGHT"
         },
         {
@@ -28990,7 +29062,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "weaponAttribute": "DARK"
         },
         {
@@ -28999,7 +29074,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "weaponAttribute": "FIRE"
         },
         {
@@ -29008,7 +29086,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "weaponAttribute": "WATER"
         },
         {
@@ -29017,7 +29098,10 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "weaponAttribute": "WIND"
         }
       ],
@@ -29328,7 +29412,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "doubledGuaranteed4StarCostume"
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -29516,7 +29604,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "doubledGuaranteed4StarCostume"
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -29704,7 +29796,11 @@
           "priceType": "PAID_GEM",
           "price": 5000,
           "draws": 10,
-          "profile": "doubledGuaranteed4StarCostume"
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
+          "profile": "doubled4star"
         }
       ],
       "listing": {
@@ -29808,6 +29904,10 @@
           "priceType": "GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -29819,8 +29919,7 @@
               "id": 402002,
               "count": 150
             }
-          ],
-          "profile": "guaranteed4StarCostume"
+          ]
         }
       ],
       "listing": {
@@ -29935,8 +30034,12 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "doubledGuaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
+          "profile": "doubled4star"
         },
         {
           "slot": 5,
@@ -30063,14 +30166,17 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501001,
               "count": 2
             }
-          ],
-          "profile": "guaranteed4StarCostume"
+          ]
         }
       ],
       "listing": {
@@ -30128,9 +30234,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30138,8 +30246,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30197,9 +30308,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30207,8 +30320,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30266,9 +30382,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30276,8 +30394,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30335,9 +30456,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30345,8 +30468,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30418,9 +30544,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30428,8 +30556,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30486,9 +30617,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30496,8 +30629,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30555,9 +30691,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30565,8 +30703,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30624,9 +30765,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30634,8 +30777,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30693,9 +30839,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          }
         },
         {
           "slot": 3,
@@ -30703,8 +30851,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30767,8 +30918,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         },
         {
           "slot": 3,
@@ -30776,8 +30930,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -30847,6 +31004,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -30938,10 +31100,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -30949,8 +31108,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -31021,6 +31183,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -31112,10 +31279,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -31123,8 +31287,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -31195,6 +31362,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -31286,10 +31458,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -31297,8 +31466,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -31378,6 +31550,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -31469,10 +31646,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -31480,8 +31654,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -31552,6 +31729,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -31643,10 +31825,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -31654,8 +31833,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -31726,6 +31908,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -31817,10 +32004,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -31828,8 +32012,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -31899,6 +32086,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -31990,10 +32182,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -32001,8 +32190,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -32082,6 +32274,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED_AND_RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -32173,10 +32370,7 @@
               "id": 302024,
               "count": 20
             }
-          ],
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true,
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 3,
@@ -32184,8 +32378,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
-          "profile": "guaranteed4StarCostume",
-          "lastSlotFeatured": true
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          }
         }
       ],
       "listing": {
@@ -32236,15 +32433,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501001,
               "count": 2
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 2,
@@ -32282,6 +32482,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -32289,9 +32494,7 @@
               "count": 2
             }
           ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "featuredOnly": true,
-          "lastSlotFeatured": true
+          "featuredOnly": true
         }
       ],
       "listing": {
@@ -32342,15 +32545,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 312003,
               "count": 1
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 2,
@@ -32388,6 +32594,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -32395,9 +32606,7 @@
               "count": 1
             }
           ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "featuredOnly": true,
-          "lastSlotFeatured": true
+          "featuredOnly": true
         }
       ],
       "listing": {
@@ -32447,15 +32656,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 312003,
               "count": 1
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 2,
@@ -32493,6 +32705,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -32500,9 +32717,7 @@
               "count": 1
             }
           ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "featuredOnly": true,
-          "lastSlotFeatured": true
+          "featuredOnly": true
         }
       ],
       "listing": {
@@ -32552,15 +32767,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 312003,
               "count": 1
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 2,
@@ -32598,6 +32816,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -32605,9 +32828,7 @@
               "count": 1
             }
           ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "featuredOnly": true,
-          "lastSlotFeatured": true
+          "featuredOnly": true
         }
       ],
       "listing": {
@@ -32657,15 +32878,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 312003,
               "count": 1
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 2,
@@ -32703,6 +32927,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -32710,9 +32939,7 @@
               "count": 1
             }
           ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "featuredOnly": true,
-          "lastSlotFeatured": true
+          "featuredOnly": true
         }
       ],
       "listing": {
@@ -32762,15 +32989,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "RULES"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 312003,
               "count": 1
             }
-          ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "lastSlotRules": true
+          ]
         },
         {
           "slot": 2,
@@ -32808,6 +33038,11 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
@@ -32815,9 +33050,7 @@
               "count": 1
             }
           ],
-          "profile": "weapon4star15GuaranteedCostume",
-          "featuredOnly": true,
-          "lastSlotFeatured": true
+          "featuredOnly": true
         }
       ],
       "listing": {
@@ -32890,15 +33123,18 @@
           "priceType": "PAID_GEM",
           "price": 3000,
           "draws": 10,
+          "guarantee": {
+            "rarity": "SS_RARE",
+            "kind": "COSTUME",
+            "from": "FEATURED"
+          },
           "bonus": [
             {
               "type": "MATERIAL",
               "id": 501002,
               "count": 2
             }
-          ],
-          "profile": "fourStarCostumesOnlyGuaranteed",
-          "lastSlotFeatured": true
+          ]
         }
       ],
       "listing": {
@@ -33096,7 +33332,9 @@
       "gachaId": 9000025,
       "title": "4-star Guaranteed Fire-Elemental Holiday Summons",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -33139,7 +33377,9 @@
       "gachaId": 9000026,
       "title": "4-star Guaranteed Light-Elemental Holiday Summons",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -33182,7 +33422,9 @@
       "gachaId": 9000027,
       "title": "4-star Guaranteed Wind-Elemental Holiday Summons",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -33225,7 +33467,9 @@
       "gachaId": 9000028,
       "title": "4-star Guaranteed Water-Elemental Holiday Summons",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,
@@ -33268,7 +33512,9 @@
       "gachaId": 9000029,
       "title": "4-star Guaranteed Dark-Elemental Holiday Summons",
       "source": "ADMIN",
-      "profile": "fourStarWeaponLastSlot",
+      "guarantee": {
+        "rarity": "SS_RARE"
+      },
       "phases": [
         {
           "slot": 2,

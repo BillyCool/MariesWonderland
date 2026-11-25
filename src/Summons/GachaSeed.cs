@@ -140,16 +140,6 @@ public static class GachaSeed
             errors.Add($"{at} has a tier no item can fill (costumes are 3-star or 4-star, weapons 2-star to 4-star).");
         }
 
-        if (profile.LastSlotKind != null && profile.LastSlot == null)
-        {
-            errors.Add($"{at} holds the last slot to a kind without a last-slot rarity.");
-        }
-
-        if (profile.LastSlot is { } last && !profile.Tiers.Any(t => t.Weight > 0 && t.Rarity >= last && (profile.LastSlotKind == null || t.Kind == profile.LastSlotKind)))
-        {
-            errors.Add($"{at} has no tier its last slot ({last}{(profile.LastSlotKind == null ? "" : " " + profile.LastSlotKind)}) can land on.");
-        }
-
         return errors;
     }
 
@@ -254,10 +244,35 @@ public static class GachaSeed
             errors.Add("leaving out owned 4-star costumes needs a profile with a 4-star costume tier.");
         }
 
-        if (banner.GuaranteeFeatured && ((!banner.StepUp && (banner.Profile.LastSlot == null || banner.Profile.LastSlotKind != TierKind.COSTUME))
-            || (!banner.Featured.Any(f => f.PossessionType == PossessionType.COSTUME) && banner.Rules.Count == 0)))
+        // The banner's guarantee (unless it's the default 3-star one, which just rolls normally on a profile without 3-star
+        // tiers) and every phase's own: it lands on a tier of the profile, and draws from costumes that exist.
+        foreach ((string at, SlotGuarantee guarantee, RateProfile? profile) in new[] { ("the guarantee", banner.Guarantee, (RateProfile?)banner.Profile) }.Where(g => g.Item2 != SlotGuarantee.ThreeStar)
+            .Concat(banner.Phases.Where(p => p.Guarantee != null).Select(p => ($"phase {p.Slot}'s guarantee", p.Guarantee!, p.ProfileKey == null ? banner.Profile : null))))
         {
-            errors.Add("guaranteeing a featured costume needs a profile whose last slot is a costume and at least one featured costume.");
+            if (guarantee.Rarity is not (RarityType.RARE or RarityType.S_RARE or RarityType.SS_RARE))
+            {
+                errors.Add($"{at} is for 2-star to 4-star.");
+            }
+
+            if (profile != null && banner.Phases.Any(p => p.LastSlot) && !profile.Tiers.Any(t => t.Weight > 0 && t.Rarity >= guarantee.Rarity && (guarantee.Kind == null || t.Kind == guarantee.Kind)))
+            {
+                errors.Add($"{at} ({guarantee.Rarity}{(guarantee.Kind == null ? "" : " " + guarantee.Kind)}) has no tier of profile '{profile.Name}' to land on.");
+            }
+
+            if (guarantee.From != GuaranteeSource.ANY && guarantee.Kind != TierKind.COSTUME)
+            {
+                errors.Add($"{at} draws from the featured or rule costumes, so its kind is COSTUME.");
+            }
+
+            if (guarantee.From == GuaranteeSource.FEATURED && !banner.Featured.Any(f => f.PossessionType == PossessionType.COSTUME) && banner.Rules.Count == 0)
+            {
+                errors.Add($"{at} draws from the featured costumes, and the banner features none.");
+            }
+
+            if (guarantee.From is GuaranteeSource.RULES or GuaranteeSource.FEATURED_AND_RULES && !banner.Rules.Any(r => !r.Exclusive))
+            {
+                errors.Add($"{at} draws from the rules' costumes, which needs a rule that only adds costumes.");
+            }
         }
 
         if (banner.Listing is { } listing && (string.IsNullOrWhiteSpace(listing.Asset) || (listing.End != 0 && listing.End <= listing.Start)))
@@ -298,14 +313,9 @@ public static class GachaSeed
             errors.Add("a phase's weapon element is only for the steps of a step-up.");
         }
 
-        if (banner.Phases.Any(p => p.LastSlotRules && !banner.Rules.Any(r => !r.Exclusive)) || (!banner.StepUp && banner.Phases.Any(p => p.FeaturedOnly || p.LastSlotRules)))
+        if (!banner.StepUp && banner.Phases.Any(p => p.FeaturedOnly))
         {
-            errors.Add("a phase's last slot from the rules' costumes needs a rule that only adds costumes, and a featured-only or rule last slot is for the steps of a step-up.");
-        }
-
-        if (banner.Phases.Any(p => p.LastSlotFeatured) && (!banner.StepUp || !banner.Featured.Any(f => f.PossessionType == PossessionType.COSTUME)))
-        {
-            errors.Add("a phase's featured last slot is for the steps of a step-up that features a costume.");
+            errors.Add("a featured-only phase is for the steps of a step-up.");
         }
 
         if (banner.MaxRounds < 0 || (banner.MaxRounds > 0 && !banner.StepUp))
@@ -429,24 +439,32 @@ public sealed record TierDto(RarityType Rarity, TierKind Kind, double Weight);
 
 public sealed record TierKeyDto(RarityType Rarity, TierKind Kind);
 
+/// <summary>A <see cref="SlotGuarantee"/>: <c>{ "rarity": "SS_RARE", "kind": "COSTUME", "from": "FEATURED" }</c>; kind and from are optional.</summary>
+public sealed record GuaranteeDto
+{
+    public RarityType Rarity { get; init; } = RarityType.S_RARE;
+
+    public TierKind? Kind { get; init; }
+
+    public GuaranteeSource? From { get; init; }
+
+    public SlotGuarantee ToGuarantee() => new(Rarity, Kind, From ?? GuaranteeSource.ANY);
+
+    public static GuaranteeDto Of(SlotGuarantee guarantee) => new() { Rarity = guarantee.Rarity, Kind = guarantee.Kind, From = guarantee.From == GuaranteeSource.ANY ? null : guarantee.From };
+}
+
 public sealed record ProfileDto
 {
     public string? Title { get; init; }
 
     public List<TierDto> Tiers { get; init; } = [];
 
-    public RarityType? LastSlot { get; init; }
-
-    public TierKind? LastSlotKind { get; init; }
-
-    public RateProfile ToProfile(string name) => new(name, [.. Tiers.Select(t => new RateTier(t.Rarity, t.Kind, t.Weight))], LastSlot, LastSlotKind, Title ?? "");
+    public RateProfile ToProfile(string name) => new(name, [.. Tiers.Select(t => new RateTier(t.Rarity, t.Kind, t.Weight))], Title ?? "");
 
     public static ProfileDto From(RateProfile profile) => new()
     {
         Title = profile.Title == "" ? null : profile.Title,
-        Tiers = [.. profile.Tiers.Select(t => new TierDto(t.Rarity, t.Kind, t.Weight))],
-        LastSlot = profile.LastSlot,
-        LastSlotKind = profile.LastSlotKind
+        Tiers = [.. profile.Tiers.Select(t => new TierDto(t.Rarity, t.Kind, t.Weight))]
     };
 }
 
@@ -473,8 +491,11 @@ public sealed record PhaseDto
 
     public int? Limit { get; init; }
 
-    /// <summary>Null = held for a multi-summon, not for a single one.</summary>
+    /// <summary>Whether the last summon is guaranteed; null = for a multi-summon, not for a single one.</summary>
     public bool? LastSlot { get; init; }
+
+    /// <summary>What this phase's last summon is guaranteed to be; null = the banner's guarantee.</summary>
+    public GuaranteeDto? Guarantee { get; init; }
 
     public List<BonusDto>? Bonus { get; init; }
 
@@ -484,17 +505,11 @@ public sealed record PhaseDto
     /// <summary>A step-up's step that draws only weapons of this element.</summary>
     public AttributeType? WeaponAttribute { get; init; }
 
-    /// <summary>A step-up's step whose held last slot is one of the featured costumes (the featured keep their boost in the other slots).</summary>
-    public bool? LastSlotFeatured { get; init; }
-
-    /// <summary>With the featured last slot: the costumes the banner's rules add share what the featured shares leave.</summary>
-    public bool? LastSlotRules { get; init; }
-
     /// <summary>A step-up's step that holds only the featured costumes and weapons at 4-star.</summary>
     public bool? FeaturedOnly { get; init; }
 
     public PhaseSetup ToPhase() => new(Slot, Kind, PriceType, PriceId ?? 0, Price, RegularPrice ?? Price, Draws, LimitScope ?? Summons.LimitScope.NONE,
-        Limit ?? (LimitScope == Summons.LimitScope.ONCE ? 1 : 0), LastSlot ?? Draws > 1, Bonus == null ? null : [.. Bonus.Select(b => new BannerBonus(b.Type, b.Id, b.Count))], Profile, WeaponAttribute, LastSlotFeatured ?? false, LastSlotRules ?? false, FeaturedOnly ?? false);
+        Limit ?? (LimitScope == Summons.LimitScope.ONCE ? 1 : 0), LastSlot ?? Draws > 1, Bonus == null ? null : [.. Bonus.Select(b => new BannerBonus(b.Type, b.Id, b.Count))], Profile, WeaponAttribute, Guarantee?.ToGuarantee(), FeaturedOnly ?? false);
 
     public static PhaseDto From(PhaseSetup phase) => new()
     {
@@ -508,11 +523,10 @@ public sealed record PhaseDto
         LimitScope = phase.LimitScope == Summons.LimitScope.NONE ? null : phase.LimitScope,
         Limit = phase.LimitScope is Summons.LimitScope.NONE or Summons.LimitScope.ONCE ? null : phase.Limit,
         LastSlot = phase.LastSlot == phase.Draws > 1 ? null : phase.LastSlot,
+        Guarantee = phase.Guarantee == null ? null : GuaranteeDto.Of(phase.Guarantee),
         Bonus = phase.Bonuses.Count == 0 ? null : [.. phase.Bonuses.Select(b => new BonusDto(b.PossessionType, b.PossessionId, b.Count))],
         Profile = phase.ProfileKey,
         WeaponAttribute = phase.WeaponAttribute,
-        LastSlotFeatured = phase.LastSlotFeatured ? true : null,
-        LastSlotRules = phase.LastSlotRules ? true : null,
         FeaturedOnly = phase.FeaturedOnly ? true : null
     };
 }
@@ -602,7 +616,11 @@ public sealed record BannerDto
 
     public bool? UnownedCostumes { get; init; }
 
-    public bool? GuaranteeFeatured { get; init; }
+    /// <summary>What the last summon of a held phase is guaranteed to be (null = 3-star or higher, of any kind).</summary>
+    public GuaranteeDto? Guarantee { get; init; }
+
+    /// <summary>False: the featured items get no boost in the slots that aren't guaranteed (null = boosted).</summary>
+    public bool? BoostOtherSlots { get; init; }
 
     /// <summary>The awakenings whose materials come with every costume (null = none).</summary>
     public int? AwakeningGrant { get; init; }
@@ -646,7 +664,8 @@ public sealed record BannerDto
             WeaponAttribute = WeaponAttribute,
             WeaponSkillBehaviour = WeaponSkillBehaviour,
             UnownedCostumes = UnownedCostumes ?? false,
-            GuaranteeFeatured = GuaranteeFeatured ?? false,
+            Guarantee = Guarantee?.ToGuarantee() ?? SlotGuarantee.ThreeStar,
+            BoostOtherSlots = BoostOtherSlots ?? true,
             AwakeningGrant = AwakeningGrant ?? 0,
             DuplicateRankWeights = DuplicateRankWeights,
             Listing = Listing?.ToListing(),
@@ -699,7 +718,8 @@ public sealed record BannerDto
             WeaponAttribute = banner.WeaponAttribute,
             WeaponSkillBehaviour = banner.WeaponSkillBehaviour,
             UnownedCostumes = banner.UnownedCostumes ? true : null,
-            GuaranteeFeatured = banner.GuaranteeFeatured ? true : null,
+            Guarantee = banner.Guarantee == SlotGuarantee.ThreeStar ? null : GuaranteeDto.Of(banner.Guarantee),
+            BoostOtherSlots = banner.BoostOtherSlots ? null : false,
             AwakeningGrant = banner.AwakeningGrant == 0 ? null : banner.AwakeningGrant,
             DuplicateRankWeights = banner.DuplicateRankWeights is { } weights ? [.. weights] : null,
             Listing = banner.Listing == null ? null : ListingDto.From(banner.Listing),

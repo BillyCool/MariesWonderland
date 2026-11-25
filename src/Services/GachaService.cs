@@ -1034,7 +1034,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
                 };
 
                 // A step that ends in a featured costume shows the featured items.
-                if (entry.PricePhases.Any(p => p.StepNumber == step && p.Profile?.LastSlotKind == TierKind.COSTUME))
+                if (entry.PricePhases.Any(p => p.StepNumber == step && p.Guarantee?.Kind == TierKind.COSTUME))
                 {
                     gacha.GachaModeStepupComposition.PromotionGachaOddsItem.AddRange(BuildFeaturedPromotionItems(catalog, entry));
                 }
@@ -1059,8 +1059,8 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
     /// <summary>
     /// Rolls the summons of a premium or step-up banner from its precomputed pools: the profile picks a tier, the tier's
-    /// pool picks an item. The last summon of each execution is held to the phase's minimum rarity (and, with
-    /// <see cref="BannerSetup.GuaranteeFeatured"/>, is a featured costume). Null when a summon lands on a tier with no item.
+    /// pool picks an item. The last summon of each execution is held to the phase's <see cref="SlotGuarantee"/> (its rarity,
+    /// kind and the pool it draws from). Null when a summon lands on a tier with no item.
     /// </summary>
     private static List<PoolItem>? DrawPremium(GachaCatalog catalog, GachaEntry entry, PricePhase phase, int count, HashSet<int>? ownedCostumes)
     {
@@ -1073,7 +1073,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         }
 
         Dictionary<TierKey, TierPool> tiers = new(pools.UnboostedTiers ?? pools.Tiers);
-        TierPool? held = GachaCatalog.HeldPool(setup, profile, phase, pools);
+        TierPool? held = pools.Held(phase.Guarantee);
         TierKey costumeTier = new(RarityType.SS_RARE, TierKind.COSTUME);
         int batch = Math.Max(1, phase.DrawCount);
 
@@ -1081,7 +1081,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         for (int i = 0; i < count; i++)
         {
             bool isGuaranteeSlot = phase.FixedCount > 0 && i % batch >= batch - phase.FixedCount;
-            RateTier tier = profile.Roll(Random.Shared.NextDouble(), isGuaranteeSlot ? (RarityType)phase.FixedRarityMin : 0, isGuaranteeSlot ? profile.LastSlotKind : null);
+            RateTier tier = profile.Roll(Random.Shared.NextDouble(), isGuaranteeSlot ? (RarityType)phase.FixedRarityMin : 0, isGuaranteeSlot ? phase.Guarantee?.Kind : null);
 
             // An "unacquired 4-star" banner: the costume tier leaves out what the user owns (or has just drawn), unless
             // that is every costume in it.
