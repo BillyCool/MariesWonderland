@@ -44,7 +44,6 @@
                 <MudSelectItem Value="@source">@source</MudSelectItem>
             }
         </MudSelect>
-        <MudTextField @bind-Value="_draft.SourceRef" Label="Source reference" Variant="Variant.Outlined" Margin="Margin.Dense" />
         <MudSwitch T="bool" @bind-Value="_draft.Enabled" Label="Listed" Color="Color.Success" />
     </MudStack>
     <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
@@ -69,7 +68,7 @@
             }
         </MudSelect>
         <MudTextField @bind-Value="_draft.SharesMedalOf" Label="Shard of banner (empty = its own)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:220px" />
-        <MudTextField @bind-Value="_draft.ListingAsset" Label="Listing image (only without a master banner row)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:300px" />
+        <MudTextField @bind-Value="_draft.ListingAsset" Label="Listing image (the art folder; empty = not listed)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:300px" />
         <MudTextField @bind-Value="_draft.ListingStart" Label="Listing start (ISO, empty = open)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" />
         <MudTextField @bind-Value="_draft.ListingEnd" Label="Listing end (ISO, empty = open)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:240px" />
         <MudTextField @bind-Value="_draft.DuplicateRankWeights" Label="Duplicate rank odds (5 weights, rank 1 first; empty = equal)" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width:340px" />
@@ -459,7 +458,6 @@
     {
         public string Title { get; set; } = "";
         public BannerSource Source { get; set; }
-        public string? SourceRef { get; set; }
         public bool Enabled { get; set; } = true;
         public string Profile { get; set; } = GachaTable.Standard.Name;
         public string Attribute { get; set; } = "";
@@ -485,7 +483,6 @@
         {
             Title = setup.Title,
             Source = setup.Source,
-            SourceRef = setup.SourceRef,
             Enabled = setup.Enabled,
             Profile = setup.Profile.Name,
             Attribute = setup.WeaponAttribute?.ToString() ?? "",
@@ -513,7 +510,6 @@
             GachaId = gachaId,
             Title = Title.Trim(),
             Source = Source,
-            SourceRef = string.IsNullOrWhiteSpace(SourceRef) ? null : SourceRef.Trim(),
             Enabled = Enabled,
             Profile = table.Profiles.TryGetValue(Profile, out RateProfile? profile) ? profile : throw new InvalidDataException($"There is no preset '{Profile}'."),
             WeaponAttribute = Attribute == "" ? null : Enum.Parse<AttributeType>(Attribute),

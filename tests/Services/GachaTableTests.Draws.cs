@@ -395,6 +395,50 @@ public partial class GachaTableTests
     }
 
     [Fact]
+    public async Task Draw_ALimitCountsEveryExecutionOfOneDraw_AndADrawThatWouldPassItIsRefusedWithoutCharging()
+    {
+        DarkMasterMemoryDatabase masterDb = BannerWithOneWeapon();
+        GachaTable gachas = new([new BannerSetup { GachaId = PremiumBannerId, Phases = [new(4, PhaseKind.MULTI, PriceType.CONSUMABLE_ITEM, PhasePresets.PremiumTicketX10Id, 1, 1, 10, LimitScope.TOTAL, 3, true)] }]);
+        DarkUserMemoryDatabase userDb = new() { UserId = UserId };
+        userDb.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = UserId, ConsumableItemId = PhasePresets.PremiumTicketX10Id, Count = 10 });
+        GachaServiceImpl service = CreateService(masterDb, userDb, new DevModeOptions(), gachas);
+        DrawRequest Draw(int executions) => new() { GachaId = PremiumBannerId, GachaPricePhaseId = PremiumBannerId * 10 + 4, ExecCount = executions };
+        int Tickets() => userDb.EntityIUserConsumableItem.Single(c => c.ConsumableItemId == PhasePresets.PremiumTicketX10Id).Count;
+
+        Assert.Equal(20, (await service.Draw(Draw(2), FakeServerCallContext.For(UserId))).GachaResult.Count);
+        Assert.Equal(8, Tickets());
+
+        // 2 used + 2 asked passes the limit of 3: refused, nothing charged; 1 more still fits.
+        Assert.Empty((await service.Draw(Draw(2), FakeServerCallContext.For(UserId))).GachaResult);
+        Assert.Equal(8, Tickets());
+        Assert.Equal(10, (await service.Draw(Draw(1), FakeServerCallContext.For(UserId))).GachaResult.Count);
+        Assert.Equal(7, Tickets());
+        Assert.Empty((await service.Draw(Draw(1), FakeServerCallContext.For(UserId))).GachaResult);
+    }
+
+    [Fact]
+    public async Task Draw_ADailyLimitTurnsOverAt0800Utc_NotAtMidnight()
+    {
+        DarkMasterMemoryDatabase masterDb = BannerWithOneWeapon();
+        GachaTable gachas = new([new BannerSetup { GachaId = PremiumBannerId, Phases = [new(2, PhaseKind.MULTI, PriceType.GEM, 0, 0, 0, 10, LimitScope.PER_DAY, 1, true)] }]);
+        FakeTimeProvider time = new(new DateTimeOffset(DateTimeOffset.UtcNow.UtcDateTime.Date, TimeSpan.Zero).AddHours(7).AddMinutes(59));
+        GachaServiceImpl service = CreateService(masterDb, new DarkUserMemoryDatabase { UserId = UserId }, new DevModeOptions(), gachas, time: time);
+        DrawRequest request = new() { GachaId = PremiumBannerId, GachaPricePhaseId = PremiumBannerId * 10 + 2 };
+        async Task<int> Draw() => (await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult.Count;
+
+        Assert.Equal(10, await Draw());      // 07:59
+        Assert.Equal(0, await Draw());
+        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(10, await Draw());      // 08:00: a new game day
+        time.Advance(TimeSpan.FromHours(16));
+        Assert.Equal(0, await Draw());       // midnight: still the same game day
+        time.Advance(TimeSpan.FromHours(8) - TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await Draw());       // 07:59 the next day
+        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(10, await Draw());      // 08:00
+    }
+
+    [Fact]
     public async Task Draw_AFirstFreeBanner_OffersTheFirstTenSummonForNothingOnceBesideThePaidOne()
     {
         DarkMasterMemoryDatabase masterDb = BannerWithOneWeapon();

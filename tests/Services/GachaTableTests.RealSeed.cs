@@ -174,7 +174,8 @@ public partial class GachaTableTests
             Assert.Equal(banner.Listing.End == 0 ? BannerListing.OpenEnd : banner.Listing.End, entry.EndDatetime);
         }
 
-        // The selective weapons banner features far more than the summon screen is sent (at most MaxSlides).
-        Assert.True(catalog.Slides(60003).Count > GachaServiceImpl.MaxSlides);
+        // The selective weapons banner features far more than the summon screen is sent (at most MaxSlides), and the check warns about it.
+        Assert.True(catalog.Slides(60003).Count > GachaCatalog.MaxSlides);
+        Assert.Contains(catalog.Problems, p => p.GachaId == 60003 && !p.IsError && p.Message.Contains("shows the first 20"));
     }
 }

@@ -115,6 +115,9 @@ public sealed class BannerPools
 /// </summary>
 public sealed class GachaCatalog
 {
+    /// <summary>The most slides a banner shows: the page dots overflow the screen beyond about 20 (a 159-item banner did). The rest are dropped, with a validation warning.</summary>
+    public const int MaxSlides = 20;
+
     private readonly Dictionary<int, GachaEntry> _byId = [];
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(int, AttributeType?, bool), Lazy<BannerPools>> _pools = new();
     private readonly Dictionary<int, IReadOnlyList<PromotionSlide>> _slides = [];
@@ -571,6 +574,12 @@ public sealed class GachaCatalog
             {
                 Warn($"featured costume {item.PossessionId} has no paired weapon.");
             }
+        }
+
+        int slides = setup.Featured.Count(f => f.PromotionOrder > 0);
+        if (slides > MaxSlides)
+        {
+            Warn($"{slides} featured items have a slide and the summon screen shows the first {MaxSlides}; give the others promotion order 0 (shown only in the rates) or order the ones to show first.");
         }
 
         foreach (FeaturedRule rule in setup.Rules)

@@ -57,7 +57,7 @@ public partial class GachaTableTests
     {
         GachaTable table = GachaSeed.Parse("""{ "profiles": { "sure": { "tiers": [ { "rarity": "SS_RARE", "kind": "COSTUME", "weight": 2 }, { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 3 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 95 } ] } }, "banners": [ { "gachaId": 7, "profile": "sure", "guarantee": { "rarity": "SS_RARE", "kind": "COSTUME" } } ] }""");
 
-        RateProfile profile = table.ProfileOf(7);
+        RateProfile profile = table.Find(7)!.Profile;
         RateTier tier = profile.Roll(unit, RarityType.SS_RARE, table.Find(7)!.Guarantee.Kind);
 
         Assert.Equal((RarityType.SS_RARE, TierKind.COSTUME), (tier.Rarity, tier.Kind));

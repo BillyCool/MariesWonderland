@@ -219,7 +219,6 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         {
             Title = from.Title,
             Source = from.Source,
-            SourceRef = from.SourceRef,
             Enabled = from.Enabled,
             SharesMedalOf = from.SharesMedalOf,
             WeaponAttribute = from.WeaponAttribute,

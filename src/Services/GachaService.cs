@@ -441,15 +441,8 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             return Task.FromResult(new ResetBoxGachaResponse());
         }
 
-        EntitySGachaBannerState bannerState = GetOrCreateBannerState(userDb, request.GachaId);
-
-        // Box summons refill on their own schedule (chapter summons monthly), never on request.
-        if (entry.BoxSummon == null)
-        {
-            bannerState.BoxDrewCounts = [];
-            bannerState.BoxNumber++;
-        }
-
+        // Box summons refill on their own schedule (chapter summons monthly), never on request, and no other banner has a box:
+        // nothing changes, the answer is the banner as it is.
         return Task.FromResult(new ResetBoxGachaResponse
         {
             Gacha = ToProtoGacha(catalog, entry, userDb, NowMs)
@@ -869,9 +862,6 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         })];
     }
 
-    /// <summary>The most slides a banner shows: the page dots overflow the screen beyond about 20 (a 159-item banner did).</summary>
-    public const int MaxSlides = 20;
-
     /// <summary>
     /// The slides the summon screen shows next to the banner art, one per promoted featured item: a costume slide carries
     /// its weapon as the pair (the client's Weapon button), and a featured weapon gets a slide of its own. The client keeps
@@ -879,7 +869,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     /// other way round, so the pair carries the same order as its costume.
     /// </summary>
     private static List<GachaOddsItem> BuildFeaturedPromotionItems(GachaCatalog catalog, GachaEntry entry)
-        => [.. catalog.Slides(entry.GachaId).Take(MaxSlides).Select((slide, index) => new GachaOddsItem
+        => [.. catalog.Slides(entry.GachaId).Take(GachaCatalog.MaxSlides).Select((slide, index) => new GachaOddsItem
         {
             GachaItem = new GachaItem { PossessionType = (int)slide.PossessionType, PossessionId = slide.PossessionId, Count = 1, PromotionOrder = index + 1 },
             GachaItemBonus = slide.PairedWeaponId > 0

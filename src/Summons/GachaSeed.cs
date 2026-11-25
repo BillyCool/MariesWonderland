@@ -405,7 +405,7 @@ public static class GachaSeed
 
     /// <summary>A banner's canonical form: two setups are the same when these strings are equal.</summary>
     public static string Canonical(BannerSetup banner)
-        => JsonSerializer.Serialize(BannerDto.From(banner, new Dictionary<string, IReadOnlyList<PhaseSetup>>()) with { Title = null, Source = null, SourceRef = null }, JsonOptions)
+        => JsonSerializer.Serialize(BannerDto.From(banner, new Dictionary<string, IReadOnlyList<PhaseSetup>>()) with { Title = null, Source = null }, JsonOptions)
            + JsonSerializer.Serialize(ProfileDto.From(banner.Profile), JsonOptions);
 
     /// <summary>The default promotion order: featured costumes first, then weapons, in list order.</summary>
@@ -593,8 +593,6 @@ public sealed record BannerDto
 
     public BannerSource? Source { get; init; }
 
-    public string? SourceRef { get; init; }
-
     public string? Profile { get; init; }
 
     /// <summary>A phase preset's name; <see cref="Phases"/> lists them instead. Neither = the regular phases.</summary>
@@ -654,7 +652,6 @@ public sealed record BannerDto
             GachaId = GachaId,
             Title = Title ?? "",
             Source = Source ?? BannerSource.ASSUMED,
-            SourceRef = SourceRef,
             Profile = profile,
             Phases = phases,
             Featured = GachaSeed.WithDefaultPromotion((Featured ?? []).Select(f => new FeaturedItem(f.Type, f.Id, f.Share, f.PromotionOrder ?? 0))),
@@ -707,7 +704,6 @@ public sealed record BannerDto
             GachaId = banner.GachaId,
             Title = banner.Title == "" ? null : banner.Title,
             Source = banner.Source,
-            SourceRef = banner.SourceRef,
             Profile = banner.Profile.Name == GachaTable.Standard.Name ? null : banner.Profile.Name,
             PhasePreset = preset == "regular" ? null : preset,
             Phases = preset == null ? [.. banner.Phases.Select(PhaseDto.From)] : null,

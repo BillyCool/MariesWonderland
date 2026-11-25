@@ -193,8 +193,6 @@ public sealed record BannerSetup
 
     public BannerSource Source { get; init; } = BannerSource.ASSUMED;
 
-    public string? SourceRef { get; init; }
-
     public RateProfile Profile { get; init; } = GachaTable.Standard;
 
     public IReadOnlyList<PhaseSetup> Phases { get; init; } = PhasePresets.Regular;
@@ -316,19 +314,4 @@ public sealed class GachaTable
 
     /// <summary>The banner's setup, or the default one for an unlisted banner.</summary>
     public BannerSetup SetupOf(int gachaId) => Find(gachaId) ?? new BannerSetup { GachaId = gachaId, Profile = DefaultProfile };
-
-    /// <summary>The rate profile of a banner.</summary>
-    public RateProfile ProfileOf(int gachaId) => Find(gachaId)?.Profile ?? DefaultProfile;
-
-    /// <summary>A copy with one banner replaced (or added), or removed when <paramref name="setup"/> is null.</summary>
-    public GachaTable With(int gachaId, BannerSetup? setup)
-    {
-        List<BannerSetup> banners = [.. _byGachaId.Values.Where(b => b.GachaId != gachaId)];
-        if (setup != null)
-        {
-            banners.Add(setup);
-        }
-
-        return new GachaTable(banners, Profiles, PhasePresetsByName);
-    }
 }
