@@ -1,4 +1,3 @@
-using MariesWonderland.Constants;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Data;
@@ -16,75 +15,82 @@ public class LoginBonusService(UserDataStore store, DarkMasterMemoryDatabase mas
     private readonly DarkMasterMemoryDatabase _masterDb = masterDb;
     private readonly TimeProvider _timeProvider = timeProvider;
 
-    /// <summary>Claims the daily login stamp reward and delivers it to the player's gift inbox.</summary>
+    /// <summary>
+    /// Stamps every login bonus running now (from its start to its stamp end), once per game day each, and sends each
+    /// stamp's reward to the gift box. A bonus whose pages are used up is skipped. A bonus with a start condition runs
+    /// only for the players it names (<see cref="IsForUser"/>).
+    /// </summary>
     public override Task<ReceiveStampResponse> ReceiveStamp(Empty request, ServerCallContext context)
     {
         long userId = context.GetUserId();
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
-
-        EntityIUserLoginBonus loginBonus = userDb.EntityIUserLoginBonus.FirstOrDefault(lb => lb.UserId == userId)
-            ?? userDb.EntityIUserLoginBonus.GetOrCreate(
-                entry => entry.UserId == userId && entry.LoginBonusId == 1,
-                () => new EntityIUserLoginBonus
-                {
-                    UserId = userId,
-                    LoginBonusId = 1,
-                    CurrentPageNumber = 1,
-                    CurrentStampNumber = 0
-                });
-
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        UserCampaignStatus campaigns = UserCampaignStatus.Of(_masterDb, userDb);
 
-        // One stamp per game day: a repeat claim, such as a client that lost its record of showing the popup, changes nothing.
-        if (!GameDayHelper.IsBeforeToday(loginBonus.LatestRewardReceiveDatetime, nowMs))
+        foreach (EntityMLoginBonus bonus in _masterDb.EntityMLoginBonus
+            .Where(b => b.StartDatetime <= nowMs && nowMs < b.StampReceiveEndDatetime && IsForUser(b, campaigns, nowMs))
+            .OrderBy(b => b.SortOrder)
+            .ThenBy(b => b.LoginBonusId))
         {
-            return Task.FromResult(new ReceiveStampResponse());
+            Stamp(userDb, bonus, campaigns, nowMs);
         }
-
-        (int nextPage, int nextStamp, EntityMLoginBonusStamp stamp) = ResolveNextStamp(loginBonus);
-
-        GiftBoxHelper.Add(userDb, stamp.RewardPossessionType, stamp.RewardPossessionId, stamp.RewardCount, nowMs,
-            giftUuid: $"login-bonus-{userId}-{nextPage}-{nextStamp}");
-
-        loginBonus.CurrentPageNumber = nextPage;
-        loginBonus.CurrentStampNumber = nextStamp;
-        loginBonus.LatestRewardReceiveDatetime = nowMs;
 
         return Task.FromResult(new ReceiveStampResponse());
     }
 
-    private (int NextPage, int NextStamp, EntityMLoginBonusStamp Stamp) ResolveNextStamp(EntityIUserLoginBonus loginBonus)
+    private void Stamp(DarkUserMemoryDatabase userDb, EntityMLoginBonus bonus, UserCampaignStatus campaigns, long nowMs)
     {
-        int nextPage = loginBonus.CurrentPageNumber;
-        int nextStamp = loginBonus.CurrentStampNumber + 1;
-
-        EntityMLoginBonusStamp? stamp = FindStamp(loginBonus.LoginBonusId, nextPage, nextStamp);
-        if (stamp is not null)
+        EntityIUserLoginBonus? loginBonus = userDb.EntityIUserLoginBonus.FirstOrDefault(lb => lb.LoginBonusId == bonus.LoginBonusId);
+        if (loginBonus != null && !GameDayHelper.IsBeforeToday(loginBonus.LatestRewardReceiveDatetime, nowMs))
         {
-            return (nextPage, nextStamp, stamp);
+            return;
         }
 
-        nextPage = loginBonus.CurrentPageNumber + 1;
-        nextStamp = 1;
-
-        EntityMLoginBonus? masterBonus = _masterDb.EntityMLoginBonus
-            .FirstOrDefault(entry => entry.LoginBonusId == loginBonus.LoginBonusId);
-
-        if (masterBonus is not null
-            && masterBonus.TotalPageCount > 0
-            && nextPage > masterBonus.TotalPageCount)
+        // A comeback bonus starts over for each new comeback.
+        if (loginBonus != null && IsComebackBonus(bonus) && campaigns.ComebackSinceMs > loginBonus.LatestRewardReceiveDatetime)
         {
-            throw GameError.Refuse(LoginBonusErrors.Exhausted(loginBonus.LoginBonusId, loginBonus.CurrentPageNumber, loginBonus.CurrentStampNumber));
+            loginBonus.CurrentPageNumber = 1;
+            loginBonus.CurrentStampNumber = 0;
         }
 
-        stamp = FindStamp(loginBonus.LoginBonusId, nextPage, nextStamp);
-        if (stamp is null)
+        int page = loginBonus?.CurrentPageNumber ?? 1;
+        int stampNumber = (loginBonus?.CurrentStampNumber ?? 0) + 1;
+        EntityMLoginBonusStamp? stamp = FindStamp(bonus.LoginBonusId, page, stampNumber);
+        if (stamp == null)
         {
-            throw GameError.Refuse(LoginBonusErrors.RewardNotFound(loginBonus.LoginBonusId, nextPage, nextStamp));
+            page++;
+            stampNumber = 1;
+            stamp = bonus.TotalPageCount > 0 && page > bonus.TotalPageCount ? null : FindStamp(bonus.LoginBonusId, page, stampNumber);
+        }
+        if (stamp == null)
+        {
+            return;
         }
 
-        return (nextPage, nextStamp, stamp);
+        if (loginBonus == null)
+        {
+            loginBonus = new EntityIUserLoginBonus { UserId = userDb.UserId, LoginBonusId = bonus.LoginBonusId };
+            userDb.EntityIUserLoginBonus.Add(loginBonus);
+        }
+
+        GiftBoxHelper.Add(userDb, stamp.RewardPossessionType, stamp.RewardPossessionId, stamp.RewardCount, nowMs);
+        loginBonus.CurrentPageNumber = page;
+        loginBonus.CurrentStampNumber = stampNumber;
+        loginBonus.LatestRewardReceiveDatetime = nowMs;
     }
+
+    /// <summary>
+    /// Whether a bonus is for this player. Start condition 0 is everyone; 4 and 6 are the welcome back bonuses, for a
+    /// player in a comeback period. Other conditions aren't known yet, so those bonuses aren't given.
+    /// </summary>
+    private static bool IsForUser(EntityMLoginBonus bonus, UserCampaignStatus campaigns, long nowMs) => bonus.LoginBonusStartConditionId switch
+    {
+        0 => true,
+        _ when IsComebackBonus(bonus) => campaigns.ComebackSinceMs is long since && since <= nowMs && nowMs < campaigns.ComebackUntilMs,
+        _ => false
+    };
+
+    private static bool IsComebackBonus(EntityMLoginBonus bonus) => bonus.LoginBonusStartConditionId is 4 or 6;
 
     /// <summary>
     /// The stamp's reward. Rewards are listed per range of pages, from <c>LowerPageNumber</c> up to the next listed

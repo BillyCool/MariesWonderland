@@ -19,6 +19,7 @@ public class LoginBonusServiceTests
     public async Task ReceiveStamp_ForNewUser_CreatesTrackerAndDeliversFirstStampReward()
     {
         DarkMasterMemoryDatabase masterDb = new();
+        Bonus(masterDb, 1, pages: 1000);
         masterDb.EntityMLoginBonusStamp.Add(new EntityMLoginBonusStamp
         {
             LoginBonusId = 1,
@@ -50,7 +51,7 @@ public class LoginBonusServiceTests
 
         EntitySUserGift gift = Assert.Single(userDb.EntitySUserGift);
         Assert.Equal(UserId, gift.UserId);
-        Assert.Equal("login-bonus-1-1-1", gift.UserGiftUuid);
+        Assert.True(Guid.TryParse(gift.UserGiftUuid, out _));
         Assert.Equal((int)PossessionType.FREE_GEM, gift.PossessionType);
         Assert.Equal(100, gift.PossessionId);
         Assert.Equal(5, gift.Count);
@@ -64,6 +65,7 @@ public class LoginBonusServiceTests
     public async Task ReceiveStamp_WithExistingTracker_UsesMatchingBonusPageAndNextStampWithoutDuplicatingTracker()
     {
         DarkMasterMemoryDatabase masterDb = new();
+        Bonus(masterDb, 7, pages: 5);
         masterDb.EntityMLoginBonusStamp.AddRange(
         [
             new EntityMLoginBonusStamp
@@ -126,7 +128,6 @@ public class LoginBonusServiceTests
         Assert.True(tracker.LatestRewardReceiveDatetime > 0);
 
         EntitySUserGift gift = Assert.Single(userDb.EntitySUserGift);
-        Assert.Equal("login-bonus-1-2-4", gift.UserGiftUuid);
         Assert.Equal((int)PossessionType.MATERIAL, gift.PossessionType);
         Assert.Equal(300, gift.PossessionId);
         Assert.Equal(7, gift.Count);
@@ -136,11 +137,7 @@ public class LoginBonusServiceTests
     public async Task ReceiveStamp_WhenCurrentPageIsExhausted_AdvancesToNextPageFirstStamp()
     {
         DarkMasterMemoryDatabase masterDb = new();
-        masterDb.EntityMLoginBonus.Add(new EntityMLoginBonus
-        {
-            LoginBonusId = 3,
-            TotalPageCount = 2
-        });
+        Bonus(masterDb, 3, pages: 2);
         masterDb.EntityMLoginBonusStamp.AddRange(
         [
             new EntityMLoginBonusStamp
@@ -182,7 +179,6 @@ public class LoginBonusServiceTests
         Assert.Equal(1, tracker.CurrentStampNumber);
 
         EntitySUserGift gift = Assert.Single(userDb.EntitySUserGift);
-        Assert.Equal("login-bonus-1-2-1", gift.UserGiftUuid);
         Assert.Equal((int)PossessionType.IMPORTANT_ITEM, gift.PossessionType);
         Assert.Equal(222, gift.PossessionId);
         Assert.Equal(1, gift.Count);
@@ -192,11 +188,7 @@ public class LoginBonusServiceTests
     public async Task ReceiveStamp_PageInsideARange_UsesTheRangeStartingBelowIt()
     {
         DarkMasterMemoryDatabase masterDb = new();
-        masterDb.EntityMLoginBonus.Add(new EntityMLoginBonus
-        {
-            LoginBonusId = 5,
-            TotalPageCount = 100
-        });
+        Bonus(masterDb, 5, pages: 100);
         masterDb.EntityMLoginBonusStamp.AddRange(
         [
             new EntityMLoginBonusStamp
@@ -252,14 +244,10 @@ public class LoginBonusServiceTests
     }
 
     [Fact]
-    public async Task ReceiveStamp_WhenLoginBonusIsExhausted_ThrowsFailedPreconditionWithoutMutatingState()
+    public async Task ReceiveStamp_WhenLoginBonusIsExhausted_SkipsItWithoutChangingIt()
     {
         DarkMasterMemoryDatabase masterDb = new();
-        masterDb.EntityMLoginBonus.Add(new EntityMLoginBonus
-        {
-            LoginBonusId = 4,
-            TotalPageCount = 1
-        });
+        Bonus(masterDb, 4, pages: 1);
         masterDb.EntityMLoginBonusStamp.Add(new EntityMLoginBonusStamp
         {
             LoginBonusId = 4,
@@ -282,10 +270,8 @@ public class LoginBonusServiceTests
         UserDataStore store = CreateStore(masterDb, userDb);
         LoginBonusServiceImpl service = new(store, masterDb, TimeProvider.System);
 
-        RpcException exception = await Assert.ThrowsAsync<RpcException>(
-            () => service.ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId)));
+        await service.ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
 
-        Assert.Equal(StatusCode.FailedPrecondition, exception.StatusCode);
         EntityIUserLoginBonus tracker = Assert.Single(userDb.EntityIUserLoginBonus);
         Assert.Equal(1, tracker.CurrentPageNumber);
         Assert.Equal(1, tracker.CurrentStampNumber);
@@ -297,6 +283,7 @@ public class LoginBonusServiceTests
     public async Task ReceiveStamp_AgainOnTheSameGameDay_ChangesNothing_AndTheNextDayGivesTheNextStamp()
     {
         DarkMasterMemoryDatabase masterDb = new();
+        Bonus(masterDb, 1, pages: 1000);
         masterDb.EntityMLoginBonusStamp.AddRange(
         [
             new EntityMLoginBonusStamp { LoginBonusId = 1, LowerPageNumber = 1, StampNumber = 1, RewardPossessionType = PossessionType.FREE_GEM, RewardPossessionId = 0, RewardCount = 5 },
@@ -321,6 +308,64 @@ public class LoginBonusServiceTests
         Assert.Equal(2, Assert.Single(userDb.EntityIUserLoginBonus).CurrentStampNumber);
         Assert.Equal(2, userDb.EntitySUserGift.Count);
     }
+
+    [Fact]
+    public async Task ReceiveStamp_StampsEveryRunningBonus_AndLeavesOutEndedAndUnknownConditionOnes()
+    {
+        DarkMasterMemoryDatabase masterDb = new();
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        Bonus(masterDb, 1, pages: 1000);
+        Bonus(masterDb, 91, pages: 1, startMs: nowMs - 1000, endMs: nowMs + 86_400_000);
+        Bonus(masterDb, 2, pages: 1, startMs: 1, endMs: 2);
+        Bonus(masterDb, 97, pages: 1, condition: 5);
+        foreach (int id in new[] { 1, 91, 2, 97 })
+        {
+            masterDb.EntityMLoginBonusStamp.Add(new EntityMLoginBonusStamp { LoginBonusId = id, LowerPageNumber = 1, StampNumber = 1, RewardPossessionType = PossessionType.FREE_GEM, RewardCount = id });
+        }
+        UserDataStore store = CreateStore(masterDb);
+        LoginBonusServiceImpl service = new(store, masterDb, TimeProvider.System);
+
+        await service.ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
+
+        Assert.True(store.TryGet(UserId, out DarkUserMemoryDatabase? userDb));
+        Assert.Equal([1, 91], userDb.EntityIUserLoginBonus.Select(b => b.LoginBonusId).Order());
+        Assert.Equal([1, 91], userDb.EntitySUserGift.Select(g => g.Count).Order());
+    }
+
+    [Fact]
+    public async Task ReceiveStamp_WelcomeBackBonus_RunsOnlyInAComebackPeriod_AndStartsOverForTheNextComeback()
+    {
+        DarkMasterMemoryDatabase masterDb = new();
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        Bonus(masterDb, 24, pages: 1, condition: 4);
+        masterDb.EntityMLoginBonusStamp.Add(new EntityMLoginBonusStamp { LoginBonusId = 24, LowerPageNumber = 1, StampNumber = 1, RewardPossessionType = PossessionType.FREE_GEM, RewardCount = 50 });
+        masterDb.EntityMComebackCampaign.Add(new EntityMComebackCampaign { ComebackCampaignId = 1, GrantCampaignTermDayCount = 7 });
+        LoginBonusServiceImpl Service(DarkUserMemoryDatabase db) => new(CreateStore(masterDb, db), masterDb, TimeProvider.System);
+
+        DarkUserMemoryDatabase regular = new() { UserId = UserId };
+        await Service(regular).ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
+        Assert.Empty(regular.EntityIUserLoginBonus);
+
+        // Back again after finishing the board on an earlier comeback.
+        DarkUserMemoryDatabase returning = new() { UserId = UserId };
+        returning.EntityIUserComebackCampaign.Add(new EntityIUserComebackCampaign { UserId = UserId, ComebackCampaignId = 1, ComebackDatetime = nowMs - 1000 });
+        returning.EntityIUserLoginBonus.Add(new EntityIUserLoginBonus { UserId = UserId, LoginBonusId = 24, CurrentPageNumber = 1, CurrentStampNumber = 1, LatestRewardReceiveDatetime = nowMs - 100L * 86_400_000 });
+        await Service(returning).ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
+
+        Assert.Equal(1, Assert.Single(returning.EntityIUserLoginBonus).CurrentStampNumber);
+        Assert.Equal(50, Assert.Single(returning.EntitySUserGift).Count);
+    }
+
+    private static void Bonus(DarkMasterMemoryDatabase masterDb, int id, int pages, long startMs = 0, long endMs = long.MaxValue, int condition = 0)
+        => masterDb.EntityMLoginBonus.Add(new EntityMLoginBonus
+        {
+            LoginBonusId = id,
+            TotalPageCount = pages,
+            LoginBonusStartConditionId = condition,
+            StartDatetime = startMs,
+            EndDatetime = endMs,
+            StampReceiveEndDatetime = endMs
+        });
 
     private static UserDataStore CreateStore(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase? userDb = null)
     {

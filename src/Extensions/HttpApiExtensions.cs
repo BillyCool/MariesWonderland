@@ -137,7 +137,8 @@ public static class HttpApiExtensions
 
     /// <summary>
     /// Registers the dev-only save point endpoints (<see cref="SavePoints"/>):
-    /// <c>/debug/save?name=&amp;user=</c>, <c>/debug/load?name=</c> and <c>/debug/saves</c>; plus
+    /// <c>/debug/save?name=&amp;user=</c>, <c>/debug/load?name=</c> and <c>/debug/saves</c>; <c>/debug/clock</c> to shift the
+    /// server clock; plus
     /// <c>/debug/bridge/transfer</c> and <c>/debug/bridge/link?user=</c>, which open the Bridge pages without the game.
     /// </summary>
     public static WebApplication MapDebugApis(this WebApplication app)
@@ -158,6 +159,17 @@ public static class HttpApiExtensions
         }));
 
         app.MapGet("/debug/saves", () => Results.Ok(savePoints.List()));
+
+        // The server clock's shift, e.g. /debug/clock?days=1 for the next game day; no arguments shows it, reset=true clears it.
+        app.MapGet("/debug/clock", (double? days, double? hours, bool? reset, ShiftableTimeProvider clock) =>
+        {
+            if (reset == true)
+            {
+                clock.Shift = TimeSpan.Zero;
+            }
+            clock.Shift += TimeSpan.FromDays(days ?? 0) + TimeSpan.FromHours(hours ?? 0);
+            return Results.Ok(new { shift = clock.Shift.ToString(), now = clock.GetUtcNow() });
+        });
 
         // The Bridge pages without the game: a token as GetBackupToken would give one, then the page.
         // /debug/bridge/transfer?device= links a made-up new device; /debug/bridge/link?user= opens Data Linkage.

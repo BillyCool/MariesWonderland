@@ -35,7 +35,9 @@ public static class ServiceExtensions
         bool hotReload = devMode.IsMasterDataHotReloadEnabled;
         MasterDataHolder holder = new(MasterDataSnapshot.Load(binPath, baseVersion, stampFileTime: hotReload));
 
-        services.AddSingleton(TimeProvider.System);
+        ShiftableTimeProvider clock = new();
+        services.AddSingleton(clock);
+        services.AddSingleton<TimeProvider>(clock);
         services.AddSingleton(holder);
         services.AddScoped(provider => provider.GetRequiredService<MasterDataHolder>().Current);
         services.AddScoped(provider => provider.GetRequiredService<MasterDataSnapshot>().Database);
