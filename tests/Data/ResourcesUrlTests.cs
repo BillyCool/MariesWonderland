@@ -32,7 +32,7 @@ public class ResourcesUrlTests
         byte[] list = [0x0A, 0x2B, .. Encoding.ASCII.GetBytes(ResourcesUrl.Original), 0x12, 0x00];
         string url = ResourcesUrl.ForHost("http", "192.168.1.2")!;
 
-        Assert.True(ResourcesUrl.Rewrite(list, url));
+        Assert.True(ResourcesUrl.RewriteCdnUrl(list, url));
 
         Assert.Equal([0x0A, 0x2B, .. Encoding.ASCII.GetBytes(url), 0x12, 0x00], list);
     }
@@ -43,8 +43,8 @@ public class ResourcesUrlTests
         byte[] original = [.. Encoding.ASCII.GetBytes(ResourcesUrl.Original)];
         byte[] list = [.. original];
 
-        Assert.False(ResourcesUrl.Rewrite(list, "http://short/"));
-        Assert.False(ResourcesUrl.Rewrite([1, 2, 3], ResourcesUrl.ForHost("http", "192.168.1.2")!));
+        Assert.False(ResourcesUrl.RewriteCdnUrl(list, "http://short/"));
+        Assert.False(ResourcesUrl.RewriteCdnUrl([1, 2, 3], ResourcesUrl.ForHost("http", "192.168.1.2")!));
         Assert.Equal(original, list);
     }
 

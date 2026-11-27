@@ -20,9 +20,9 @@ public sealed class GeneralPoolStoreTests : IDisposable
 
     public GeneralPoolStoreTests()
     {
-        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.Options($"Data Source={_db}");
+        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.OptionsFor($"Data Source={_db}");
         _create = () => new SqliteUserDbContext(options);
-        new EfUserPersistence(_create).Migrate();
+        new EfUserPersistence(_create).MigrateDatabase();
         _store = new GeneralPoolStore(_create, _pool, NullLogger<GeneralPoolStore>.Instance);
     }
 
@@ -41,39 +41,39 @@ public sealed class GeneralPoolStoreTests : IDisposable
     {
         WriteSeed(("COSTUME", 10, "series: Summer"), ("WEAPON", 20, "freebie"));
 
-        _store.Seed(_seed);
+        _store.SeedFromFile(_seed);
 
         Assert.True(_pool.Current.IsCostumeOff(10));
         Assert.True(_pool.Current.IsWeaponOff(20));
         Assert.False(_pool.Current.IsCostumeOff(11));
         Assert.False(_pool.Current.IsWeaponOff(10));
-        Assert.Equal(2, _store.Entries().Count);
+        Assert.Equal(2, _store.ListEntries().Count);
         Assert.Equal("series: Summer", _store.SeedReason(PossessionType.COSTUME, 10));
-        Assert.All(_store.Entries(), e => Assert.False(_store.IsCustomized(e)));
+        Assert.All(_store.ListEntries(), e => Assert.False(_store.IsCustomized(e)));
     }
 
     [Fact]
     public void Set_CustomizesARow_AndASeedNeverChangesAnExistingRow()
     {
         WriteSeed(("COSTUME", 10, "series: Summer"));
-        _store.Seed(_seed);
+        _store.SeedFromFile(_seed);
 
-        _store.Set(PossessionType.COSTUME, 10, inPool: true);
-        _store.Set(PossessionType.WEAPON, 30, inPool: false, note: "event weapon");
+        _store.SetInPool(PossessionType.COSTUME, 10, inPool: true);
+        _store.SetInPool(PossessionType.WEAPON, 30, inPool: false, note: "event weapon");
 
         Assert.False(_pool.Current.IsCostumeOff(10));
         Assert.True(_pool.Current.IsWeaponOff(30));
-        Assert.True(_store.IsCustomized(_store.Entries().Single(e => e.PossessionId == 10)));
-        Assert.Equal("event weapon", _store.Entries().Single(e => e.PossessionId == 30).AdminNote);
+        Assert.True(_store.IsCustomized(_store.ListEntries().Single(e => e.PossessionId == 10)));
+        Assert.Equal("event weapon", _store.ListEntries().Single(e => e.PossessionId == 30).AdminNote);
 
         // A restart, even with a seed that now also lists the administrator's item, keeps every choice.
         WriteSeed(("COSTUME", 10, "series: Summer, renamed"), ("WEAPON", 30, "freebie"));
-        _store.Seed(_seed);
+        _store.SeedFromFile(_seed);
         Assert.False(_pool.Current.IsCostumeOff(10));
         Assert.True(_pool.Current.IsWeaponOff(30));
 
         // The administrator's out row now matches the seed: it isn't customized any more (no stale flag).
-        Assert.False(_store.IsCustomized(_store.Entries().Single(e => e.PossessionId == 30)));
+        Assert.False(_store.IsCustomized(_store.ListEntries().Single(e => e.PossessionId == 30)));
         Assert.Equal("series: Summer, renamed", _store.SeedReason(PossessionType.COSTUME, 10));
     }
 
@@ -81,42 +81,42 @@ public sealed class GeneralPoolStoreTests : IDisposable
     public void Seed_AddsNewSeedRows_AndKeepsARowTheSeedDropped()
     {
         WriteSeed(("COSTUME", 10, "a"), ("COSTUME", 11, "b"));
-        _store.Seed(_seed);
+        _store.SeedFromFile(_seed);
 
         WriteSeed(("COSTUME", 10, "a"), ("COSTUME", 12, "c"));
-        _store.Seed(_seed);
+        _store.SeedFromFile(_seed);
 
         Assert.True(_pool.Current.IsCostumeOff(12));
         Assert.True(_pool.Current.IsCostumeOff(11));   // never altered; it now differs from the seed's default
-        Assert.True(_store.IsCustomized(_store.Entries().Single(e => e.PossessionId == 11)));
+        Assert.True(_store.IsCustomized(_store.ListEntries().Single(e => e.PossessionId == 11)));
     }
 
     [Fact]
     public void Reset_RewritesFromTheSeedFile()
     {
         WriteSeed(("COSTUME", 10, "series: Summer"));
-        _store.Seed(_seed);
-        _store.Set(PossessionType.COSTUME, 10, inPool: true);
-        _store.Set(PossessionType.WEAPON, 30, inPool: false);
+        _store.SeedFromFile(_seed);
+        _store.SetInPool(PossessionType.COSTUME, 10, inPool: true);
+        _store.SetInPool(PossessionType.WEAPON, 30, inPool: false);
 
-        _store.Reset(PossessionType.COSTUME, 10);
+        _store.ResetToSeed(PossessionType.COSTUME, 10);
         Assert.True(_pool.Current.IsCostumeOff(10));
         Assert.True(_pool.Current.IsWeaponOff(30));
 
-        _store.Reset();
+        _store.ResetToSeed();
         Assert.False(_pool.Current.IsWeaponOff(30));
-        Assert.Single(_store.Entries());
+        Assert.Single(_store.ListEntries());
 
         // Switching an administrator row back on removes it.
-        _store.Set(PossessionType.WEAPON, 30, inPool: false);
-        _store.Set(PossessionType.WEAPON, 30, inPool: true);
-        Assert.Single(_store.Entries());
+        _store.SetInPool(PossessionType.WEAPON, 30, inPool: false);
+        _store.SetInPool(PossessionType.WEAPON, 30, inPool: true);
+        Assert.Single(_store.ListEntries());
     }
 
     [Fact]
     public void SetRefresh_IsOffByDefaultAndTheLivePoolFollowsIt()
     {
-        _store.Seed(_seed);
+        _store.SeedFromFile(_seed);
         long start = DateTimeOffset.Parse("2022-03-01T00:00:00Z").ToUnixTimeMilliseconds();
         Assert.Equal(start, _pool.Current.CutoffFor(start));
         int version = _pool.Current.Version;
@@ -135,21 +135,21 @@ public sealed class GeneralPoolStoreTests : IDisposable
         CostumeWeaponPairs pairs = new();
         CostumeWeaponPairStore store = new(_create, pairs, NullLogger<CostumeWeaponPairStore>.Instance);
 
-        store.Seed(_seed);
+        store.SeedFromFile(_seed);
         Assert.Equal(11, pairs.Current.WeaponOf(1));
         Assert.True(pairs.Current.IsPaired(12));
 
-        store.Set(1, 13);
-        store.Set(2, 0);
-        store.Seed(_seed);
+        store.SetPair(1, 13);
+        store.SetPair(2, 0);
+        store.SeedFromFile(_seed);
         Assert.Equal(13, pairs.Current.WeaponOf(1));
         Assert.Equal(0, pairs.Current.WeaponOf(2));
         Assert.True(store.IsCustomized(1, 13));
 
-        store.Reset(1);
+        store.ResetToSeed(1);
         Assert.Equal(11, pairs.Current.WeaponOf(1));
         Assert.Equal(0, pairs.Current.WeaponOf(2));
-        store.Reset();
+        store.ResetToSeed();
         Assert.Equal(12, pairs.Current.WeaponOf(2));
     }
 
@@ -170,49 +170,49 @@ public sealed class GeneralPoolStoreTests : IDisposable
         GachaBanners banners = new();
         GachaBannerStore store = new(_create, banners, NullLogger<GachaBannerStore>.Instance);
 
-        store.Seed(_seed);
-        BannerSetup seven = banners.Current.Find(7)!;
+        store.SeedFromFile(_seed);
+        BannerSetup seven = banners.Current.FindSetup(7)!;
         Assert.Equal("Seven", seven.Title);
         Assert.Equal(4, seven.Phases.Count);
-        Assert.Equal(1, banners.Current.Find(8)!.Phases.Single().EffectiveLimit);
+        Assert.Equal(1, banners.Current.FindSetup(8)!.Phases.Single().EffectiveLimit);
         Assert.False(store.IsCustomized(seven));
-        Assert.False(store.IsCustomized(banners.Current.Find(8)!));
+        Assert.False(store.IsCustomized(banners.Current.FindSetup(8)!));
 
         // An edit is kept across a restart and differs from the seed in the parts that changed.
-        store.Save(seven with { Featured = [], Profile = banners.Current.Profiles["boosted"], Enabled = false }, "admin");
-        store.Seed(_seed);
-        BannerSetup edited = banners.Current.Find(7)!;
+        store.SaveBanner(seven with { Featured = [], Profile = banners.Current.Profiles["boosted"], Enabled = false }, "admin");
+        store.SeedFromFile(_seed);
+        BannerSetup edited = banners.Current.FindSetup(7)!;
         Assert.Empty(edited.Featured);
         Assert.False(edited.Enabled);
-        Assert.Equal([BannerPart.RATES, BannerPart.FEATURED, BannerPart.FLAGS], store.Differences(edited));
+        Assert.Equal([BannerPart.RATES, BannerPart.FEATURED, BannerPart.FLAGS], store.PartsDifferingFromSeed(edited));
 
         // A part reset puts only that part back; a full reset the whole banner (rows replaced together).
-        store.Reset(7, BannerPart.FEATURED);
-        Assert.Single(banners.Current.Find(7)!.Featured);
-        Assert.Equal("boosted", banners.Current.Find(7)!.Profile.Name);
-        store.Reset(7);
-        Assert.False(store.IsCustomized(banners.Current.Find(7)!));
+        store.ResetBannerToSeed(7, BannerPart.FEATURED);
+        Assert.Single(banners.Current.FindSetup(7)!.Featured);
+        Assert.Equal("boosted", banners.Current.FindSetup(7)!.Profile.Name);
+        store.ResetBannerToSeed(7);
+        Assert.False(store.IsCustomized(banners.Current.FindSetup(7)!));
 
         // A banner the seed doesn't have can be added and deleted.
-        store.Save(new BannerSetup { GachaId = 9, Profile = banners.Current.Profiles["standard"] }, "admin");
-        Assert.NotNull(banners.Current.Find(9));
-        store.Delete(9);
-        Assert.Null(banners.Current.Find(9));
+        store.SaveBanner(new BannerSetup { GachaId = 9, Profile = banners.Current.Profiles["standard"] }, "admin");
+        Assert.NotNull(banners.Current.FindSetup(9));
+        store.DeleteBanner(9);
+        Assert.Null(banners.Current.FindSetup(9));
 
         // A step that names a rate preset the server doesn't have is refused, and the banner stays as it was; a real one saves.
-        BannerSetup eight = banners.Current.Find(8)!;
+        BannerSetup eight = banners.Current.FindSetup(8)!;
         PhaseSetup step = eight.Phases.Single();
-        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => store.Save(eight with { Phases = [step with { ProfileKey = "boostd" }] }, "admin"));
+        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => store.SaveBanner(eight with { Phases = [step with { ProfileKey = "boostd" }] }, "admin"));
         Assert.Contains("'boostd'", refused.Message);
-        Assert.Null(banners.Current.Find(8)!.Phases.Single().ProfileKey);
-        store.Save(eight with { Phases = [step with { ProfileKey = "standard" }] }, "admin");
-        Assert.Equal("standard", banners.Current.Find(8)!.Phases.Single().ProfileKey);
+        Assert.Null(banners.Current.FindSetup(8)!.Phases.Single().ProfileKey);
+        store.SaveBanner(eight with { Phases = [step with { ProfileKey = "standard" }] }, "admin");
+        Assert.Equal("standard", banners.Current.FindSetup(8)!.Phases.Single().ProfileKey);
     }
 
     [Fact]
     public void Banners_AnUneditedRowFollowsTheSeed_AnEditedOneIsKeptAndFlagged()
     {
-        static string Seed(string sevenTitle, double boostedRare, bool withEight) => $$"""
+        static string SeedJson(string sevenTitle, double boostedRare, bool withEight) => $$"""
             {
               "profiles": { "boosted": { "tiers": [ { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 1 }, { "rarity": "RARE", "kind": "WEAPON", "weight": {{boostedRare}} } ] } },
               "banners": [
@@ -221,46 +221,46 @@ public sealed class GeneralPoolStoreTests : IDisposable
               ]
             }
             """;
-        File.WriteAllText(_seed, Seed("Seven", 9, withEight: true));
+        File.WriteAllText(_seed, SeedJson("Seven", 9, withEight: true));
         GachaBanners banners = new();
         GachaBannerStore store = new(_create, banners, NullLogger<GachaBannerStore>.Instance);
-        store.Seed(_seed);
+        store.SeedFromFile(_seed);
 
         // Banner 6 and preset boosted are edited here; 7 and 8 are not.
-        store.Save(banners.Current.Find(6)! with { Title = "Six (edited)" }, "admin");
+        store.SaveBanner(banners.Current.FindSetup(6)! with { Title = "Six (edited)" }, "admin");
         RateProfile boosted = banners.Current.Profiles["boosted"];
         store.SavePreset(boosted with { Tiers = [new RateTier(RarityType.SS_RARE, TierKind.WEAPON, 2), new RateTier(RarityType.RARE, TierKind.WEAPON, 8)] });
         Assert.False(store.SeedIsNewer(6));
 
         // The seed changes 6 and 7 and the preset, and drops 8.
-        File.WriteAllText(_seed, Seed("Seven (fixed)", 99, withEight: false).Replace("\"Six\"", "\"Six (fixed)\""));
-        store.Seed(_seed);
+        File.WriteAllText(_seed, SeedJson("Seven (fixed)", 99, withEight: false).Replace("\"Six\"", "\"Six (fixed)\""));
+        store.SeedFromFile(_seed);
 
-        Assert.Equal("Seven (fixed)", banners.Current.Find(7)!.Title);
+        Assert.Equal("Seven (fixed)", banners.Current.FindSetup(7)!.Title);
         Assert.False(store.SeedIsNewer(7));
-        Assert.Null(banners.Current.Find(8));
-        Assert.Equal("Six (edited)", banners.Current.Find(6)!.Title);
+        Assert.Null(banners.Current.FindSetup(8));
+        Assert.Equal("Six (edited)", banners.Current.FindSetup(6)!.Title);
         Assert.True(store.SeedIsNewer(6));
         Assert.Equal(2, banners.Current.Profiles["boosted"].Tiers.Single(t => t.Rarity == RarityType.SS_RARE).Weight);
         Assert.True(store.PresetSeedIsNewer("boosted"));
 
         // A restart keeps the edit; a reset takes the seed's, and the row follows the seed again.
-        store.Seed(_seed);
-        Assert.Equal("Six (edited)", banners.Current.Find(6)!.Title);
-        store.Reset(6);
+        store.SeedFromFile(_seed);
+        Assert.Equal("Six (edited)", banners.Current.FindSetup(6)!.Title);
+        store.ResetBannerToSeed(6);
         store.ResetPreset("boosted");
-        Assert.Equal("Six (fixed)", banners.Current.Find(6)!.Title);
+        Assert.Equal("Six (fixed)", banners.Current.FindSetup(6)!.Title);
         Assert.False(store.SeedIsNewer(6));
         Assert.False(store.PresetSeedIsNewer("boosted"));
         Assert.Equal(99, banners.Current.Profiles["boosted"].Tiers.Single(t => t.Rarity == RarityType.RARE).Weight);
-        File.WriteAllText(_seed, Seed("Seven", 9, withEight: false).Replace("\"Six\"", "\"Six (again)\""));
-        store.Seed(_seed);
-        Assert.Equal("Six (again)", banners.Current.Find(6)!.Title);
+        File.WriteAllText(_seed, SeedJson("Seven", 9, withEight: false).Replace("\"Six\"", "\"Six (again)\""));
+        store.SeedFromFile(_seed);
+        Assert.Equal("Six (again)", banners.Current.FindSetup(6)!.Title);
 
         // A banner the seed never had is the admin's: a restart keeps it.
-        store.Save(new BannerSetup { GachaId = 9, Profile = banners.Current.Profiles["standard"] }, "admin");
-        store.Seed(_seed);
-        Assert.NotNull(banners.Current.Find(9));
+        store.SaveBanner(new BannerSetup { GachaId = 9, Profile = banners.Current.Profiles["standard"] }, "admin");
+        store.SeedFromFile(_seed);
+        Assert.NotNull(banners.Current.FindSetup(9));
     }
 
     [Fact]
@@ -268,11 +268,11 @@ public sealed class GeneralPoolStoreTests : IDisposable
     {
         GachaBanners banners = new();
         GachaBannerStore store = new(_create, banners, NullLogger<GachaBannerStore>.Instance);
-        store.Seed(GachaSeed.DefaultPath);
+        store.SeedFromFile(GachaSeed.DefaultPath);
 
-        GachaTable seed = GachaSeed.Load(GachaSeed.DefaultPath);
+        GachaTable seed = GachaSeed.LoadSeedFile(GachaSeed.DefaultPath);
         Assert.Equal(seed.All.Count, banners.Current.All.Count);
-        Assert.All(seed.All, b => Assert.Equal(GachaSeed.Canonical(b), GachaSeed.Canonical(banners.Current.Find(b.GachaId)!)));
+        Assert.All(seed.All, b => Assert.Equal(GachaSeed.CanonicalJson(b), GachaSeed.CanonicalJson(banners.Current.FindSetup(b.GachaId)!)));
         Assert.All(banners.Current.All, b => Assert.False(store.IsCustomized(b)));
         Assert.Equal(seed.Profiles.Keys.Order(), banners.Current.Profiles.Keys.Order());
     }

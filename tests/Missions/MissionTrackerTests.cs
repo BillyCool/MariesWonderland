@@ -58,7 +58,7 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
         EntityIUserStatus status = userDb.EntityIUserStatus.Single();
         status.Level = 30;
 
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
 
         List<MissionDefinition> levelMissions = [.. catalog.ByConditionType(MissionClearConditionType.USER_LEVEL)
             .Where(m => m.IsInTerm(NowMs) && m.UnlockType == MissionUnlockConditionType.UNKNOWN)];
@@ -76,8 +76,8 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
         Assert.Equal(0, Row(userDb, counter.MissionId).ProgressValue);
 
         // Shop-granted and out-of-term missions get no row.
-        Assert.DoesNotContain(userDb.EntityIUserMission, r => catalog.Find(r.MissionId)!.UnlockType == MissionUnlockConditionType.GRANT);
-        Assert.DoesNotContain(userDb.EntityIUserMission, r => !catalog.Find(r.MissionId)!.IsInTerm(NowMs));
+        Assert.DoesNotContain(userDb.EntityIUserMission, r => catalog.FindMission(r.MissionId)!.UnlockType == MissionUnlockConditionType.GRANT);
+        Assert.DoesNotContain(userDb.EntityIUserMission, r => !catalog.FindMission(r.MissionId)!.IsInTerm(NowMs));
     }
 
     [Fact]
@@ -87,14 +87,14 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
         MissionDefinition questLocked = catalog.All.First(m => m.UnlockType == MissionUnlockConditionType.QUEST_CLEAR && m.IsInTerm(NowMs));
         userDb.EntityIUserQuest.RemoveAll(q => q.QuestId == questLocked.UnlockValue);
 
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
 
         Assert.Equal(catalog.All.Count(m => m.Category == MissionCategoryType.EVALUATE),
-            userDb.EntityIUserMission.Count(r => catalog.Find(r.MissionId)!.Category == MissionCategoryType.EVALUATE));
+            userDb.EntityIUserMission.Count(r => catalog.FindMission(r.MissionId)!.Category == MissionCategoryType.EVALUATE));
         Assert.DoesNotContain(userDb.EntityIUserMission, r => r.MissionId == questLocked.MissionId);
 
         userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = userDb.UserId, QuestId = questLocked.UnlockValue, ClearCount = 1 });
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
 
         Assert.Contains(userDb.EntityIUserMission, r => r.MissionId == questLocked.MissionId);
     }
@@ -105,16 +105,16 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
         MissionDefinition mission = catalog.ByConditionType(MissionClearConditionType.QUEST_CLEAR_BY_COUNT)
             .First(m => m.IsInTerm(NowMs) && m.UnlockType == MissionUnlockConditionType.UNKNOWN && m.Filter == null && !m.IsFilterUnmapped && m.ClearValue > 1);
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         EntityIUserMission row = Row(userDb, mission.MissionId);
 
-        tracker.Record(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, 1, _ => false, NowMs);
+        tracker.RecordProgress(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, 1, _ => false, NowMs);
         Assert.Equal(0, row.ProgressValue);
 
-        tracker.Record(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, mission.ClearValue - 1, _ => true, NowMs);
+        tracker.RecordProgress(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, mission.ClearValue - 1, _ => true, NowMs);
         Assert.Equal(MissionProgressStatusType.IN_PROGRESS, row.MissionProgressStatusType);
 
-        tracker.Record(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, 2, _ => true, NowMs);
+        tracker.RecordProgress(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, 2, _ => true, NowMs);
         Assert.Equal(MissionProgressStatusType.CLEAR, row.MissionProgressStatusType);
         Assert.Equal(NowMs, row.ClearDatetime);
         // Progress keeps counting past the target until the reward is received, as in the real save.
@@ -125,17 +125,17 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
     public void MissionsClearing_CountTowardsCompleteNMissions()
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         MissionDefinition completeN = catalog.ByConditionType(MissionClearConditionType.MISSION_CLEAR_BY_COUNT).First(m => m.IsInTerm(NowMs));
         EntityIUserMission completeRow = userDb.EntityIUserMission.FirstOrDefault(r => r.MissionId == completeN.MissionId)
             ?? throw new InvalidOperationException("complete-N mission not available");
         int before = completeRow.ProgressValue;
         int counterMissions = userDb.EntityIUserMission.Count(r => r.MissionProgressStatusType == MissionProgressStatusType.IN_PROGRESS
-            && catalog.Find(r.MissionId)!.ConditionType == MissionClearConditionType.QUEST_CLEAR_BY_COUNT
-            && !catalog.Find(r.MissionId)!.IsFilterUnmapped
-            && catalog.Find(r.MissionId)!.ClearValue == 1);
+            && catalog.FindMission(r.MissionId)!.ConditionType == MissionClearConditionType.QUEST_CLEAR_BY_COUNT
+            && !catalog.FindMission(r.MissionId)!.IsFilterUnmapped
+            && catalog.FindMission(r.MissionId)!.ClearValue == 1);
 
-        tracker.Record(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, 1, _ => true, NowMs);
+        tracker.RecordProgress(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, 1, _ => true, NowMs);
 
         Assert.True(counterMissions > 0);
         Assert.True(completeRow.ProgressValue >= before + counterMissions);
@@ -147,17 +147,17 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
         userDb.EntityIUserLogin.Single().TotalLoginCount = 2;
 
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
 
-        MissionDefinition oneDay = catalog.Find(940001)!;
-        MissionDefinition twoDays = catalog.Find(940002)!;
-        MissionDefinition threeDays = catalog.Find(940003)!;
+        MissionDefinition oneDay = catalog.FindMission(940001)!;
+        MissionDefinition twoDays = catalog.FindMission(940002)!;
+        MissionDefinition threeDays = catalog.FindMission(940003)!;
         Assert.Equal(MissionProgressStatusType.CLEAR, Row(userDb, oneDay.MissionId).MissionProgressStatusType);
         Assert.Equal(MissionProgressStatusType.CLEAR, Row(userDb, twoDays.MissionId).MissionProgressStatusType);
         Assert.Equal(2, Row(userDb, threeDays.MissionId).ProgressValue);
         Assert.Equal(MissionProgressStatusType.IN_PROGRESS, Row(userDb, threeDays.MissionId).MissionProgressStatusType);
-        Assert.All(userDb.EntityIUserMission.Where(r => catalog.Find(r.MissionId)!.IsDaily
-            && catalog.Find(r.MissionId)!.ConditionType == MissionClearConditionType.USER_LOGIN_BY_COUNT),
+        Assert.All(userDb.EntityIUserMission.Where(r => catalog.FindMission(r.MissionId)!.IsDaily
+            && catalog.FindMission(r.MissionId)!.ConditionType == MissionClearConditionType.USER_LOGIN_BY_COUNT),
             r => Assert.Equal(0, r.ProgressValue));
     }
 
@@ -165,17 +165,17 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
     public void DailyMissions_StartOverOnANewGameDay()
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
-        tracker.Refresh(userDb, NowMs);
-        EntityIUserMission daily = userDb.EntityIUserMission.First(r => catalog.Find(r.MissionId)!.IsDaily
-            && catalog.Find(r.MissionId)!.ConditionType == MissionClearConditionType.USER_LOGIN_BY_COUNT);
+        tracker.RefreshMissions(userDb, NowMs);
+        EntityIUserMission daily = userDb.EntityIUserMission.First(r => catalog.FindMission(r.MissionId)!.IsDaily
+            && catalog.FindMission(r.MissionId)!.ConditionType == MissionClearConditionType.USER_LOGIN_BY_COUNT);
         daily.ProgressValue = 1;
         daily.MissionProgressStatusType = MissionProgressStatusType.REWARD_RECEIVED;
 
         long tomorrow = GameDayHelper.StartOfDay(NowMs) + (long)TimeSpan.FromDays(1).TotalMilliseconds;
-        tracker.Refresh(userDb, tomorrow - 1);
+        tracker.RefreshMissions(userDb, tomorrow - 1);
         Assert.Equal(MissionProgressStatusType.REWARD_RECEIVED, daily.MissionProgressStatusType);
 
-        tracker.Refresh(userDb, tomorrow);
+        tracker.RefreshMissions(userDb, tomorrow);
         Assert.Equal(MissionProgressStatusType.IN_PROGRESS, daily.MissionProgressStatusType);
         Assert.Equal(0, daily.ProgressValue);
         Assert.Equal(tomorrow, daily.StartDatetime);
@@ -185,7 +185,7 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
     public void DailyMissions_StartOverBeforeProgressMadeAfterTheDayTurned_WithoutARefresh()
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         MissionDefinition dailyLogin = catalog.ByConditionType(MissionClearConditionType.USER_LOGIN_BY_COUNT).First(m => m.IsDaily && m.IsInTerm(NowMs));
         EntityIUserMission daily = Row(userDb, dailyLogin.MissionId);
         daily.ProgressValue = dailyLogin.ClearValue;
@@ -193,7 +193,7 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
 
         // Still in the game past 08:00: the next event, with no sign-in in between, counts for the new day.
         long tomorrow = GameDayHelper.StartOfDay(NowMs) + (long)TimeSpan.FromDays(1).TotalMilliseconds;
-        tracker.Record(userDb, MissionClearConditionType.USER_LOGIN_BY_COUNT, 1, tomorrow + 1);
+        tracker.RecordProgress(userDb, MissionClearConditionType.USER_LOGIN_BY_COUNT, 1, tomorrow + 1);
 
         Assert.Equal(Math.Min(1, dailyLogin.ClearValue), daily.ProgressValue);
         Assert.Equal(tomorrow + 1, daily.StartDatetime);
@@ -204,7 +204,7 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
         userDb.EntityIUserStatus.Single().Level = 30;
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         MissionDefinition cleared = catalog.ByConditionType(MissionClearConditionType.USER_LEVEL)
             .First(m => m.IsInTerm(NowMs) && m.ClearValue <= 30 && m.Rewards.Count > 0 && m.UnlockType == MissionUnlockConditionType.UNKNOWN);
         EntityMMissionReward reward = cleared.Rewards[0];
@@ -247,13 +247,13 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
         EntityMShopItemContentMission content = MasterDb.EntityMShopItemContentMission
             .First(c => catalog.ByGroup(c.MissionGroupId).Any(m => m.IsInTerm(NowMs)));
-        tracker.Refresh(userDb, NowMs);
-        Assert.DoesNotContain(userDb.EntityIUserMission, r => catalog.Find(r.MissionId)!.MissionGroupId == content.MissionGroupId);
+        tracker.RefreshMissions(userDb, NowMs);
+        Assert.DoesNotContain(userDb.EntityIUserMission, r => catalog.FindMission(r.MissionId)!.MissionGroupId == content.MissionGroupId);
 
         tracker.GrantGroup(userDb, content.MissionGroupId, NowMs);
 
         Assert.Equal(catalog.ByGroup(content.MissionGroupId).Count(m => m.IsInTerm(NowMs)),
-            userDb.EntityIUserMission.Count(r => catalog.Find(r.MissionId)!.MissionGroupId == content.MissionGroupId));
+            userDb.EntityIUserMission.Count(r => catalog.FindMission(r.MissionId)!.MissionGroupId == content.MissionGroupId));
     }
 
     [Fact]
@@ -266,11 +266,11 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
         userDb.EntityIUserCharacterRebirth.RemoveAll(r => true);
         userDb.EntityIUserCharacterRebirth.Add(new EntityIUserCharacterRebirth { UserId = userDb.UserId, CharacterId = characterId + 1, RebirthCount = 5 });
 
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         Assert.Equal(MissionProgressStatusType.IN_PROGRESS, Row(userDb, exalt.MissionId).MissionProgressStatusType);
 
         userDb.EntityIUserCharacterRebirth.Add(new EntityIUserCharacterRebirth { UserId = userDb.UserId, CharacterId = characterId, RebirthCount = 1 });
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         Assert.Equal(MissionProgressStatusType.CLEAR, Row(userDb, exalt.MissionId).MissionProgressStatusType);
     }
 }

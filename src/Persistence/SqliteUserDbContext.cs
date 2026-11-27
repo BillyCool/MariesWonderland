@@ -7,7 +7,7 @@ namespace MariesWonderland.Persistence;
 public sealed class SqliteUserDbContext(DbContextOptions<SqliteUserDbContext> options) : UserDbContext(options)
 {
     /// <summary>Options for a SQLite file (or any SQLite connection string).</summary>
-    public static DbContextOptions<SqliteUserDbContext> Options(string connectionString)
+    public static DbContextOptions<SqliteUserDbContext> OptionsFor(string connectionString)
         => new DbContextOptionsBuilder<SqliteUserDbContext>()
             .UseSqlite(connectionString)
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
@@ -18,5 +18,5 @@ public sealed class SqliteUserDbContext(DbContextOptions<SqliteUserDbContext> op
 public sealed class SqliteUserDbContextDesignFactory : IDesignTimeDbContextFactory<SqliteUserDbContext>
 {
     public SqliteUserDbContext CreateDbContext(string[] args)
-        => new(SqliteUserDbContext.Options("Data Source=design-time.db"));
+        => new(SqliteUserDbContext.OptionsFor("Data Source=design-time.db"));
 }

@@ -50,6 +50,6 @@ public class EvaluateConditionHelperTests
         DarkUserMemoryDatabase userDb = new() { UserId = 1 };
         userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = 1, QuestId = ClearedQuest, ClearCount = 1 });
 
-        Assert.Equal(expected, EvaluateConditionHelper.Evaluate(conditionId, userDb, Master()));
+        Assert.Equal(expected, EvaluateConditionHelper.EvaluateCondition(conditionId, userDb, Master()));
     }
 }

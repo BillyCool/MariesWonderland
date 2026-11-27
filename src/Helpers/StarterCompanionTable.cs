@@ -27,7 +27,7 @@ public sealed class StarterCompanionTable(IReadOnlyDictionary<int, int> companio
     /// <summary>The companion this answer gives, or false for an answer the story doesn't have.</summary>
     public bool TryGetCompanionId(int choiceId, out int companionId) => companionByChoice.TryGetValue(choiceId, out companionId);
 
-    private sealed record ChoicesFile(List<Choice> Choices);
+    private sealed record ChoicesFile(List<StarterChoice> Choices);
 
-    private sealed record Choice(int ChoiceId, int CompanionId);
+    private sealed record StarterChoice(int ChoiceId, int CompanionId);
 }

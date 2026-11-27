@@ -37,7 +37,7 @@ public static class StaminaHelper
     /// Adds the stamina regenerated since the last update (one point per <paramref name="recoverySecond"/>
     /// seconds) up to <paramref name="maxStamina"/>. Stamina already at or above the max is left as it is.
     /// </summary>
-    public static void Settle(EntityIUserStatus status, int maxStamina, int recoverySecond, long nowMs)
+    public static void SettleRegeneration(EntityIUserStatus status, int maxStamina, int recoverySecond, long nowMs)
     {
         long maxMilliValue = maxStamina * 1000L;
         long elapsedMs = nowMs - status.StaminaUpdateDatetime;
@@ -53,20 +53,20 @@ public static class StaminaHelper
     }
 
     /// <summary>
-    /// <see cref="Settle(EntityIUserStatus, int, int, long)"/> with the max of the user's current level and the
+    /// <see cref="SettleRegeneration(EntityIUserStatus, int, int, long)"/> with the max of the user's current level and the
     /// configured recovery time. Call it before any other change to stamina, so regeneration pending until now is kept.
     /// </summary>
-    public static void Settle(EntityIUserStatus status, DarkMasterMemoryDatabase masterDb, GameConfig gameConfig, long nowMs)
-        => Settle(status, LevelMaxStamina(masterDb, status.Level), gameConfig.UserStaminaRecoverySecond, nowMs);
+    public static void SettleRegeneration(EntityIUserStatus status, DarkMasterMemoryDatabase masterDb, GameConfig gameConfig, long nowMs)
+        => SettleRegeneration(status, LevelMaxStamina(masterDb, status.Level), gameConfig.UserStaminaRecoverySecond, nowMs);
 
     /// <summary>The regular stamina maximum of a user level; 0 when the level is unknown.</summary>
     public static int LevelMaxStamina(DarkMasterMemoryDatabase masterDb, int level)
-        => masterDb.EntityMUserLevel.Find(level)?.MaxStamina ?? 0;
+        => masterDb.EntityMUserLevel.FindByKey(level)?.MaxStamina ?? 0;
 
     /// <summary>Settles regeneration, then spends <paramref name="cost"/> stamina, never going below zero.</summary>
-    public static void Consume(EntityIUserStatus status, int cost, int maxStamina, int recoverySecond, long nowMs)
+    public static void ConsumeStamina(EntityIUserStatus status, int cost, int maxStamina, int recoverySecond, long nowMs)
     {
-        Settle(status, maxStamina, recoverySecond, nowMs);
+        SettleRegeneration(status, maxStamina, recoverySecond, nowMs);
         status.StaminaMilliValue = Math.Max(status.StaminaMilliValue - cost * 1000, 0);
         status.StaminaUpdateDatetime = nowMs;
     }

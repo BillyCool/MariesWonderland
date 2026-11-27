@@ -75,7 +75,7 @@ public class MissionEventTests(MasterDatabaseFixture fixture) : ServiceTestBase(
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb, _, _) = Create();
         // Account mission 500056: Quest 10 of Chapter 4 on Very Hard with only Akeha, skip tickets not allowed.
-        MissionDefinition withoutSkip = catalog.Find(500056)!;
+        MissionDefinition withoutSkip = catalog.FindMission(500056)!;
         long atMs = NowMs;
         MissionDefinition any = catalog.ByConditionType(MissionClearConditionType.QUEST_CLEAR_BY_COUNT)
             .First(m => m.MissionGroupId != withoutSkip.MissionGroupId && m.Filter == null && !m.IsFilterUnmapped && m.ClearValue > 3 && m.IsInTerm(atMs));
@@ -94,7 +94,7 @@ public class MissionEventTests(MasterDatabaseFixture fixture) : ServiceTestBase(
     public void Engine_CountsStaminaEvenWhenFree_AndQuestWins()
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb, _, _) = Create();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         QuestCampaignHelper campaigns = new(MasterDb);
         QuestEngine engine = new(MasterDb, GameConfig, campaigns, new ImportantItemEffectHelper(MasterDb), tracker, Options.Create(new DevModeOptions { FreeStamina = true }));
         EntityMQuest quest = MasterDb.EntityMQuest.Where(q => q.Stamina > 0).OrderBy(q => q.QuestId).First();
@@ -103,8 +103,8 @@ public class MissionEventTests(MasterDatabaseFixture fixture) : ServiceTestBase(
         int staminaBefore = userDb.EntityIUserStatus.Single().StaminaMilliValue;
 
         engine.ConsumeStamina(userDb, quest, campaigns.GetMainQuestTarget(quest.QuestId), 2, NowMs);
-        engine.Finish(userDb, quest, campaigns.GetMainQuestTarget(quest.QuestId), isWin: true, NowMs);
-        engine.Finish(userDb, quest, campaigns.GetMainQuestTarget(quest.QuestId), isWin: false, NowMs);
+        engine.FinishQuest(userDb, quest, campaigns.GetMainQuestTarget(quest.QuestId), isWin: true, NowMs);
+        engine.FinishQuest(userDb, quest, campaigns.GetMainQuestTarget(quest.QuestId), isWin: false, NowMs);
 
         Assert.Equal(staminaBefore, userDb.EntityIUserStatus.Single().StaminaMilliValue);
         Assert.Equal(quest.Stamina * 2, Progress(userDb, stamina));

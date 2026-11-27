@@ -307,12 +307,12 @@ public class ShopService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
             foreach (EntityMCostumeDuplicationExchangePossessionGroup exchange in _masterDb.EntityMCostumeDuplicationExchangePossessionGroup
                 .Where(e => e.CostumeId == possessionId))
             {
-                PossessionHelper.Apply(userDb, exchange.PossessionType, exchange.PossessionId, exchange.Count * count, _masterDb, nowMs);
+                PossessionHelper.GrantPossession(userDb, exchange.PossessionType, exchange.PossessionId, exchange.Count * count, _masterDb, nowMs);
             }
             return;
         }
 
-        PossessionHelper.Apply(userDb, possessionType, possessionId, count, _masterDb, nowMs);
+        PossessionHelper.GrantPossession(userDb, possessionType, possessionId, count, _masterDb, nowMs);
     }
 
     /// <summary>Applies side-effect content from a shop item purchase: granted mission groups and stamina recovery.</summary>
@@ -335,7 +335,7 @@ public class ShopService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
         if (effects.Any(e => e.EffectTargetType == EffectTargetType.STAMINA_RECOVERY))
         {
             // Keep regeneration pending until now before the recovery is added.
-            StaminaHelper.Settle(userStatus, _masterDb, _gameConfig, nowMs);
+            StaminaHelper.SettleRegeneration(userStatus, _masterDb, _gameConfig, nowMs);
         }
 
         foreach (EntityMShopItemContentEffect effect in effects)

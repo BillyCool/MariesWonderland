@@ -14,10 +14,10 @@ public sealed record GeneralPoolItem(PossessionType Type, int Id, string Name, R
 /// </summary>
 public sealed class GeneralPoolCatalog(GameText text, CostumeWeaponPairs pairs)
 {
-    public List<GeneralPoolItem> Build(DarkMasterMemoryDatabase db)
+    public List<GeneralPoolItem> BuildItems(DarkMasterMemoryDatabase db)
     {
         Dictionary<int, long> termStart = db.EntityMCatalogTerm.ToDictionary(t => t.CatalogTermId, t => t.StartDatetime);
-        DateTimeOffset? Released(int termId) => termStart.TryGetValue(termId, out long ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+        DateTimeOffset? ReleaseDateOf(int termId) => termStart.TryGetValue(termId, out long ms) ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
         Dictionary<int, int> costumeTerm = db.EntityMCatalogCostume.GroupBy(c => c.CostumeId).ToDictionary(g => g.Key, g => g.First().CatalogTermId);
         Dictionary<int, int> weaponTerm = db.EntityMCatalogWeapon.GroupBy(c => c.WeaponId).ToDictionary(g => g.Key, g => g.First().CatalogTermId);
 
@@ -41,8 +41,8 @@ public sealed class GeneralPoolCatalog(GameText text, CostumeWeaponPairs pairs)
                 continue;
             }
 
-            string? weapon = pair.TryGetValue(costume.CostumeId, out int weaponId) ? text.Weapon(db, weaponId) : null;
-            items.Add(new GeneralPoolItem(PossessionType.COSTUME, costume.CostumeId, text.Costume(db, costume.CostumeId), costume.RarityType, Released(termId), weapon));
+            string? weapon = pair.TryGetValue(costume.CostumeId, out int weaponId) ? text.WeaponName(db, weaponId) : null;
+            items.Add(new GeneralPoolItem(PossessionType.COSTUME, costume.CostumeId, text.CostumeName(db, costume.CostumeId), costume.RarityType, ReleaseDateOf(termId), weapon));
         }
 
         foreach (EntityMWeapon weapon in db.EntityMWeapon)
@@ -53,7 +53,7 @@ public sealed class GeneralPoolCatalog(GameText text, CostumeWeaponPairs pairs)
                 continue;
             }
 
-            items.Add(new GeneralPoolItem(PossessionType.WEAPON, weapon.WeaponId, text.Weapon(db, weapon.WeaponId), weapon.RarityType, Released(termId), null));
+            items.Add(new GeneralPoolItem(PossessionType.WEAPON, weapon.WeaponId, text.WeaponName(db, weapon.WeaponId), weapon.RarityType, ReleaseDateOf(termId), null));
         }
 
         return items;

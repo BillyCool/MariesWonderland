@@ -50,7 +50,7 @@ public static class ResourcesUrl
     /// Writes <paramref name="url"/> over the CDN URL in <paramref name="listBin"/>. False when the URL isn't
     /// exactly <see cref="Length"/> ASCII bytes or the list has no CDN URL; the data is left as it was.
     /// </summary>
-    public static bool Rewrite(byte[] listBin, string url)
+    public static bool RewriteCdnUrl(byte[] listBin, string url)
     {
         if (url.Length != Length || !Ascii.IsValid(url))
         {

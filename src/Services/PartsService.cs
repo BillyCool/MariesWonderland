@@ -89,7 +89,7 @@ public class PartsService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
             if (rarityRow != null)
             {
-                int gold = NumericalFunctionHelper.Evaluate(_masterDb, rarityRow.SellPriceNumericalFunctionId, part.Level);
+                int gold = NumericalFunctionHelper.EvaluateFunction(_masterDb, rarityRow.SellPriceNumericalFunctionId, part.Level);
                 totalGold += gold;
             }
 
@@ -234,7 +234,7 @@ public class PartsService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             MemoirSubStatusHelper.AdvanceLevel(userDb, part, partDef.RarityType, part.Level - 1, part.Level, MemoirTable.Default, Random.Shared);
         }
 
-        _missions.Record(userDb, MissionClearConditionType.PARTS_ENHANCE_BY_COUNT, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+        _missions.RecordProgress(userDb, MissionClearConditionType.PARTS_ENHANCE_BY_COUNT, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
 
         return Task.FromResult(new EnhanceResponse { IsSuccess = isSuccess });
     }

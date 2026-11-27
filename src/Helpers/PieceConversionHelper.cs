@@ -12,17 +12,17 @@ namespace MariesWonderland.Helpers;
 public static class PieceConversionHelper
 {
     /// <summary>One piece material and what <paramref name="FromCount"/> of it turn into.</summary>
-    public sealed record Rule(int MaterialId, int FromCount, int ToMaterialId, int ToCount);
+    public sealed record ConversionRule(int MaterialId, int FromCount, int ToMaterialId, int ToCount);
 
     // The rules aren't in master data. These two are the only conversions the game has (10 pieces into 1). They
     // belong in a server-side table seeded at startup, not in code (see the roadmap's server-side rule tables).
-    private static readonly Rule[] Rules =
+    private static readonly ConversionRule[] Rules =
     [
         new(501001, 10, 322002, 1),
         new(501002, 10, 312003, 1),
     ];
 
-    public static Rule? FindRule(int materialId) => Array.Find(Rules, r => r.MaterialId == materialId);
+    public static ConversionRule? FindRule(int materialId) => Array.Find(Rules, r => r.MaterialId == materialId);
 
     /// <summary>
     /// Converts a piece material the player now holds enough of: takes the pieces, grants the finished items and
@@ -30,7 +30,7 @@ public static class PieceConversionHelper
     /// </summary>
     public static void ConvertIfEnough(DarkUserMemoryDatabase userDb, int materialId, long nowMs)
     {
-        Rule? rule = FindRule(materialId);
+        ConversionRule? rule = FindRule(materialId);
         EntityIUserMaterial? pieces = userDb.EntityIUserMaterial.FirstOrDefault(m => m.MaterialId == materialId);
         if (rule == null || pieces == null || pieces.Count < rule.FromCount)
         {

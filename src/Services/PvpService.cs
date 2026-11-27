@@ -44,7 +44,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
             return Task.FromResult(new GetTopDataResponse());
         }
 
-        ArenaStanding standing = ArenaHelper.Enter(_store, _masterDb, userDb, season, nowMs);
+        ArenaStanding standing = ArenaHelper.EnterSeason(_store, _masterDb, userDb, season, nowMs);
         StaminaHelper.SettleBattlePoints(userDb.EntityIUserPvpStatus.GetOrCreate(userDb.UserId), _gameConfig, nowMs);
         return Task.FromResult(new GetTopDataResponse
         {
@@ -58,7 +58,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     public override Task<GetMatchingListResponse> GetMatchingList(Empty request, ServerCallContext context)
     {
         (DarkUserMemoryDatabase userDb, EntityMPvpSeason season, long nowMs) = EnterRunningSeason(context);
-        IReadOnlyList<ArenaStanding> matching = _store.Arena.Matching(season.PvpSeasonId, userDb.UserId, nowMs);
+        IReadOnlyList<ArenaStanding> matching = _store.Arena.MatchingOpponents(season.PvpSeasonId, userDb.UserId, nowMs);
         if (matching.Count == 0)
         {
             matching = _store.Arena.NewMatching(season.PvpSeasonId, userDb.UserId, Random.Shared, nowMs);
@@ -87,13 +87,13 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     public override Task<StartBattleResponse> StartBattle(StartBattleRequest request, ServerCallContext context)
     {
         (DarkUserMemoryDatabase userDb, EntityMPvpSeason season, long nowMs) = EnterRunningSeason(context);
-        ArenaStanding opponent = Opponent(season, request.OpponentPlayerId, nowMs);
+        ArenaStanding opponent = FindOpponent(season, request.OpponentPlayerId, nowMs);
         ThrowIfRefused(_store.Arena.CanStart(season.PvpSeasonId, userDb.UserId, opponent.UserId, nowMs));
 
-        ArenaDefense attackerDeck = ArenaDecks.Summary(userDb, _masterDb, DeckType.PVP, request.UseDeckNumber);
+        ArenaDefense attackerDeck = ArenaDecks.DefenseSummary(userDb, _masterDb, DeckType.PVP, request.UseDeckNumber);
         if (attackerDeck.CostumeIds.Count == 0)
         {
-            throw Refused(ArenaErrors.NoDeck);
+            throw PreconditionFailed(ArenaErrors.NoDeck);
         }
 
         (List<DeckCharacter> characters, ArenaDefense defenderDeck) = OpponentDeck(context, season, opponent, nowMs);
@@ -112,9 +112,9 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     public override Task<FinishBattleResponse> FinishBattle(FinishBattleRequest request, ServerCallContext context)
     {
         (DarkUserMemoryDatabase userDb, EntityMPvpSeason season, long nowMs) = EnterRunningSeason(context);
-        ArenaStanding opponent = Opponent(season, request.OpponentPlayerId, nowMs);
+        ArenaStanding opponent = FindOpponent(season, request.OpponentPlayerId, nowMs);
         ArenaFinish finish = _store.Arena.FinishBattle(season.PvpSeasonId, userDb.UserId, opponent.UserId, request.IsVictory, nowMs)
-            ?? throw Refused(ArenaErrors.NoBattleInProgress);
+            ?? throw PreconditionFailed(ArenaErrors.NoBattleInProgress);
 
         EntityIUserPvpStatus status = userDb.EntityIUserPvpStatus.GetOrCreate(userDb.UserId);
         status.WinStreakCount = request.IsVictory ? status.WinStreakCount + 1 : 0;
@@ -122,11 +122,11 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
 
         int rewardId = PayOneMatchReward(userDb, season, finish.BeforePoints, nowMs);
 
-        _missions.Record(userDb, MissionClearConditionType.PVP_FINISH_BY_COUNT, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.PVP_FINISH_BY_COUNT, 1, nowMs);
         if (request.IsVictory)
         {
-            _missions.Record(userDb, MissionClearConditionType.PVP_FINISH_BY_WIN_COUNT, 1, nowMs);
-            PlayHistoryHelper.Best(userDb, GamePlayHistoryType.BEST_ARENA_WIN_STREAK, status.WinStreakCount);
+            _missions.RecordProgress(userDb, MissionClearConditionType.PVP_FINISH_BY_WIN_COUNT, 1, nowMs);
+            PlayHistoryHelper.RaiseBestCounter(userDb, GamePlayHistoryType.BEST_ARENA_WIN_STREAK, status.WinStreakCount);
             _missions.RecordBest(userDb, MissionClearConditionType.PVP_FINISH_BY_WIN_STREAK_COUNT, status.WinStreakCount, _ => true, nowMs);
             _missions.RecordBest(userDb, MissionClearConditionType.PVP_FINISH_BY_WIN_STREAK_COUNT_FROM_UNLOCK, status.WinStreakCount, _ => true, nowMs);
         }
@@ -162,7 +162,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
         GetRankingResponse response = new()
         {
             UserCount = count,
-            RankingPosition = _store.Arena.Standing(season.PvpSeasonId, userId, nowMs)?.Rank ?? 0,
+            RankingPosition = _store.Arena.FindStanding(season.PvpSeasonId, userId, nowMs)?.Rank ?? 0,
         };
         response.RankingUser.AddRange(page.Select(s => new RankingUser
         {
@@ -181,7 +181,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     {
         long nowMs = NowMs;
         EntityMPvpSeason? season = ArenaHelper.CurrentSeason(_masterDb, nowMs);
-        ArenaStanding? standing = season == null ? null : _store.Arena.Standing(season.PvpSeasonId, context.GetUserId(), nowMs);
+        ArenaStanding? standing = season == null ? null : _store.Arena.FindStanding(season.PvpSeasonId, context.GetUserId(), nowMs);
         if (standing == null)
         {
             return Task.FromResult(new GetSeasonResultResponse());
@@ -202,7 +202,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     public override Task<GetAttackLogListResponse> GetAttackLogList(Empty request, ServerCallContext context)
     {
         GetAttackLogListResponse response = new();
-        response.AttackLog.AddRange(Log(context, asAttacker: true));
+        response.AttackLog.AddRange(BattleLogs(context, asAttacker: true));
         return Task.FromResult(response);
     }
 
@@ -210,7 +210,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     public override Task<GetDefenseLogListResponse> GetDefenseLogList(Empty request, ServerCallContext context)
     {
         GetDefenseLogListResponse response = new();
-        response.DefenseLog.AddRange(Log(context, asAttacker: false));
+        response.DefenseLog.AddRange(BattleLogs(context, asAttacker: false));
         return Task.FromResult(response);
     }
 
@@ -222,11 +222,11 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
         long nowMs = NowMs;
         EntityMPvpSeason season = ArenaHelper.CurrentSeason(_masterDb, nowMs) ?? throw GameError.Refuse(ArenaErrors.NotOpen, NetworkCode.OutOfPeriod, ScreenTransition.FunctionTop);
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(context.GetUserId());
-        ArenaHelper.Enter(_store, _masterDb, userDb, season, nowMs);
+        ArenaHelper.EnterSeason(_store, _masterDb, userDb, season, nowMs);
         return (userDb, season, nowMs);
     }
 
-    private ArenaStanding Opponent(EntityMPvpSeason season, long playerId, long nowMs)
+    private ArenaStanding FindOpponent(EntityMPvpSeason season, long playerId, long nowMs)
         => _store.Arena.FindByPlayerId(season.PvpSeasonId, playerId, nowMs)
             ?? throw new RpcException(new Status(StatusCode.NotFound, ArenaErrors.OpponentNotFound));
 
@@ -238,23 +238,23 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     {
         if (opponent.IsBot)
         {
-            ArenaBotDeck deck = ArenaBots.Deck(_masterDb, opponent.PlayerId, opponent.BotSeed);
-            return (ArenaBots.Build(_masterDb, deck), opponent.Defense);
+            ArenaBotDeck deck = ArenaBots.BotDeck(_masterDb, opponent.PlayerId, opponent.BotSeed);
+            return (ArenaBots.BuildDeckCharacters(_masterDb, deck), opponent.Defense);
         }
 
         using IDisposable? opponentLock = context.TryLockUser(_store, opponent.UserId);
         if (opponentLock == null || !_store.TryGet(opponent.UserId, out DarkUserMemoryDatabase opponentDb))
         {
-            throw Refused(ArenaErrors.OpponentHasNoDeck);
+            throw PreconditionFailed(ArenaErrors.OpponentHasNoDeck);
         }
 
         int deckNumber = ArenaDecks.DefenseDeckNumber(opponentDb);
-        List<DeckCharacter> characters = ArenaDecks.Build(opponentDb, _masterDb, DeckType.PVP, deckNumber);
-        ArenaDefense summary = ArenaDecks.Summary(opponentDb, _masterDb, DeckType.PVP, deckNumber);
+        List<DeckCharacter> characters = ArenaDecks.BuildDeckCharacters(opponentDb, _masterDb, DeckType.PVP, deckNumber);
+        ArenaDefense summary = ArenaDecks.DefenseSummary(opponentDb, _masterDb, DeckType.PVP, deckNumber);
         _store.Arena.UpdateDefense(season.PvpSeasonId, opponent.UserId, summary, nowMs);
         if (characters.Count == 0)
         {
-            throw Refused(ArenaErrors.OpponentHasNoDeck);
+            throw PreconditionFailed(ArenaErrors.OpponentHasNoDeck);
         }
         return (characters, summary);
     }
@@ -274,7 +274,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     /// </summary>
     private int PayOneMatchReward(DarkUserMemoryDatabase userDb, EntityMPvpSeason season, int points, long nowMs)
     {
-        EntityMPvpGradeGroup? grade = ArenaHelper.Grade(_masterDb, season.PvpGradeGroupId, points);
+        EntityMPvpGradeGroup? grade = ArenaHelper.GradeForPoints(_masterDb, season.PvpGradeGroupId, points);
         List<EntityMPvpGradeOneMatchRewardGroup> options = grade == null
             ? []
             : [.. _masterDb.EntityMPvpGradeOneMatchRewardGroup.Where(g => g.PvpGradeOneMatchRewardGroupId == grade.PvpGradeOneMatchRewardGroupId && g.Weight > 0)];
@@ -302,7 +302,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
             EntityMPvpReward? item = _masterDb.EntityMPvpReward.FirstOrDefault(r => r.PvpRewardId == reward.PvpRewardId);
             if (item != null)
             {
-                PossessionHelper.Apply(userDb, item.PossessionType, item.PossessionId, item.Count, _masterDb, nowMs);
+                PossessionHelper.GrantPossession(userDb, item.PossessionType, item.PossessionId, item.Count, _masterDb, nowMs);
             }
         }
         return picked.PvpGradeOneMatchRewardId;
@@ -327,7 +327,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
         });
     }
 
-    private IEnumerable<BattleLog> Log(ServerCallContext context, bool asAttacker)
+    private IEnumerable<BattleLog> BattleLogs(ServerCallContext context, bool asAttacker)
     {
         long nowMs = NowMs;
         EntityMPvpSeason? season = ArenaHelper.CurrentSeason(_masterDb, nowMs);
@@ -336,7 +336,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
             return [];
         }
 
-        IReadOnlyList<ArenaLogLine> lines = _store.Arena.Log(season.PvpSeasonId, context.GetUserId(), asAttacker, nowMs);
+        IReadOnlyList<ArenaLogLine> lines = _store.Arena.BattleLog(season.PvpSeasonId, context.GetUserId(), asAttacker, nowMs);
         Dictionary<long, PlayerCard> cards = PlayerCardsOf(lines.Select(l => l.Opponent));
         List<BattleLog> logs = [];
         foreach (ArenaLogLine line in lines)
@@ -372,7 +372,7 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
     }
 
     private static string NameOf(ArenaStanding standing, Dictionary<long, PlayerCard> cards)
-        => standing.IsBot ? ArenaBots.Name(standing.BotSeed) : cards.GetValueOrDefault(standing.UserId)?.Name ?? string.Empty;
+        => standing.IsBot ? ArenaBots.BotName(standing.BotSeed) : cards.GetValueOrDefault(standing.UserId)?.Name ?? string.Empty;
 
     private static void ThrowIfRefused(ArenaOutcome outcome)
     {
@@ -386,9 +386,9 @@ public class PvpService(UserDataStore store, DarkMasterMemoryDatabase masterDb, 
         };
         if (message != null)
         {
-            throw Refused(message);
+            throw PreconditionFailed(message);
         }
     }
 
-    private static RpcException Refused(string message) => new(new Status(StatusCode.FailedPrecondition, message));
+    private static RpcException PreconditionFailed(string message) => new(new Status(StatusCode.FailedPrecondition, message));
 }

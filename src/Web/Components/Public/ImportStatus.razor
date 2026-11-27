@@ -29,7 +29,7 @@
     else if (_status.TransferCode != null)
     {
         <p class="ok">@Name was imported. Your transfer code:</p>
-        <p class="code">@TransferCode.Format(_status.TransferCode)</p>
+        <p class="code">@TransferCode.FormatForDisplay(_status.TransferCode)</p>
         <p class="hint">This is the only time it's shown. Write it down, then tap <strong>Data Transfer</strong> on the game's title screen and enter it.</p>
     }
     else
@@ -50,7 +50,7 @@
     {
         if (!string.IsNullOrEmpty(Ticket))
         {
-            _status = Imports.Status(Ticket);
+            _status = Imports.TicketStatus(Ticket);
         }
     }
 }

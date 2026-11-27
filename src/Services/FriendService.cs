@@ -88,7 +88,7 @@ public class FriendService(UserDataStore store, DarkMasterMemoryDatabase masterD
         GetFriendListResponse response = new();
         foreach (PlayerCard card in _store.PlayerCards(Friends.FriendsOf(userId)))
         {
-            CheerStatus cheers = Friends.Cheers(userId, card.UserId, nowMs);
+            CheerStatus cheers = Friends.CheersBetween(userId, card.UserId, nowMs);
             response.FriendUser.Add(new FriendUser
             {
                 PlayerId = card.PlayerId,
@@ -161,11 +161,11 @@ public class FriendService(UserDataStore store, DarkMasterMemoryDatabase masterD
         long userId = context.GetUserId();
         long friendId = RequireUser(request.PlayerId);
         long nowMs = NowMs;
-        ThrowIfRefused(Friends.Cheer(userId, friendId, nowMs, Limits));
+        ThrowIfRefused(Friends.CheerFriend(userId, friendId, nowMs, Limits));
 
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
         AddStamina(userDb, SendCheerStamina, nowMs);
-        _missions.Record(userDb, MissionClearConditionType.CHEER_FRIEND_BY_COUNT, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.CHEER_FRIEND_BY_COUNT, 1, nowMs);
         return Task.FromResult(new CheerFriendResponse());
     }
 
@@ -181,7 +181,7 @@ public class FriendService(UserDataStore store, DarkMasterMemoryDatabase masterD
         {
             DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
             AddStamina(userDb, SendCheerStamina * cheered.Count, nowMs);
-            _missions.Record(userDb, MissionClearConditionType.CHEER_FRIEND_BY_COUNT, cheered.Count, nowMs);
+            _missions.RecordProgress(userDb, MissionClearConditionType.CHEER_FRIEND_BY_COUNT, cheered.Count, nowMs);
             response.PlayerId.AddRange(PlayerIds(cheered));
         }
         return Task.FromResult(response);
@@ -224,7 +224,7 @@ public class FriendService(UserDataStore store, DarkMasterMemoryDatabase masterD
             return;
         }
 
-        StaminaHelper.Settle(status, _masterDb, _gameConfig, nowMs);
+        StaminaHelper.SettleRegeneration(status, _masterDb, _gameConfig, nowMs);
         StaminaHelper.AddStamina(status, amount, _gameConfig, nowMs);
     }
 

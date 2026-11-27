@@ -30,7 +30,7 @@ public sealed class TierPool(IReadOnlyList<PoolItem> rest, IReadOnlyList<(PoolIt
     }
 
     /// <summary>Picks an item; <paramref name="unit"/> is a number in [0, 1).</summary>
-    public PoolItem Pick(double unit, Random random)
+    public PoolItem PickItem(double unit, Random random)
     {
         double featuredTotal = Featured.Sum(f => f.Share);
 

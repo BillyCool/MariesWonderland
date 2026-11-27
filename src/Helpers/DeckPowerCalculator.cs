@@ -32,7 +32,7 @@ public static class DeckPowerCalculator
     /// Works out the force of the deck and of each of its characters and stores them (<c>Power</c> of the deck, of its
     /// characters, and the best force of the deck type). Does nothing when there is no such deck.
     /// </summary>
-    public static void Refresh(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, DeckType deckType, int deckNumber)
+    public static void RefreshDeckPower(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, DeckType deckType, int deckNumber)
     {
         EntityIUserDeck? deck = userDb.EntityIUserDeck.FirstOrDefault(d => d.DeckType == deckType && d.UserDeckNumber == deckNumber);
         if (deck == null)
@@ -41,7 +41,7 @@ public static class DeckPowerCalculator
         }
 
         List<EntityIUserDeckCharacter> characters = ArenaDecks.DeckCharacters(userDb, deckType, deckNumber);
-        int[] powers = Calculate(userDb, masterDb, characters);
+        int[] powers = CalculateCharacterPowers(userDb, masterDb, characters);
         for (int i = 0; i < characters.Count; i++)
         {
             characters[i].Power = powers[i];
@@ -60,19 +60,19 @@ public static class DeckPowerCalculator
     }
 
     /// <summary>The force of each of the characters, in the order given (a deck's force is their sum).</summary>
-    public static int[] Calculate(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, IReadOnlyList<EntityIUserDeckCharacter> characters)
+    public static int[] CalculateCharacterPowers(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, IReadOnlyList<EntityIUserDeckCharacter> characters)
     {
-        Context context = new(masterDb);
+        MasterLookups context = new(masterDb);
         List<Actor> actors = [.. characters.Select(c => BuildActor(context, userDb, c))];
 
         foreach (Actor actor in actors)
         {
-            actor.Pool = [.. actor.Statuses];
+            actor.StatusesInEffect = [.. actor.Statuses];
             foreach (Actor other in actors)
             {
                 if (other != actor)
                 {
-                    actor.Pool.AddRange(other.Statuses.Where(s => s.Scope == AbilityBehaviourStatusApplyScopeType.PARTY));
+                    actor.StatusesInEffect.AddRange(other.Statuses.Where(s => s.Scope == AbilityBehaviourStatusApplyScopeType.PARTY));
                 }
             }
         }
@@ -87,38 +87,38 @@ public static class DeckPowerCalculator
 
     // ---- building the data the formula reads ----
 
-    private static Actor BuildActor(Context context, DarkUserMemoryDatabase userDb, EntityIUserDeckCharacter deckCharacter)
+    private static Actor BuildActor(MasterLookups context, DarkUserMemoryDatabase userDb, EntityIUserDeckCharacter deckCharacter)
     {
         DarkMasterMemoryDatabase masterDb = context.MasterDb;
         EntityIUserCostume costume = userDb.EntityIUserCostume.First(c => c.UserCostumeUuid == deckCharacter.UserCostumeUuid);
-        EntityMCostume costumeMaster = masterDb.EntityMCostume.Find(costume.CostumeId)!;
+        EntityMCostume costumeMaster = masterDb.EntityMCostume.FindByKey(costume.CostumeId)!;
         Actor actor = new()
         {
             Costume = costume,
             CostumeMaster = costumeMaster,
             Skillful = costumeMaster.SkillfulWeaponType,
-            ProperAttributeBonus = masterDb.EntityMCostumeProperAttributeHpBonus.Find(costume.CostumeId),
+            ProperAttributeBonus = masterDb.EntityMCostumeProperAttributeHpBonus.FindByKey(costume.CostumeId),
         };
 
-        EntityMCostumeBaseStatus baseStatus = masterDb.EntityMCostumeBaseStatus.Find(costumeMaster.CostumeBaseStatusId)!;
-        EntityMCostumeStatusCalculation calc = masterDb.EntityMCostumeStatusCalculation.Find(costumeMaster.CostumeStatusCalculationId)!;
+        EntityMCostumeBaseStatus baseStatus = masterDb.EntityMCostumeBaseStatus.FindByKey(costumeMaster.CostumeBaseStatusId)!;
+        EntityMCostumeStatusCalculation calc = masterDb.EntityMCostumeStatusCalculation.FindByKey(costumeMaster.CostumeStatusCalculationId)!;
         int level = costume.Level;
-        actor.CostumeBase = new Status(
-            Agility: context.Growth(baseStatus.Agility, calc.AgilityNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
-            Attack: context.Growth(baseStatus.Attack, calc.AttackNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
-            CriticalAttack: context.Growth(baseStatus.CriticalAttackRatioPermil, calc.CriticalAttackRatioPermilNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
-            CriticalRatio: context.Growth(baseStatus.CriticalRatioPermil, calc.CriticalRatioPermilNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
-            EvasionRatio: context.Growth(baseStatus.EvasionRatioPermil, calc.EvasionRatioPermilNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
-            Hp: context.Growth(baseStatus.Hp, calc.HpNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
-            Vitality: context.Growth(baseStatus.Vitality, calc.VitalityNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient));
+        actor.CostumeBase = new StatusValues(
+            Agility: context.StatusAtLevel(baseStatus.Agility, calc.AgilityNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
+            Attack: context.StatusAtLevel(baseStatus.Attack, calc.AttackNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
+            CriticalAttack: context.StatusAtLevel(baseStatus.CriticalAttackRatioPermil, calc.CriticalAttackRatioPermilNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
+            CriticalRatio: context.StatusAtLevel(baseStatus.CriticalRatioPermil, calc.CriticalRatioPermilNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
+            EvasionRatio: context.StatusAtLevel(baseStatus.EvasionRatioPermil, calc.EvasionRatioPermilNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
+            Hp: context.StatusAtLevel(baseStatus.Hp, calc.HpNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient),
+            Vitality: context.StatusAtLevel(baseStatus.Vitality, calc.VitalityNumericalFunctionId, level, context.CostumeThreshold, context.CostumeOverCoefficient));
 
-        actor.Main = BuildWeapon(context, userDb, deckCharacter.MainUserWeaponUuid);
+        actor.MainWeapon = BuildWeapon(context, userDb, deckCharacter.MainUserWeaponUuid);
         foreach (EntityIUserDeckSubWeaponGroup sub in userDb.EntityIUserDeckSubWeaponGroup
             .Where(s => s.UserDeckCharacterUuid == deckCharacter.UserDeckCharacterUuid)
             .OrderBy(s => s.SortOrder)
             .Take(MaxSubWeapons))
         {
-            actor.Subs.Add(BuildWeapon(context, userDb, sub.UserWeaponUuid));
+            actor.SubWeapons.Add(BuildWeapon(context, userDb, sub.UserWeaponUuid));
         }
 
         // The abilities: their status changes feed the stats, their passive skills and the skills the force.
@@ -127,7 +127,7 @@ public static class DeckPowerCalculator
             .Where(g => g.CostumeAbilityGroupId == costumeMaster.CostumeAbilityGroupId)
             .OrderBy(g => g.SlotNumber))
         {
-            EntityMCostumeAbilityLevelGroup? levelGroup = Closest(
+            EntityMCostumeAbilityLevelGroup? levelGroup = ClosestLowerLimit(
                 masterDb.EntityMCostumeAbilityLevelGroup.Where(g => g.CostumeAbilityLevelGroupId == group.CostumeAbilityLevelGroupId),
                 g => g.CostumeLimitBreakCountLowerLimit, costume.LimitBreakCount);
             AddAbility(context, abilities, group.AbilityId, levelGroup?.AbilityLevel ?? 0);
@@ -139,7 +139,7 @@ public static class DeckPowerCalculator
             AddAbility(context, abilities, lottery.AbilityId, lottery.AbilityLevel);
         }
 
-        EntityMCostumeAwaken? awaken = masterDb.EntityMCostumeAwaken.Find(costume.CostumeId);
+        EntityMCostumeAwaken? awaken = masterDb.EntityMCostumeAwaken.FindByKey(costume.CostumeId);
         if (awaken != null)
         {
             foreach (EntityMCostumeAwakenEffectGroup effect in masterDb.EntityMCostumeAwakenEffectGroup.Where(e =>
@@ -147,7 +147,7 @@ public static class DeckPowerCalculator
                 && e.CostumeAwakenEffectType == CostumeAwakenEffectType.ABILITY
                 && e.AwakenStep <= costume.AwakenCount))
             {
-                EntityMCostumeAwakenAbility? awakenAbility = masterDb.EntityMCostumeAwakenAbility.Find(effect.CostumeAwakenEffectId);
+                EntityMCostumeAwakenAbility? awakenAbility = masterDb.EntityMCostumeAwakenAbility.FindByKey(effect.CostumeAwakenEffectId);
                 if (awakenAbility != null)
                 {
                     AddAbility(context, abilities, awakenAbility.AbilityId, awakenAbility.AbilityLevel);
@@ -155,7 +155,7 @@ public static class DeckPowerCalculator
             }
         }
 
-        EntityMCharacter? character = masterDb.EntityMCharacter.Find(costumeMaster.CharacterId);
+        EntityMCharacter? character = masterDb.EntityMCharacter.FindByKey(costumeMaster.CharacterId);
         int rank = userDb.EntityIUserCharacter.FirstOrDefault(c => c.CharacterId == costumeMaster.CharacterId)?.Level ?? 1;
         if (character != null)
         {
@@ -177,13 +177,13 @@ public static class DeckPowerCalculator
             actor.Companion = BuildCompanion(context, abilities, userCompanion);
         }
 
-        foreach (Weapon weapon in new[] { actor.Main }.Concat(actor.Subs))
+        foreach (WeaponData weapon in new[] { actor.MainWeapon }.Concat(actor.SubWeapons))
         {
             abilities.AddRange(weapon.Abilities);
         }
 
         EntityIUserThought? userThought = userDb.EntityIUserThought.FirstOrDefault(t => t.UserThoughtUuid == deckCharacter.UserThoughtUuid);
-        EntityMThought? thought = userThought == null ? null : masterDb.EntityMThought.Find(userThought.ThoughtId);
+        EntityMThought? thought = userThought == null ? null : masterDb.EntityMThought.FindByKey(userThought.ThoughtId);
         if (thought != null)
         {
             AddAbility(context, abilities, thought.AbilityId, thought.AbilityLevel);
@@ -191,12 +191,12 @@ public static class DeckPowerCalculator
 
         EntityIUserCostumeActiveSkill? activeSkill = userDb.EntityIUserCostumeActiveSkill.FirstOrDefault(s => s.UserCostumeUuid == costume.UserCostumeUuid);
         // A costume's skill can change with its limit breaks.
-        EntityMCostumeActiveSkillGroup? activeSkillGroup = Closest(
+        EntityMCostumeActiveSkillGroup? activeSkillGroup = ClosestLowerLimit(
             masterDb.EntityMCostumeActiveSkillGroup.Where(g => g.CostumeActiveSkillGroupId == costumeMaster.CostumeActiveSkillGroupId),
             g => g.CostumeLimitBreakCountLowerLimit, costume.LimitBreakCount);
         if (activeSkill != null && activeSkillGroup != null)
         {
-            actor.ActiveSkill = context.Skill(activeSkillGroup.CostumeActiveSkillId, activeSkill.Level);
+            actor.ActiveSkill = context.FindSkillPowerData(activeSkillGroup.CostumeActiveSkillId, activeSkill.Level);
         }
 
         foreach (EntityIUserDeckPartsGroup partsGroup in userDb.EntityIUserDeckPartsGroup
@@ -205,17 +205,17 @@ public static class DeckPowerCalculator
             .Take(MaxParts))
         {
             EntityIUserParts? parts = userDb.EntityIUserParts.FirstOrDefault(p => p.UserPartsUuid == partsGroup.UserPartsUuid);
-            EntityMPartsStatusMain? main = parts == null ? null : masterDb.EntityMPartsStatusMain.Find(parts.PartsStatusMainId);
+            EntityMPartsStatusMain? main = parts == null ? null : masterDb.EntityMPartsStatusMain.FindByKey(parts.PartsStatusMainId);
             if (parts != null && main != null)
             {
-                actor.Parts.Add(new Part(parts, main, [.. userDb.EntityIUserPartsStatusSub.Where(s => s.UserPartsUuid == parts.UserPartsUuid).OrderBy(s => s.StatusIndex)]));
+                actor.Parts.Add(new EquippedParts(parts, main, [.. userDb.EntityIUserPartsStatusSub.Where(s => s.UserPartsUuid == parts.UserPartsUuid).OrderBy(s => s.StatusIndex)]));
             }
         }
 
         // A parts series' bonus is the one whose set count equals the number of parts of that series worn.
-        foreach (IGrouping<int, Part> series in actor.Parts.GroupBy(p => SeriesOf(masterDb, p.Parts.PartsId)))
+        foreach (IGrouping<int, EquippedParts> series in actor.Parts.GroupBy(p => SeriesOf(masterDb, p.Parts.PartsId)))
         {
-            EntityMPartsSeries? seriesMaster = masterDb.EntityMPartsSeries.Find(series.Key);
+            EntityMPartsSeries? seriesMaster = masterDb.EntityMPartsSeries.FindByKey(series.Key);
             if (seriesMaster == null)
             {
                 continue;
@@ -231,47 +231,47 @@ public static class DeckPowerCalculator
         actor.Statuses = [.. abilities.SelectMany(a => a.Statuses)];
 
         actor.Board = [.. userDb.EntityIUserCharacterBoardStatusUp.Where(s => s.CharacterId == costumeMaster.CharacterId)
-            .Select(s => (s.StatusCalculationType, new Status(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
+            .Select(s => (s.StatusCalculationType, new StatusValues(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
         actor.LevelBonus = [.. userDb.EntityIUserCharacterCostumeLevelBonus.Where(s => s.CharacterId == costumeMaster.CharacterId)
-            .Select(s => (s.StatusCalculationType, new Status(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
+            .Select(s => (s.StatusCalculationType, new StatusValues(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
         actor.CostumeAwaken = [.. userDb.EntityIUserCostumeAwakenStatusUp.Where(s => s.UserCostumeUuid == costume.UserCostumeUuid)
-            .Select(s => (s.StatusCalculationType, new Status(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
+            .Select(s => (s.StatusCalculationType, new StatusValues(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
         actor.LotteryEffect = [.. userDb.EntityIUserCostumeLotteryEffectStatusUp.Where(s => s.UserCostumeUuid == costume.UserCostumeUuid)
-            .Select(s => (s.StatusCalculationType, new Status(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
+            .Select(s => (s.StatusCalculationType, new StatusValues(s.Agility, s.Attack, s.CriticalAttack, s.CriticalRatio, 0, s.Hp, s.Vitality)))];
 
         StainedGlassStatusUpInfo glass = ArenaDecks.StainedGlass(userDb, masterDb, costumeMaster.CharacterId, costumeMaster.SkillfulWeaponType);
-        actor.StainedGlass = new Status(glass.Agility, glass.Attack, glass.CriticalAttack, glass.CriticalRatio, 0, glass.Hp, glass.Vitality);
+        actor.StainedGlass = new StatusValues(glass.Agility, glass.Attack, glass.CriticalAttack, glass.CriticalRatio, 0, glass.Hp, glass.Vitality);
 
         return actor;
     }
 
     private static int SeriesOf(DarkMasterMemoryDatabase masterDb, int partsId)
     {
-        EntityMParts? parts = masterDb.EntityMParts.Find(partsId);
-        return parts == null ? 0 : masterDb.EntityMPartsGroup.Find(parts.PartsGroupId)?.PartsSeriesId ?? 0;
+        EntityMParts? parts = masterDb.EntityMParts.FindByKey(partsId);
+        return parts == null ? 0 : masterDb.EntityMPartsGroup.FindByKey(parts.PartsGroupId)?.PartsSeriesId ?? 0;
     }
 
-    private static Weapon BuildWeapon(Context context, DarkUserMemoryDatabase userDb, string userWeaponUuid)
+    private static WeaponData BuildWeapon(MasterLookups context, DarkUserMemoryDatabase userDb, string userWeaponUuid)
     {
         DarkMasterMemoryDatabase masterDb = context.MasterDb;
         EntityIUserWeapon userWeapon = userDb.EntityIUserWeapon.First(w => w.UserWeaponUuid == userWeaponUuid);
-        EntityMWeapon master = masterDb.EntityMWeapon.Find(userWeapon.WeaponId)!;
-        EntityMWeaponBaseStatus baseStatus = masterDb.EntityMWeaponBaseStatus.Find(master.WeaponBaseStatusId)!;
-        EntityMWeaponStatusCalculation calc = masterDb.EntityMWeaponStatusCalculation.Find(master.WeaponStatusCalculationId)!;
+        EntityMWeapon master = masterDb.EntityMWeapon.FindByKey(userWeapon.WeaponId)!;
+        EntityMWeaponBaseStatus baseStatus = masterDb.EntityMWeaponBaseStatus.FindByKey(master.WeaponBaseStatusId)!;
+        EntityMWeaponStatusCalculation calc = masterDb.EntityMWeaponStatusCalculation.FindByKey(master.WeaponStatusCalculationId)!;
         int level = userWeapon.Level;
 
-        Weapon weapon = new()
+        WeaponData weapon = new()
         {
             Type = master.WeaponType,
             Attribute = master.AttributeType,
-            Attack = context.Growth(baseStatus.Attack, calc.AttackNumericalFunctionId, level, context.WeaponThreshold, context.WeaponOverCoefficient),
-            Hp = context.Growth(baseStatus.Hp, calc.HpNumericalFunctionId, level, context.WeaponThreshold, context.WeaponOverCoefficient),
-            Vitality = context.Growth(baseStatus.Vitality, calc.VitalityNumericalFunctionId, level, context.WeaponThreshold, context.WeaponOverCoefficient),
+            Attack = context.StatusAtLevel(baseStatus.Attack, calc.AttackNumericalFunctionId, level, context.WeaponThreshold, context.WeaponOverCoefficient),
+            Hp = context.StatusAtLevel(baseStatus.Hp, calc.HpNumericalFunctionId, level, context.WeaponThreshold, context.WeaponOverCoefficient),
+            Vitality = context.StatusAtLevel(baseStatus.Vitality, calc.VitalityNumericalFunctionId, level, context.WeaponThreshold, context.WeaponOverCoefficient),
         };
 
         // An awakened weapon's status ups, one added and one multiplying total.
         EntityMWeaponAwaken? awaken = userDb.EntityIUserWeaponAwaken.Any(a => a.UserWeaponUuid == userWeaponUuid)
-            ? masterDb.EntityMWeaponAwaken.Find(userWeapon.WeaponId)
+            ? masterDb.EntityMWeaponAwaken.FindByKey(userWeapon.WeaponId)
             : null;
         if (awaken != null)
         {
@@ -283,7 +283,7 @@ public static class DeckPowerCalculator
                     ups.AddRange(masterDb.EntityMWeaponAwakenStatusUpGroup.Where(s => s.WeaponAwakenStatusUpGroupId == effect.WeaponAwakenEffectId));
                 }
                 else if (effect.WeaponAwakenEffectType == WeaponAwakenAbilityEffect
-                    && masterDb.EntityMWeaponAwakenAbility.Find(effect.WeaponAwakenEffectId) is { } awakenAbility)
+                    && masterDb.EntityMWeaponAwakenAbility.FindByKey(effect.WeaponAwakenEffectId) is { } awakenAbility)
                 {
                     // An awakened weapon has one more ability, counted like its own.
                     AddAbility(context, weapon.Abilities, awakenAbility.AbilityId, awakenAbility.AbilityLevel);
@@ -292,10 +292,10 @@ public static class DeckPowerCalculator
 
             foreach (StatusCalculationType type in new[] { StatusCalculationType.MULTIPLY, StatusCalculationType.ADD })
             {
-                Status total = default;
+                StatusValues total = default;
                 foreach (EntityMWeaponAwakenStatusUpGroup up in ups.Where(u => u.StatusCalculationType == type))
                 {
-                    total = total.With(up.StatusKindType, up.EffectValue);
+                    total = total.WithKind(up.StatusKindType, up.EffectValue);
                 }
 
                 weapon.Awaken.Add((type, total));
@@ -313,23 +313,23 @@ public static class DeckPowerCalculator
             int skillLevel = userDb.EntityIUserWeaponSkill.FirstOrDefault(s => s.UserWeaponUuid == userWeaponUuid && s.SlotNumber == group.SlotNumber)?.Level ?? 0;
             if (skillLevel > 0)
             {
-                weapon.Skills.Add(context.Skill(group.SkillId, skillLevel));
+                weapon.Skills.Add(context.FindSkillPowerData(group.SkillId, skillLevel));
             }
         }
 
         return weapon;
     }
 
-    private static CompanionData BuildCompanion(Context context, List<AbilityData> abilities, EntityIUserCompanion userCompanion)
+    private static CompanionData BuildCompanion(MasterLookups context, List<AbilityData> abilities, EntityIUserCompanion userCompanion)
     {
         DarkMasterMemoryDatabase masterDb = context.MasterDb;
-        EntityMCompanion master = masterDb.EntityMCompanion.Find(userCompanion.CompanionId)!;
-        EntityMCompanionBaseStatus baseStatus = masterDb.EntityMCompanionBaseStatus.Find(master.CompanionBaseStatusId)!;
-        EntityMCompanionStatusCalculation calc = masterDb.EntityMCompanionStatusCalculation.Find(master.CompanionStatusCalculationId)!;
+        EntityMCompanion master = masterDb.EntityMCompanion.FindByKey(userCompanion.CompanionId)!;
+        EntityMCompanionBaseStatus baseStatus = masterDb.EntityMCompanionBaseStatus.FindByKey(master.CompanionBaseStatusId)!;
+        EntityMCompanionStatusCalculation calc = masterDb.EntityMCompanionStatusCalculation.FindByKey(master.CompanionStatusCalculationId)!;
         int level = userCompanion.Level;
 
-        EntityMCompanionSkillLevel? skillLevel = Closest(masterDb.EntityMCompanionSkillLevel, l => l.CompanionLevelLowerLimit, level);
-        EntityMCompanionAbilityLevel? abilityLevel = Closest(masterDb.EntityMCompanionAbilityLevel, l => l.CompanionLevelLowerLimit, level);
+        EntityMCompanionSkillLevel? skillLevel = ClosestLowerLimit(masterDb.EntityMCompanionSkillLevel, l => l.CompanionLevelLowerLimit, level);
+        EntityMCompanionAbilityLevel? abilityLevel = ClosestLowerLimit(masterDb.EntityMCompanionAbilityLevel, l => l.CompanionLevelLowerLimit, level);
         EntityMCompanionAbilityGroup? abilityGroup = masterDb.EntityMCompanionAbilityGroup
             .FirstOrDefault(g => g.CompanionAbilityGroupId == master.CompanionAbilityGroupId && g.SlotNumber == 1);
         if (abilityGroup != null && abilityLevel != null)
@@ -340,22 +340,22 @@ public static class DeckPowerCalculator
         return new CompanionData
         {
             Attribute = master.AttributeType,
-            Attack = baseStatus.Attack + context.Evaluate(calc.AttackNumericalFunctionId, level),
-            Hp = baseStatus.Hp + context.Evaluate(calc.HpNumericalFunctionId, level),
-            Vitality = baseStatus.Vitality + context.Evaluate(calc.VitalityNumericalFunctionId, level),
-            Skill = skillLevel == null ? null : context.Skill(master.SkillId, skillLevel.SkillLevel),
+            Attack = baseStatus.Attack + context.EvaluateFunction(calc.AttackNumericalFunctionId, level),
+            Hp = baseStatus.Hp + context.EvaluateFunction(calc.HpNumericalFunctionId, level),
+            Vitality = baseStatus.Vitality + context.EvaluateFunction(calc.VitalityNumericalFunctionId, level),
+            Skill = skillLevel == null ? null : context.FindSkillPowerData(master.SkillId, skillLevel.SkillLevel),
         };
     }
 
     /// <summary>Adds the ability at the level (nothing when it has none: level 0, or no such ability).</summary>
-    private static void AddAbility(Context context, List<AbilityData> list, int abilityId, int level)
+    private static void AddAbility(MasterLookups context, List<AbilityData> list, int abilityId, int level)
     {
         DarkMasterMemoryDatabase masterDb = context.MasterDb;
-        EntityMAbility? ability = level <= 0 ? null : masterDb.EntityMAbility.Find(abilityId);
+        EntityMAbility? ability = level <= 0 ? null : masterDb.EntityMAbility.FindByKey(abilityId);
         EntityMAbilityLevelGroup? levelGroup = ability == null
             ? null
-            : Closest(masterDb.EntityMAbilityLevelGroup.Where(g => g.AbilityLevelGroupId == ability.AbilityLevelGroupId), g => g.LevelLowerLimit, level);
-        EntityMAbilityDetail? detail = levelGroup == null ? null : masterDb.EntityMAbilityDetail.Find(levelGroup.AbilityDetailId);
+            : ClosestLowerLimit(masterDb.EntityMAbilityLevelGroup.Where(g => g.AbilityLevelGroupId == ability.AbilityLevelGroupId), g => g.LevelLowerLimit, level);
+        EntityMAbilityDetail? detail = levelGroup == null ? null : masterDb.EntityMAbilityDetail.FindByKey(levelGroup.AbilityDetailId);
         if (detail == null)
         {
             return;
@@ -366,7 +366,7 @@ public static class DeckPowerCalculator
             .Where(g => g.AbilityBehaviourGroupId == detail.AbilityBehaviourGroupId)
             .OrderBy(g => g.AbilityBehaviourIndex))
         {
-            EntityMAbilityBehaviour? behaviour = masterDb.EntityMAbilityBehaviour.Find(behaviourGroup.AbilityBehaviourId);
+            EntityMAbilityBehaviour? behaviour = masterDb.EntityMAbilityBehaviour.FindByKey(behaviourGroup.AbilityBehaviourId);
             if (behaviour == null)
             {
                 continue;
@@ -374,7 +374,7 @@ public static class DeckPowerCalculator
 
             if (behaviour.AbilityBehaviourType == AbilityBehaviourType.PASSIVE_SKILL)
             {
-                EntityMAbilityBehaviourActionPassiveSkill? passive = masterDb.EntityMAbilityBehaviourActionPassiveSkill.Find(behaviour.AbilityBehaviourActionId);
+                EntityMAbilityBehaviourActionPassiveSkill? passive = masterDb.EntityMAbilityBehaviourActionPassiveSkill.FindByKey(behaviour.AbilityBehaviourActionId);
                 if (passive != null)
                 {
                     data.Skills.Add(context.SkillOfDetail(passive.SkillDetailId));
@@ -382,13 +382,13 @@ public static class DeckPowerCalculator
             }
             else if (behaviour.AbilityBehaviourType == AbilityBehaviourType.STATUS)
             {
-                EntityMAbilityBehaviourActionStatus? action = masterDb.EntityMAbilityBehaviourActionStatus.Find(behaviour.AbilityBehaviourActionId);
-                EntityMAbilityStatus? status = action == null ? null : masterDb.EntityMAbilityStatus.Find(action.AbilityStatusId);
+                EntityMAbilityBehaviourActionStatus? action = masterDb.EntityMAbilityBehaviourActionStatus.FindByKey(behaviour.AbilityBehaviourActionId);
+                EntityMAbilityStatus? status = action == null ? null : masterDb.EntityMAbilityStatus.FindByKey(action.AbilityStatusId);
                 if (action != null && status != null)
                 {
                     data.Statuses.Add(new AbilityStatus(
                         action.AttributeConditionType, action.ApplyScopeType, action.AbilityBehaviourStatusChangeType, action.AbilityOrganizationConditionType,
-                        new Status(status.Agility, status.Attack, status.CriticalAttackRatioPermil, status.CriticalRatioPermil, status.EvasionRatioPermil, status.Hp, status.Vitality)));
+                        new StatusValues(status.Agility, status.Attack, status.CriticalAttackRatioPermil, status.CriticalRatioPermil, status.EvasionRatioPermil, status.Hp, status.Vitality)));
                 }
             }
         }
@@ -397,35 +397,35 @@ public static class DeckPowerCalculator
     }
 
     /// <summary>The row with the greatest key not above <paramref name="value"/> (the client's "closest lower limit" lookup).</summary>
-    private static T? Closest<T>(IEnumerable<T> rows, Func<T, int> key, int value) where T : class
+    private static T? ClosestLowerLimit<T>(IEnumerable<T> rows, Func<T, int> key, int value) where T : class
         => rows.Where(r => key(r) <= value).OrderByDescending(key).FirstOrDefault();
 
     // ---- the formula ----
 
     /// <summary>The stat power of the actor's costume, weapons, companion and parts (<c>CalculateDeckActorBasePower</c>).</summary>
-    private static void StatPower(Context context, Actor actor)
+    private static void StatPower(MasterLookups context, Actor actor)
     {
-        Status costume = CostumeStatus(actor);
-        actor.HpPower = context.Power(costume.Hp, PowerCalculationConstantValueType.COSTUME_HP_COEFFICIENT);
-        actor.AttackPower = context.Power(costume.Attack, PowerCalculationConstantValueType.COSTUME_ATTACK_COEFFICIENT);
-        actor.VitalityPower = context.Power(costume.Vitality, PowerCalculationConstantValueType.COSTUME_VITALITY_COEFFICIENT);
+        StatusValues costume = CostumeStatus(actor);
+        actor.HpPower = context.StatusPower(costume.Hp, PowerCalculationConstantValueType.COSTUME_HP_COEFFICIENT);
+        actor.AttackPower = context.StatusPower(costume.Attack, PowerCalculationConstantValueType.COSTUME_ATTACK_COEFFICIENT);
+        actor.VitalityPower = context.StatusPower(costume.Vitality, PowerCalculationConstantValueType.COSTUME_VITALITY_COEFFICIENT);
 
         bool isMain = true;
-        foreach (Weapon weapon in new[] { actor.Main }.Concat(actor.Subs))
+        foreach (WeaponData weapon in new[] { actor.MainWeapon }.Concat(actor.SubWeapons))
         {
-            Status status = WeaponStatus(actor, weapon, isMain);
-            actor.HpPower += context.Power(status.Hp, PowerCalculationConstantValueType.WEAPON_HP_COEFFICIENT);
-            actor.AttackPower += context.Power(status.Attack, PowerCalculationConstantValueType.WEAPON_ATTACK_COEFFICIENT);
-            actor.VitalityPower += context.Power(status.Vitality, PowerCalculationConstantValueType.WEAPON_VITALITY_COEFFICIENT);
+            StatusValues status = WeaponStatus(actor, weapon, isMain);
+            actor.HpPower += context.StatusPower(status.Hp, PowerCalculationConstantValueType.WEAPON_HP_COEFFICIENT);
+            actor.AttackPower += context.StatusPower(status.Attack, PowerCalculationConstantValueType.WEAPON_ATTACK_COEFFICIENT);
+            actor.VitalityPower += context.StatusPower(status.Vitality, PowerCalculationConstantValueType.WEAPON_VITALITY_COEFFICIENT);
             isMain = false;
         }
 
         if (actor.Companion != null)
         {
-            Status status = CompanionStatus(actor, actor.Companion);
-            actor.HpPower += context.Power(status.Hp, PowerCalculationConstantValueType.COMPANION_HP_COEFFICIENT);
-            actor.AttackPower += context.Power(status.Attack, PowerCalculationConstantValueType.COMPANION_ATTACK_COEFFICIENT);
-            actor.VitalityPower += context.Power(status.Vitality, PowerCalculationConstantValueType.COMPANION_VITALITY_COEFFICIENT);
+            StatusValues status = CompanionStatus(actor, actor.Companion);
+            actor.HpPower += context.StatusPower(status.Hp, PowerCalculationConstantValueType.COMPANION_HP_COEFFICIENT);
+            actor.AttackPower += context.StatusPower(status.Attack, PowerCalculationConstantValueType.COMPANION_ATTACK_COEFFICIENT);
+            actor.VitalityPower += context.StatusPower(status.Vitality, PowerCalculationConstantValueType.COMPANION_VITALITY_COEFFICIENT);
         }
 
         if (actor.Parts.Count > 0)
@@ -437,16 +437,16 @@ public static class DeckPowerCalculator
         }
     }
 
-    private static Status CostumeStatus(Actor actor)
+    private static StatusValues CostumeStatus(Actor actor)
     {
-        Status baseStatus = actor.CostumeBase;
-        Status result = baseStatus
-            + AbilityDiff(baseStatus, AttributeType.UNKNOWN, AbilityBehaviourStatusOrganizationConditionType.COSTUME, actor.Pool)
-            + Changes(baseStatus, actor.Board)
-            + Changes(baseStatus, actor.LevelBonus)
-            + Changes(baseStatus, actor.CostumeAwaken)
+        StatusValues baseStatus = actor.CostumeBase;
+        StatusValues result = baseStatus
+            + AbilityDiff(baseStatus, AttributeType.UNKNOWN, AbilityBehaviourStatusOrganizationConditionType.COSTUME, actor.StatusesInEffect)
+            + ApplyStatusChanges(baseStatus, actor.Board)
+            + ApplyStatusChanges(baseStatus, actor.LevelBonus)
+            + ApplyStatusChanges(baseStatus, actor.CostumeAwaken)
             + actor.StainedGlass
-            + Changes(baseStatus, actor.LotteryEffect);
+            + ApplyStatusChanges(baseStatus, actor.LotteryEffect);
 
         result = result with
         {
@@ -463,8 +463,8 @@ public static class DeckPowerCalculator
         EntityMCostumeProperAttributeHpBonus? bonus = actor.ProperAttributeBonus;
         if (bonus != null)
         {
-            int extra = actor.Main.Attribute == bonus.CostumeProperAttributeType ? bonus.MainWeaponHpAdditionalValue : 0;
-            extra += actor.Subs.Count(w => w.Attribute == bonus.CostumeProperAttributeType) * bonus.SubWeaponHpAdditionalValue;
+            int extra = actor.MainWeapon.Attribute == bonus.CostumeProperAttributeType ? bonus.MainWeaponHpAdditionalValue : 0;
+            extra += actor.SubWeapons.Count(w => w.Attribute == bonus.CostumeProperAttributeType) * bonus.SubWeaponHpAdditionalValue;
             result = result with { Hp = result.Hp + extra };
         }
 
@@ -472,46 +472,46 @@ public static class DeckPowerCalculator
     }
 
     /// <summary>A weapon not of the costume's type counts half, and a sub weapon half again (rounding toward zero).</summary>
-    private static Status WeaponStatus(Actor actor, Weapon weapon, bool isMain)
+    private static StatusValues WeaponStatus(Actor actor, WeaponData weapon, bool isMain)
     {
         int attack = weapon.Attack;
         int hp = weapon.Hp;
         int vitality = weapon.Vitality;
         if (weapon.Type != actor.Skillful)
         {
-            vitality = Halve(vitality);
-            hp = Halve(hp);
-            attack = Halve(attack);
+            vitality = HalveTowardZero(vitality);
+            hp = HalveTowardZero(hp);
+            attack = HalveTowardZero(attack);
         }
 
         if (!isMain)
         {
-            hp = Halve(hp);
-            vitality = Halve(vitality);
-            attack = Halve(attack);
+            hp = HalveTowardZero(hp);
+            vitality = HalveTowardZero(vitality);
+            attack = HalveTowardZero(attack);
         }
 
-        Status baseStatus = new(0, attack, 0, 0, 0, hp, vitality);
+        StatusValues baseStatus = new(0, attack, 0, 0, 0, hp, vitality);
         return AtLeastOne(baseStatus
-            + AbilityDiff(baseStatus, weapon.Attribute, AbilityBehaviourStatusOrganizationConditionType.WEAPON, actor.Pool)
-            + Changes(baseStatus, weapon.Awaken));
+            + AbilityDiff(baseStatus, weapon.Attribute, AbilityBehaviourStatusOrganizationConditionType.WEAPON, actor.StatusesInEffect)
+            + ApplyStatusChanges(baseStatus, weapon.Awaken));
     }
 
     /// <summary>Weapon and companion stats are at least 1 for attack, HP and vitality (<c>CalculatorStatus.kMin…Value</c>); nothing else counts.</summary>
-    private static Status AtLeastOne(Status status) => new(0, Math.Max(status.Attack, 1), 0, 0, 0, Math.Max(status.Hp, 1), Math.Max(status.Vitality, 1));
+    private static StatusValues AtLeastOne(StatusValues status) => new(0, Math.Max(status.Attack, 1), 0, 0, 0, Math.Max(status.Hp, 1), Math.Max(status.Vitality, 1));
 
-    private static Status CompanionStatus(Actor actor, CompanionData companion)
+    private static StatusValues CompanionStatus(Actor actor, CompanionData companion)
     {
-        Status baseStatus = new(0, companion.Attack, 0, 0, 0, companion.Hp, companion.Vitality);
-        return AtLeastOne(baseStatus + AbilityDiff(baseStatus, companion.Attribute, AbilityBehaviourStatusOrganizationConditionType.COMPANION, actor.Pool));
+        StatusValues baseStatus = new(0, companion.Attack, 0, 0, 0, companion.Hp, companion.Vitality);
+        return AtLeastOne(baseStatus + AbilityDiff(baseStatus, companion.Attribute, AbilityBehaviourStatusOrganizationConditionType.COMPANION, actor.StatusesInEffect));
     }
 
-    private static int Halve(int value) => (value < 0 ? value + 1 : value) >> 1;
+    private static int HalveTowardZero(int value) => (value < 0 ? value + 1 : value) >> 1;
 
     /// <summary>What the abilities that apply here change: the added values, and the multiplying ones as parts per thousand of the base.</summary>
-    private static Status AbilityDiff(Status baseStatus, AttributeType attribute, AbilityBehaviourStatusOrganizationConditionType organization, List<AbilityStatus> pool)
+    private static StatusValues AbilityDiff(StatusValues baseStatus, AttributeType attribute, AbilityBehaviourStatusOrganizationConditionType organization, List<AbilityStatus> pool)
     {
-        List<(StatusCalculationType, Status)> changes = [];
+        List<(StatusCalculationType, StatusValues)> changes = [];
         foreach (AbilityStatus ability in pool)
         {
             bool organizationMatches = (ability.Organization == AbilityBehaviourStatusOrganizationConditionType.ALL
@@ -523,15 +523,15 @@ public static class DeckPowerCalculator
             }
         }
 
-        return Changes(baseStatus, changes);
+        return ApplyStatusChanges(baseStatus, changes);
     }
 
     /// <summary>The added changes plus the multiplying ones applied to the base (parts per thousand, rounding toward zero).</summary>
-    private static Status Changes(Status baseStatus, IEnumerable<(StatusCalculationType Type, Status Value)> changes)
+    private static StatusValues ApplyStatusChanges(StatusValues baseStatus, IEnumerable<(StatusCalculationType Type, StatusValues Value)> changes)
     {
-        Status add = default;
-        Status multiply = default;
-        foreach ((StatusCalculationType type, Status value) in changes)
+        StatusValues add = default;
+        StatusValues multiply = default;
+        foreach ((StatusCalculationType type, StatusValues value) in changes)
         {
             if (type == StatusCalculationType.MULTIPLY)
             {
@@ -543,7 +543,7 @@ public static class DeckPowerCalculator
             }
         }
 
-        return add + baseStatus.Permil(multiply);
+        return add + baseStatus.TimesPermil(multiply);
     }
 
     private static bool AttributeMatches(AttributeType attribute, AttributeConditionType condition)
@@ -569,24 +569,24 @@ public static class DeckPowerCalculator
     /// The power of the parts, as the client adds it up (<c>CalculateDeckPartsStatusPower</c>): each main and sub status
     /// is worked out alone and goes to the total of its own kind: attack for kinds 1 to 5, then HP, then vitality.
     /// </summary>
-    private static (int Hp, int Attack, int Vitality) PartsPower(Context context, List<Part> parts)
+    private static (int Hp, int Attack, int Vitality) PartsPower(MasterLookups context, List<EquippedParts> parts)
     {
         int hp = 0;
         int attack = 0;
         int vitality = 0;
-        foreach (Part part in parts)
+        foreach (EquippedParts part in parts)
         {
-            EntityMPartsStatusMain main = part.Main;
-            Add(main.StatusKindType, main.StatusCalculationType, default(Status).With(main.StatusKindType, context.PartsMainValue(main, part.Parts.Level)));
-            foreach (EntityIUserPartsStatusSub sub in part.Subs)
+            EntityMPartsStatusMain main = part.MainStatus;
+            AddPartsStatusPower(main.StatusKindType, main.StatusCalculationType, default(StatusValues).WithKind(main.StatusKindType, context.PartsMainValue(main, part.Parts.Level)));
+            foreach (EntityIUserPartsStatusSub sub in part.SubStatuses)
             {
-                Add(sub.StatusKindType, sub.StatusCalculationType, default(Status).With(sub.StatusKindType, sub.StatusChangeValue));
+                AddPartsStatusPower(sub.StatusKindType, sub.StatusCalculationType, default(StatusValues).WithKind(sub.StatusKindType, sub.StatusChangeValue));
             }
         }
 
         return (hp, attack, vitality);
 
-        void Add(StatusKindType kind, StatusCalculationType type, Status status)
+        void AddPartsStatusPower(StatusKindType kind, StatusCalculationType type, StatusValues status)
         {
             // Only added and multiplying statuses count (an unknown type has no power anyway).
             int power = PartsStatusPower(context, status, type);
@@ -611,7 +611,7 @@ public static class DeckPowerCalculator
     }
 
     /// <summary>The power of one parts status, added (coefficients) or multiplying (base values), each as parts per thousand.</summary>
-    private static int PartsStatusPower(Context context, Status status, StatusCalculationType type)
+    private static int PartsStatusPower(MasterLookups context, StatusValues status, StatusCalculationType type)
     {
         if (type == StatusCalculationType.UNKNOWN)
         {
@@ -619,17 +619,17 @@ public static class DeckPowerCalculator
         }
 
         bool multiply = type == StatusCalculationType.MULTIPLY;
-        return context.Power(status.Agility, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_AGILITY_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_AGILITY_COEFFICIENT)
-            + context.Power(status.Attack, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_ATTACK_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_ATTACK_COEFFICIENT)
-            + context.Power(status.CriticalAttack, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_CRITICAL_ATTACK_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_CRITICAL_ATTACK_COEFFICIENT)
-            + context.Power(status.CriticalRatio, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_CRITICAL_RATIO_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_CRITICAL_RATIO_COEFFICIENT)
-            + context.Power(status.EvasionRatio, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_EVASION_RATIO_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_EVASION_RATIO_COEFFICIENT)
-            + context.Power(status.Hp, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_HP_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_HP_COEFFICIENT)
-            + context.Power(status.Vitality, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_VITALITY_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_VITALITY_COEFFICIENT);
+        return context.StatusPower(status.Agility, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_AGILITY_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_AGILITY_COEFFICIENT)
+            + context.StatusPower(status.Attack, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_ATTACK_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_ATTACK_COEFFICIENT)
+            + context.StatusPower(status.CriticalAttack, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_CRITICAL_ATTACK_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_CRITICAL_ATTACK_COEFFICIENT)
+            + context.StatusPower(status.CriticalRatio, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_CRITICAL_RATIO_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_CRITICAL_RATIO_COEFFICIENT)
+            + context.StatusPower(status.EvasionRatio, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_EVASION_RATIO_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_EVASION_RATIO_COEFFICIENT)
+            + context.StatusPower(status.Hp, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_HP_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_HP_COEFFICIENT)
+            + context.StatusPower(status.Vitality, multiply ? PowerCalculationConstantValueType.PARTS_MUL_POWER_VITALITY_BASE_VALUE : PowerCalculationConstantValueType.PARTS_ADD_POWER_VITALITY_COEFFICIENT);
     }
 
     /// <summary>The power of every skill and ability of the actor.</summary>
-    private static int SkillPower(Context context, Actor actor, List<Actor> party)
+    private static int SkillPower(MasterLookups context, Actor actor, List<Actor> party)
     {
         int total = 0;
         if (actor.ActiveSkill != null)
@@ -637,7 +637,7 @@ public static class DeckPowerCalculator
             total += SkillPowerOf(context, actor, party, actor.ActiveSkill);
         }
 
-        total += actor.Main.Skills.Sum(s => SkillPowerOf(context, actor, party, s));
+        total += actor.MainWeapon.Skills.Sum(s => SkillPowerOf(context, actor, party, s));
         if (actor.Companion?.Skill != null)
         {
             total += SkillPowerOf(context, actor, party, actor.Companion.Skill);
@@ -648,7 +648,7 @@ public static class DeckPowerCalculator
     }
 
     /// <summary>A skill's base value plus its share of the power of the actor or the party (<c>CalculateStatusReferenceValue</c>).</summary>
-    private static int SkillPowerOf(Context context, Actor owner, List<Actor> party, SkillPowerData skill)
+    private static int SkillPowerOf(MasterLookups context, Actor owner, List<Actor> party, SkillPowerData skill)
     {
         int reference = 0;
         if (skill.ReferenceType is not (PowerCalculationReferenceStatusType.UNKNOWN or PowerCalculationReferenceStatusType.NONE))
@@ -662,7 +662,7 @@ public static class DeckPowerCalculator
                         continue;
                     }
 
-                    if (!AttributeMatches(actor.Main.Attribute, setting.Condition))
+                    if (!AttributeMatches(actor.MainWeapon.Attribute, setting.Condition))
                     {
                         continue;
                     }
@@ -686,18 +686,18 @@ public static class DeckPowerCalculator
 
     // ---- data ----
 
-    private readonly record struct Status(int Agility, int Attack, int CriticalAttack, int CriticalRatio, int EvasionRatio, int Hp, int Vitality)
+    private readonly record struct StatusValues(int Agility, int Attack, int CriticalAttack, int CriticalRatio, int EvasionRatio, int Hp, int Vitality)
     {
-        public static Status operator +(Status a, Status b) => new(
+        public static StatusValues operator +(StatusValues a, StatusValues b) => new(
             a.Agility + b.Agility, a.Attack + b.Attack, a.CriticalAttack + b.CriticalAttack, a.CriticalRatio + b.CriticalRatio,
             a.EvasionRatio + b.EvasionRatio, a.Hp + b.Hp, a.Vitality + b.Vitality);
 
         /// <summary>This status times <paramref name="permil"/> (per kind), parts per thousand, rounding toward zero.</summary>
-        public Status Permil(Status permil) => new(
-            Mul(Agility, permil.Agility), Mul(Attack, permil.Attack), Mul(CriticalAttack, permil.CriticalAttack),
-            Mul(CriticalRatio, permil.CriticalRatio), Mul(EvasionRatio, permil.EvasionRatio), Mul(Hp, permil.Hp), Mul(Vitality, permil.Vitality));
+        public StatusValues TimesPermil(StatusValues permil) => new(
+            MultiplyPermil(Agility, permil.Agility), MultiplyPermil(Attack, permil.Attack), MultiplyPermil(CriticalAttack, permil.CriticalAttack),
+            MultiplyPermil(CriticalRatio, permil.CriticalRatio), MultiplyPermil(EvasionRatio, permil.EvasionRatio), MultiplyPermil(Hp, permil.Hp), MultiplyPermil(Vitality, permil.Vitality));
 
-        public Status With(StatusKindType kind, int value) => kind switch
+        public StatusValues WithKind(StatusKindType kind, int value) => kind switch
         {
             StatusKindType.AGILITY => this with { Agility = Agility + value },
             StatusKindType.ATTACK => this with { Attack = Attack + value },
@@ -709,12 +709,12 @@ public static class DeckPowerCalculator
             _ => this,
         };
 
-        private static int Mul(int value, int permil) => (int)((long)value * permil / 1000);
+        private static int MultiplyPermil(int value, int permil) => (int)((long)value * permil / 1000);
     }
 
     private sealed record AbilityStatus(
         AttributeConditionType Attribute, AbilityBehaviourStatusApplyScopeType Scope, AbilityBehaviourStatusChangeType ChangeType,
-        AbilityBehaviourStatusOrganizationConditionType Organization, Status Value);
+        AbilityBehaviourStatusOrganizationConditionType Organization, StatusValues Value);
 
     private sealed record PowerReference(StatusKindType Kind, AttributeConditionType Condition, int CoefficientPermil);
 
@@ -727,14 +727,14 @@ public static class DeckPowerCalculator
         public List<SkillPowerData> Skills { get; } = [];
     }
 
-    private sealed class Weapon
+    private sealed class WeaponData
     {
         public WeaponType Type;
         public AttributeType Attribute;
         public int Attack;
         public int Hp;
         public int Vitality;
-        public List<(StatusCalculationType Type, Status Value)> Awaken { get; } = [];
+        public List<(StatusCalculationType Type, StatusValues Value)> Awaken { get; } = [];
         public List<AbilityData> Abilities { get; } = [];
         public List<SkillPowerData> Skills { get; } = [];
     }
@@ -748,27 +748,27 @@ public static class DeckPowerCalculator
         public SkillPowerData? Skill;
     }
 
-    private sealed record Part(EntityIUserParts Parts, EntityMPartsStatusMain Main, List<EntityIUserPartsStatusSub> Subs);
+    private sealed record EquippedParts(EntityIUserParts Parts, EntityMPartsStatusMain MainStatus, List<EntityIUserPartsStatusSub> SubStatuses);
 
     private sealed class Actor
     {
         public required EntityIUserCostume Costume;
         public required EntityMCostume CostumeMaster;
         public WeaponType Skillful;
-        public Status CostumeBase;
-        public Weapon Main = null!;
-        public List<Weapon> Subs { get; } = [];
+        public StatusValues CostumeBase;
+        public WeaponData MainWeapon = null!;
+        public List<WeaponData> SubWeapons { get; } = [];
         public CompanionData? Companion;
         public SkillPowerData? ActiveSkill;
         public List<AbilityData> Abilities { get; } = [];
         public List<AbilityStatus> Statuses = [];
-        public List<AbilityStatus> Pool = [];
-        public List<(StatusCalculationType Type, Status Value)> Board = [];
-        public List<(StatusCalculationType Type, Status Value)> LevelBonus = [];
-        public List<(StatusCalculationType Type, Status Value)> CostumeAwaken = [];
-        public List<(StatusCalculationType Type, Status Value)> LotteryEffect = [];
-        public Status StainedGlass;
-        public List<Part> Parts { get; } = [];
+        public List<AbilityStatus> StatusesInEffect = [];
+        public List<(StatusCalculationType Type, StatusValues Value)> Board = [];
+        public List<(StatusCalculationType Type, StatusValues Value)> LevelBonus = [];
+        public List<(StatusCalculationType Type, StatusValues Value)> CostumeAwaken = [];
+        public List<(StatusCalculationType Type, StatusValues Value)> LotteryEffect = [];
+        public StatusValues StainedGlass;
+        public List<EquippedParts> Parts { get; } = [];
         public int HpPower;
         public int AttackPower;
         public int VitalityPower;
@@ -777,12 +777,12 @@ public static class DeckPowerCalculator
     }
 
     /// <summary>The master data lookups the formula needs, indexed once per calculation.</summary>
-    private sealed class Context
+    private sealed class MasterLookups
     {
         private readonly ILookup<int, EntityMNumericalFunctionParameterGroup> _parameters;
         private readonly Dictionary<PowerCalculationConstantValueType, int> _constants;
 
-        public Context(DarkMasterMemoryDatabase masterDb)
+        public MasterLookups(DarkMasterMemoryDatabase masterDb)
         {
             MasterDb = masterDb;
             _parameters = masterDb.EntityMNumericalFunctionParameterGroup.ToLookup(p => p.NumericalFunctionParameterGroupId);
@@ -807,34 +807,34 @@ public static class DeckPowerCalculator
             => int.Parse(MasterDb.EntityMConfig.First(c => c.ConfigKey == key).Value);
 
         /// <summary>The status at <paramref name="level"/>; past the threshold level only part of the growth counts.</summary>
-        public int Growth(int initial, int functionId, int level, int threshold, int overCoefficient)
+        public int StatusAtLevel(int initial, int functionId, int level, int threshold, int overCoefficient)
         {
-            int current = initial + Evaluate(functionId, level);
+            int current = initial + EvaluateFunction(functionId, level);
             if (threshold >= level)
             {
                 return current;
             }
 
-            int atThreshold = initial + Evaluate(functionId, threshold);
+            int atThreshold = initial + EvaluateFunction(functionId, threshold);
             return atThreshold + (int)((long)(current - atThreshold) * overCoefficient / 1000);
         }
 
-        public int Evaluate(int functionId, int value)
+        public int EvaluateFunction(int functionId, int value)
         {
-            EntityMNumericalFunction? function = MasterDb.EntityMNumericalFunction.Find(functionId);
-            return function == null ? 0 : Evaluate(function, value);
+            EntityMNumericalFunction? function = MasterDb.EntityMNumericalFunction.FindByKey(functionId);
+            return function == null ? 0 : EvaluateFunction(function, value);
         }
 
-        private int Evaluate(EntityMNumericalFunction function, int value)
+        private int EvaluateFunction(EntityMNumericalFunction function, int value)
         {
             int[] p = [.. _parameters[function.NumericalFunctionParameterGroupId].OrderBy(x => x.ParameterIndex).Select(x => x.ParameterValue)];
-            return NumericalFunctionHelper.Evaluate(function.NumericalFunctionType, p, value);
+            return NumericalFunctionHelper.EvaluateFunction(function.NumericalFunctionType, p, value);
         }
 
         /// <summary>A parts main status at <paramref name="level"/>: its initial value plus the growth (the main option function steps up to level 14, then adds a last step).</summary>
         public int PartsMainValue(EntityMPartsStatusMain main, int level)
         {
-            EntityMNumericalFunction? function = MasterDb.EntityMNumericalFunction.Find(main.StatusNumericalFunctionId);
+            EntityMNumericalFunction? function = MasterDb.EntityMNumericalFunction.FindByKey(main.StatusNumericalFunctionId);
             if (function == null)
             {
                 return main.StatusChangeInitialValue;
@@ -842,7 +842,7 @@ public static class DeckPowerCalculator
 
             if (function.NumericalFunctionType != NumericalFunctionType.PARTS_MAIN_OPTION)
             {
-                return main.StatusChangeInitialValue + Evaluate(function, level);
+                return main.StatusChangeInitialValue + EvaluateFunction(function, level);
             }
 
             int[] p = [.. _parameters[function.NumericalFunctionParameterGroupId].OrderBy(x => x.ParameterIndex).Select(x => x.ParameterValue)];
@@ -852,12 +852,12 @@ public static class DeckPowerCalculator
         }
 
         /// <summary>The power of a stat value: it times the master coefficient, per thousand.</summary>
-        public int Power(int value, PowerCalculationConstantValueType coefficient)
+        public int StatusPower(int value, PowerCalculationConstantValueType coefficient)
             => (int)((long)value * _constants.GetValueOrDefault(coefficient) / 1000);
 
-        public SkillPowerData Skill(int skillId, int level)
+        public SkillPowerData FindSkillPowerData(int skillId, int level)
         {
-            EntityMSkill? skill = MasterDb.EntityMSkill.Find(skillId);
+            EntityMSkill? skill = MasterDb.EntityMSkill.FindByKey(skillId);
             EntityMSkillLevelGroup? group = skill == null
                 ? null
                 : MasterDb.EntityMSkillLevelGroup.Where(g => g.SkillLevelGroupId == skill.SkillLevelGroupId && g.LevelLowerLimit <= level)
@@ -867,7 +867,7 @@ public static class DeckPowerCalculator
 
         public SkillPowerData SkillOfDetail(int skillDetailId)
         {
-            EntityMSkillDetail? detail = MasterDb.EntityMSkillDetail.Find(skillDetailId);
+            EntityMSkillDetail? detail = MasterDb.EntityMSkillDetail.FindByKey(skillDetailId);
             if (detail == null)
             {
                 return new SkillPowerData(0, PowerCalculationReferenceStatusType.NONE, []);

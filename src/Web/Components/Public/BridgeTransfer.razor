@@ -22,7 +22,7 @@
     {
         <p class="ok">Linked to <strong>@_linked.Value.Name</strong>@(_linked.Value.Level > 0 ? $", level {_linked.Value.Level}" : "").</p>
         <p>Your old transfer code no longer works. Your next one is:</p>
-        <p class="code">@TransferCode.Format(_linked.Value.NewCode)</p>
+        <p class="code">@TransferCode.FormatForDisplay(_linked.Value.NewCode)</p>
         <p class="hint">Write it down: you need it to move this account again. You can always see a new one in Menu → Data Linkage.</p>
         <p><strong>Close this window to continue.</strong> The game signs you in, and any other phone using this account is signed out.</p>
     }
@@ -96,7 +96,7 @@
             return;
         }
 
-        Show(Seed.Link(_token.Token));
+        Show(Seed.LinkSeedSave(_token.Token));
     }
 
     private void Link()
@@ -116,7 +116,7 @@
         LinkResult result = Accounts.LinkTransfer(_token.Token, Code, Password);
         if (result.Outcome is LinkOutcome.BadCode or LinkOutcome.BadPassword)
         {
-            Limiter.Fail(client);
+            Limiter.RecordFailure(client);
         }
 
         Show(result);

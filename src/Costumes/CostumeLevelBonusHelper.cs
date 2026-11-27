@@ -16,7 +16,7 @@ public static class CostumeLevelBonusHelper
     /// Releases the tiers the costume's level has reached since the last release and adds them to its character.
     /// <paramref name="confirmed"/> marks them as already shown to the player (a costume just acquired).
     /// </summary>
-    public static void Release(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb, int costumeId, int level, bool confirmed = false)
+    public static void ReleaseReachedTiers(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb, int costumeId, int level, bool confirmed = false)
     {
         EntityMCostume? costume = masterDb.EntityMCostume.FirstOrDefault(c => c.CostumeId == costumeId);
         if (costume == null || costume.CostumeLevelBonusId == 0)
@@ -35,10 +35,10 @@ public static class CostumeLevelBonusHelper
 
         foreach (EntityMCostumeLevelBonus tier in tiers)
         {
-            Add(CharacterRow(userDb, costume.CharacterId, CalculationType(tier.CostumeLevelBonusType)), tier.CostumeLevelBonusType, tier.EffectValue);
+            AddBonusToRow(GetOrAddCharacterBonusRow(userDb, costume.CharacterId, GetStatusCalculationType(tier.CostumeLevelBonusType)), tier.CostumeLevelBonusType, tier.EffectValue);
         }
-        CharacterRow(userDb, costume.CharacterId, StatusCalculationType.ADD);
-        CharacterRow(userDb, costume.CharacterId, StatusCalculationType.MULTIPLY);
+        GetOrAddCharacterBonusRow(userDb, costume.CharacterId, StatusCalculationType.ADD);
+        GetOrAddCharacterBonusRow(userDb, costume.CharacterId, StatusCalculationType.MULTIPLY);
 
         if (status == null)
         {
@@ -53,7 +53,7 @@ public static class CostumeLevelBonusHelper
     }
 
     /// <summary>The player has seen the costume's released tiers up to <paramref name="level"/>.</summary>
-    public static void Confirm(DarkUserMemoryDatabase userDb, int costumeId, int level)
+    public static void ConfirmSeenTiers(DarkUserMemoryDatabase userDb, int costumeId, int level)
     {
         EntityIUserCostumeLevelBonusReleaseStatus? status = userDb.EntityIUserCostumeLevelBonusReleaseStatus.FirstOrDefault(s => s.CostumeId == costumeId);
         if (status != null)
@@ -62,14 +62,14 @@ public static class CostumeLevelBonusHelper
         }
     }
 
-    private static StatusCalculationType CalculationType(CostumeLevelBonusType type) => type switch
+    private static StatusCalculationType GetStatusCalculationType(CostumeLevelBonusType type) => type switch
     {
         CostumeLevelBonusType.AGILITY_MULTIPLY or CostumeLevelBonusType.ATTACK_MULTIPLY
             or CostumeLevelBonusType.HP_MULTIPLY or CostumeLevelBonusType.VITALITY_MULTIPLY => StatusCalculationType.MULTIPLY,
         _ => StatusCalculationType.ADD
     };
 
-    private static EntityIUserCharacterCostumeLevelBonus CharacterRow(DarkUserMemoryDatabase userDb, int characterId, StatusCalculationType type)
+    private static EntityIUserCharacterCostumeLevelBonus GetOrAddCharacterBonusRow(DarkUserMemoryDatabase userDb, int characterId, StatusCalculationType type)
     {
         EntityIUserCharacterCostumeLevelBonus? row = userDb.EntityIUserCharacterCostumeLevelBonus
             .FirstOrDefault(r => r.CharacterId == characterId && r.StatusCalculationType == type);
@@ -81,7 +81,7 @@ public static class CostumeLevelBonusHelper
         return row;
     }
 
-    private static void Add(EntityIUserCharacterCostumeLevelBonus row, CostumeLevelBonusType type, int value)
+    private static void AddBonusToRow(EntityIUserCharacterCostumeLevelBonus row, CostumeLevelBonusType type, int value)
     {
         switch (type)
         {

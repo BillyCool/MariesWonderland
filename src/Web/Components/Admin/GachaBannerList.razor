@@ -44,7 +44,7 @@
     </HeaderContent>
     <RowTemplate>
         @{
-            (long start, long end) = Editor.Dates(context.GachaId);
+            (long start, long end) = Editor.MasterDates(context.GachaId);
             List<GachaProblem> problems = _problems.GetValueOrDefault(context.GachaId) ?? [];
         }
         <MudTd><span class="mono">@context.GachaId</span> @context.Title</MudTd>
@@ -177,9 +177,9 @@
 
     private async Task Reset(BannerSetup banner)
     {
-        if (await Confirm("Reset the banner", $"Put banner {banner.GachaId} back to the seed and drop every change made to it?", "Reset"))
+        if (await ConfirmWithDialog("Reset the banner", $"Put banner {banner.GachaId} back to the seed and drop every change made to it?", "Reset"))
         {
-            Run(() => { Editor.Reset(banner.GachaId, null, AdminName); Reload(); }, "Back to the seed.");
+            RunWithFeedback(() => { Editor.ResetBanner(banner.GachaId, null, AdminName); Reload(); }, "Back to the seed.");
         }
     }
 
@@ -193,14 +193,14 @@
     private void SavePreset()
     {
         if (_preset == null) return;
-        Run(() => { Editor.SavePreset(_preset.ToProfile(), AdminName); Reload(); }, $"Preset {_preset.Name} saved.");
+        RunWithFeedback(() => { Editor.SavePreset(_preset.ToProfile(), AdminName); Reload(); }, $"Preset {_preset.Name} saved.");
     }
 
     private async Task ResetPreset()
     {
-        if (_preset != null && await Confirm("Reset the preset", $"Put preset {_preset.Name} back to the seed? Every banner using it follows.", "Reset"))
+        if (_preset != null && await ConfirmWithDialog("Reset the preset", $"Put preset {_preset.Name} back to the seed? Every banner using it follows.", "Reset"))
         {
-            Run(() => { Editor.Store.ResetPreset(_preset.Name); Reload(); EditPreset(Editor.Current.Profiles[_preset.Name]); }, "Back to the seed.");
+            RunWithFeedback(() => { Editor.Store.ResetPreset(_preset.Name); Reload(); EditPreset(Editor.Current.Profiles[_preset.Name]); }, "Back to the seed.");
         }
     }
 
@@ -208,14 +208,14 @@
     {
         if (_preset == null) return;
         List<int> ids = [.. _applyTo.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse)];
-        Run(() => { Editor.ApplyPreset(_preset.Name, ids, AdminName); Reload(); }, $"{ids.Count} banners use {_preset.Name}.");
+        RunWithFeedback(() => { Editor.ApplyPreset(_preset.Name, ids, AdminName); Reload(); }, $"{ids.Count} banners use {_preset.Name}.");
     }
 
     private async Task Import()
     {
-        if (await Confirm("Import banners", "Save every banner of the pasted file, replacing what those banners have now?", "Import"))
+        if (await ConfirmWithDialog("Import banners", "Save every banner of the pasted file, replacing what those banners have now?", "Import"))
         {
-            Run(() => { int count = Editor.Import(_json, AdminName); Reload(); Snackbar.Add($"{count} banners imported.", Severity.Success); });
+            RunWithFeedback(() => { int count = Editor.ImportBanners(_json, AdminName); Reload(); Snackbar.Add($"{count} banners imported.", Severity.Success); });
         }
     }
 

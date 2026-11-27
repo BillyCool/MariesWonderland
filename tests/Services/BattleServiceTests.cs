@@ -203,7 +203,7 @@ public class BattleServiceTests
     {
         UserDataStore store = new(TimeProvider.System);
         if (userDb != null)
-            store.Set(UserId, userDb);
+            store.ReplaceUser(UserId, userDb);
 
         return store;
     }

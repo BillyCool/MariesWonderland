@@ -10,7 +10,7 @@ public class BigHuntRewardHelperTests
     {
         BigHuntReward original = new() { PossessionType = 1, PossessionId = 30, Count = 800 };
 
-        List<BigHuntReward> combined = BigHuntRewardHelper.Combine(
+        List<BigHuntReward> combined = BigHuntRewardHelper.CombineSamePossessions(
         [
             original,
             new BigHuntReward { PossessionType = 1, PossessionId = 37, Count = 750 },

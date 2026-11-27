@@ -33,7 +33,7 @@ public class MissionService(UserDataStore store, DarkMasterMemoryDatabase master
         int defeatedWizards = request.PictureBookMeasurableValues?.DefeatWizardCount ?? 0;
         if (defeatedWizards > 0)
         {
-            _missions.Record(userDb, MissionClearConditionType.DEFEAT_WIZARD_COUNT, defeatedWizards, nowMs);
+            _missions.RecordProgress(userDb, MissionClearConditionType.DEFEAT_WIZARD_COUNT, defeatedWizards, nowMs);
         }
 
         RhythmInteractionMeasurableValues? rhythm = request.PictureBookMeasurableValues?.RhythmInteractionMeasurableValues;
@@ -57,7 +57,7 @@ public class MissionService(UserDataStore store, DarkMasterMemoryDatabase master
 
         (List<MissionRewardGrant> received, List<MissionRewardGrant> expired) = _missions.ReceiveRewards(userDb, request.MissionId, nowMs);
         // Rewards can raise levels and the like, and a received mission can unlock others.
-        _missions.Refresh(userDb, nowMs);
+        _missions.RefreshMissions(userDb, nowMs);
 
         ReceiveMissionRewardsResponse response = new();
         response.ReceivedPossession.AddRange(received.Select(ToProto));
@@ -75,7 +75,7 @@ public class MissionService(UserDataStore store, DarkMasterMemoryDatabase master
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 
-        List<MissionRewardGrant> granted = MissionPassHelper.Claim(userDb, _masterDb, request.MissionPassId, nowMs);
+        List<MissionRewardGrant> granted = MissionPassHelper.ClaimPassRewards(userDb, _masterDb, request.MissionPassId, nowMs);
 
         ReceiveMissionPassRewardsResponse response = new();
         response.ReceivedPossession.AddRange(granted.Select(g => new MissionPassReward { PossessionType = (int)g.PossessionType, PossessionId = g.PossessionId, Count = g.Count }));

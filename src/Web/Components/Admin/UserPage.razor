@@ -32,12 +32,12 @@
     <MudSpacer />
     <MudButton Href="@($"/admin/download/user/{UserId}")" Target="_blank" StartIcon="@Icons.Material.Filled.Download" Variant="Variant.Outlined" Size="Size.Small">Export save</MudButton>
 </MudStack>
-<MudText Typo="Typo.body2" Class="mb-4 mono">User @UserId · Player @_detail.PlayerId · Registered @When(_detail.RegisteredAt) · Last login @When(_detail.LastLogin)</MudText>
+<MudText Typo="Typo.body2" Class="mb-4 mono">User @UserId · Player @_detail.PlayerId · Registered @FormatLocalTime(_detail.RegisteredAt) · Last login @FormatLocalTime(_detail.LastLogin)</MudText>
 
 @if (_shownCode != null)
 {
     <MudAlert Severity="Severity.Success" Class="mb-4" ShowCloseIcon="true" CloseIconClicked="() => _shownCode = null">
-        New transfer code (shown once; the old one stopped working): <div class="code-big mt-1">@TransferCode.Format(_shownCode)</div>
+        New transfer code (shown once; the old one stopped working): <div class="code-big mt-1">@TransferCode.FormatForDisplay(_shownCode)</div>
     </MudAlert>
 }
 
@@ -65,9 +65,9 @@
     <MudTabPanel Text="Account and devices">
         <MudText Typo="Typo.h6" Class="mb-2">Transfer</MudText>
         <MudText Typo="Typo.body2" Class="mb-2">
-            Code: @(string.IsNullOrEmpty(_detail.Account?.TransferCodeHash) ? "none issued yet" : $"issued {When(_detail.Account.TransferCodeIssuedAt)}") ·
+            Code: @(string.IsNullOrEmpty(_detail.Account?.TransferCodeHash) ? "none issued yet" : $"issued {FormatLocalTime(_detail.Account.TransferCodeIssuedAt)}") ·
             Password: @(string.IsNullOrEmpty(_detail.Account?.PasswordHash) ? "none" : "set") ·
-            Last transfer: @When(_detail.Account?.LastTransferAt) · Made by: @(_detail.Account?.Origin ?? AccountOrigin.Device)
+            Last transfer: @FormatLocalTime(_detail.Account?.LastTransferAt) · Made by: @(_detail.Account?.Origin ?? AccountOrigin.Device)
         </MudText>
         <MudStack Row="true" Wrap="Wrap.Wrap" Class="mb-4">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="NewCode">New transfer code</MudButton>
@@ -89,7 +89,7 @@
                 }
                 @foreach (UserSession session in _detail.Sessions)
                 {
-                    <tr><td>Session</td><td class="mono">@session.SessionKey[..Math.Min(24, session.SessionKey.Length)]…</td><td>expires @When(session.ExpiresAt)</td></tr>
+                    <tr><td>Session</td><td class="mono">@session.SessionKey[..Math.Min(24, session.SessionKey.Length)]…</td><td>expires @FormatLocalTime(session.ExpiresAt)</td></tr>
                 }
             </tbody>
         </MudSimpleTable>
@@ -110,7 +110,7 @@
         @if (_detail.Account?.BannedAt is DateTime bannedAt)
         {
             <MudText Typo="Typo.body2" Class="mb-2">
-                Banned @When(bannedAt)@(string.IsNullOrEmpty(_detail.Account.BanReason) ? "." : $": {_detail.Account.BanReason}")
+                Banned @FormatLocalTime(bannedAt)@(string.IsNullOrEmpty(_detail.Account.BanReason) ? "." : $": {_detail.Account.BanReason}")
             </MudText>
             <MudButton Variant="Variant.Outlined" Color="Color.Success" OnClick="() => SetBanned(false)">Lift the ban</MudButton>
         }
@@ -135,7 +135,7 @@
         </MudText>
         @if (_detail.Account?.CbtAt is DateTime cbtAt)
         {
-            <MudText Typo="Typo.body2" Class="mb-2">Flagged @When(cbtAt).</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">Flagged @FormatLocalTime(cbtAt).</MudText>
             <MudButton Variant="Variant.Outlined" Color="Color.Success" OnClick="() => SetCbt(false)">Clear the CBT flag</MudButton>
         }
         else
@@ -162,7 +162,7 @@
             <tbody>
                 @foreach ((Models.Entities.EntitySUserGift gift, string name) in _gifts.Take(100))
                 {
-                    <tr><td>@name</td><td>@gift.Count</td><td>@WhenMs(gift.GrantDatetime)</td><td>@WhenMs(gift.ExpirationDatetime)</td></tr>
+                    <tr><td>@name</td><td>@gift.Count</td><td>@FormatLocalTimeMs(gift.GrantDatetime)</td><td>@FormatLocalTimeMs(gift.ExpirationDatetime)</td></tr>
                 }
             </tbody>
         </MudSimpleTable>
@@ -202,7 +202,7 @@
                 @foreach (SavePointInfo point in _savePoints)
                 {
                     <tr>
-                        <td class="mono">@point.Name</td><td>@When(point.SavedAt)</td><td>@(point.Bytes / 1024) KB</td>
+                        <td class="mono">@point.Name</td><td>@FormatLocalTime(point.SavedAt)</td><td>@(point.Bytes / 1024) KB</td>
                         <td><MudButton Size="Size.Small" Color="Color.Warning" OnClick="() => Restore(point.Name)">Restore</MudButton></td>
                     </tr>
                 }
@@ -216,7 +216,7 @@
             <tbody>
                 @foreach (AuditEntry entry in Accounts.RecentAudit(100, UserId.ToString()))
                 {
-                    <tr><td>@When(entry.At)</td><td>@entry.Admin</td><td>@entry.Action</td><td>@entry.Details</td></tr>
+                    <tr><td>@FormatLocalTime(entry.At)</td><td>@entry.Admin</td><td>@entry.Action</td><td>@entry.Details</td></tr>
                 }
             </tbody>
         </MudSimpleTable>
@@ -243,7 +243,7 @@
 
     private void Reload()
     {
-        _detail = UserAdmin.Detail(UserId);
+        _detail = UserAdmin.GetUserDetail(UserId);
         if (_detail == null)
         {
             return;
@@ -251,62 +251,62 @@
         _name = _detail.Name;
         _message = _detail.Message;
         _note = _detail.Account?.Note ?? "";
-        _gifts = UserAdmin.Gifts(UserId);
+        _gifts = UserAdmin.GiftsOf(UserId);
         _savePoints = UserAdmin.SavePointsOf(UserId);
         if (_inventory != null)
         {
-            _inventory = UserAdmin.Inventory(UserId);
+            _inventory = UserAdmin.InventoryOf(UserId);
         }
     }
 
-    private void LoadInventory() => _inventory ??= UserAdmin.Inventory(UserId);
+    private void LoadInventory() => _inventory ??= UserAdmin.InventoryOf(UserId);
 
     private bool InventoryMatches(OwnedItem item)
         => string.IsNullOrWhiteSpace(_inventorySearch) || item.Name.Contains(_inventorySearch, StringComparison.OrdinalIgnoreCase) || item.Id.ToString().Contains(_inventorySearch);
 
-    private void SaveProfile() => Run(() => UserAdmin.SetProfile(UserId, _name.Trim(), _message, AdminName), "Profile saved; the player was signed out.");
+    private void SaveProfile() => RunWithFeedback(() => UserAdmin.SetProfile(UserId, _name.Trim(), _message, AdminName), "Profile saved; the player was signed out.");
 
-    private void SaveNote() => Run(() => UserAdmin.SetNote(UserId, _note.Trim(), AdminName), "Note saved.");
+    private void SaveNote() => RunWithFeedback(() => UserAdmin.SetNote(UserId, _note.Trim(), AdminName), "Note saved.");
 
     private async Task NewCode()
     {
-        if (await Confirm("New transfer code", "The current code stops working. Continue?"))
+        if (await ConfirmWithDialog("New transfer code", "The current code stops working. Continue?"))
         {
-            Run(() => _shownCode = UserAdmin.NewTransferCode(UserId, AdminName));
+            RunWithFeedback(() => _shownCode = UserAdmin.NewTransferCode(UserId, AdminName));
             Reload();
         }
     }
 
     private void ClearPassword()
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
             Accounts.SetPassword(UserId, null);
-            Accounts.Audit(AdminName, "user.clear-password", UserId.ToString());
+            Accounts.WriteAuditEntry(AdminName, "user.clear-password", UserId.ToString());
         }, "Password removed.");
         Reload();
     }
 
     private void SignOut()
     {
-        Run(() => UserAdmin.SignOut(UserId, AdminName), "Signed out.");
+        RunWithFeedback(() => UserAdmin.SignOut(UserId, AdminName), "Signed out.");
         Reload();
     }
 
     private async Task RemoveDevices()
     {
-        if (await Confirm("Remove devices", "Every device of this account is removed: it can only be reached again by a transfer with its code. Continue?"))
+        if (await ConfirmWithDialog("Remove devices", "Every device of this account is removed: it can only be reached again by a transfer with its code. Continue?"))
         {
-            Run(() => UserAdmin.RemoveDevices(UserId, AdminName), "Devices removed.");
+            RunWithFeedback(() => UserAdmin.RemoveDevices(UserId, AdminName), "Devices removed.");
             Reload();
         }
     }
 
     private async Task SetBanned(bool banned)
     {
-        if (!banned || await Confirm("Ban account", "The game shows its ban dialog on the player's next action. They can't play, sign in or transfer until you lift the ban."))
+        if (!banned || await ConfirmWithDialog("Ban account", "The game shows its ban dialog on the player's next action. They can't play, sign in or transfer until you lift the ban."))
         {
-            Run(() => UserAdmin.SetBanned(UserId, banned, _banReason, AdminName), banned ? "Account banned." : "Ban lifted.");
+            RunWithFeedback(() => UserAdmin.SetBanned(UserId, banned, _banReason, AdminName), banned ? "Account banned." : "Ban lifted.");
             _banReason = "";
             Reload();
         }
@@ -314,18 +314,18 @@
 
     private async Task SetCbt(bool cbt)
     {
-        if (!cbt || await Confirm("Flag as CBT", "The game shows its closed-beta dialog on the player's next action. They can't play, sign in or transfer until you clear the flag."))
+        if (!cbt || await ConfirmWithDialog("Flag as CBT", "The game shows its closed-beta dialog on the player's next action. They can't play, sign in or transfer until you clear the flag."))
         {
-            Run(() => UserAdmin.SetCbt(UserId, cbt, AdminName), cbt ? "Account flagged as CBT." : "CBT flag cleared.");
+            RunWithFeedback(() => UserAdmin.SetCbt(UserId, cbt, AdminName), cbt ? "Account flagged as CBT." : "CBT flag cleared.");
             Reload();
         }
     }
 
     private async Task SetDisabled(bool disabled)
     {
-        if (!disabled || await Confirm("Disable account", "The game sends the player to the title on their next action, and they can't sign in or transfer until you enable the account again."))
+        if (!disabled || await ConfirmWithDialog("Disable account", "The game sends the player to the title on their next action, and they can't sign in or transfer until you enable the account again."))
         {
-            Run(() => UserAdmin.SetDisabled(UserId, disabled, AdminName), disabled ? "Account disabled." : "Account enabled.");
+            RunWithFeedback(() => UserAdmin.SetDisabled(UserId, disabled, AdminName), disabled ? "Account disabled." : "Account enabled.");
             Reload();
         }
     }
@@ -346,40 +346,40 @@
     {
         if (Picked(out var s))
         {
-            Run(() => UserAdmin.SendGift(UserId, s.Type, s.Id, s.Count, AdminName), "Sent to the gift box.");
+            RunWithFeedback(() => UserAdmin.SendGift(UserId, s.Type, s.Id, s.Count, AdminName), "Sent to the gift box.");
             Reload();
         }
     }
 
     private async Task GrantNow()
     {
-        if (Picked(out var s) && await Confirm("Grant now", "This writes into the save and signs the player out. A save point is taken first."))
+        if (Picked(out var s) && await ConfirmWithDialog("Grant now", "This writes into the save and signs the player out. A save point is taken first."))
         {
-            Run(() => UserAdmin.GrantNow(UserId, s.Type, s.Id, s.Count, AdminName), "Granted; the player was signed out.");
+            RunWithFeedback(() => UserAdmin.GrantNow(UserId, s.Type, s.Id, s.Count, AdminName), "Granted; the player was signed out.");
             Reload();
         }
     }
 
     private async Task SetCount()
     {
-        if (Picked(out var s) && await Confirm("Set count", $"Set the count to {s.Count}? This signs the player out. A save point is taken first."))
+        if (Picked(out var s) && await ConfirmWithDialog("Set count", $"Set the count to {s.Count}? This signs the player out. A save point is taken first."))
         {
-            Run(() => UserAdmin.SetCount(UserId, s.Type, s.Id, s.Count, AdminName), "Count set; the player was signed out.");
+            RunWithFeedback(() => UserAdmin.SetCount(UserId, s.Type, s.Id, s.Count, AdminName), "Count set; the player was signed out.");
             Reload();
         }
     }
 
     private void TakeSavePoint()
     {
-        Run(() => UserAdmin.Backup(UserId), "Save point taken.");
+        RunWithFeedback(() => UserAdmin.BackupUser(UserId), "Save point taken.");
         Reload();
     }
 
     private async Task Restore(string name)
     {
-        if (await Confirm("Restore save point", $"Put the account back as it was in {name}? Everything since is lost."))
+        if (await ConfirmWithDialog("Restore save point", $"Put the account back as it was in {name}? Everything since is lost."))
         {
-            Run(() => UserAdmin.RestoreSavePoint(name, AdminName), "Restored; the player was signed out.");
+            RunWithFeedback(() => UserAdmin.RestoreSavePoint(name, AdminName), "Restored; the player was signed out.");
             Reload();
         }
     }

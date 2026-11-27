@@ -44,7 +44,7 @@ public class OmikujiServiceTests
     {
         DarkUserMemoryDatabase userDb = new() { UserId = UserId };
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         FakeTimeProvider clock = new(Now);
         return (new OmikujiServiceImpl(store, Master(), SeedTable(), clock), userDb, clock);
     }
@@ -54,7 +54,7 @@ public class OmikujiServiceTests
     {
         (OmikujiServiceImpl service, DarkUserMemoryDatabase userDb, _) = Create();
 
-        OmikujiDrawResponse response = service.Draw(UserId, NewYear2023, new HighRandom());
+        OmikujiDrawResponse response = service.DrawFortune(UserId, NewYear2023, new HighRandom());
 
         Assert.Equal(305, response.OmikujiResultAssetId);
         Assert.Equal(5, response.OmikujiItem.Count);
@@ -69,13 +69,13 @@ public class OmikujiServiceTests
     public void Draw_IsRefused_ASecondTimeTheSameGameDay_AndAllowedAfterTheTurn()
     {
         (OmikujiServiceImpl service, DarkUserMemoryDatabase userDb, FakeTimeProvider clock) = Create();
-        service.Draw(UserId, NewYear2023, new HighRandom());
+        service.DrawFortune(UserId, NewYear2023, new HighRandom());
 
         clock.Advance(TimeSpan.FromHours(19));
-        Assert.Throws<RpcException>(() => service.Draw(UserId, NewYear2023, new HighRandom()));
+        Assert.Throws<RpcException>(() => service.DrawFortune(UserId, NewYear2023, new HighRandom()));
 
         clock.Advance(TimeSpan.FromHours(1));
-        service.Draw(UserId, NewYear2023, new HighRandom());
+        service.DrawFortune(UserId, NewYear2023, new HighRandom());
         Assert.Equal(2, Assert.Single(userDb.EntitySUserOmikuji).DrawCount);
         Assert.Equal(10, userDb.EntitySUserGift.Count);
     }
@@ -85,8 +85,8 @@ public class OmikujiServiceTests
     {
         (OmikujiServiceImpl service, DarkUserMemoryDatabase userDb, _) = Create();
 
-        Assert.Throws<RpcException>(() => service.Draw(UserId, SecondAnniversary, new HighRandom()));
-        Assert.Throws<RpcException>(() => service.Draw(UserId, 99, new HighRandom()));
+        Assert.Throws<RpcException>(() => service.DrawFortune(UserId, SecondAnniversary, new HighRandom()));
+        Assert.Throws<RpcException>(() => service.DrawFortune(UserId, 99, new HighRandom()));
         Assert.Empty(userDb.EntityIUserOmikuji);
         Assert.Empty(userDb.EntitySUserGift);
     }
@@ -97,7 +97,7 @@ public class OmikujiServiceTests
         (OmikujiServiceImpl service, DarkUserMemoryDatabase userDb, _) = Create();
         userDb.EntitySUserOmikuji.Add(new EntitySUserOmikuji { UserId = UserId, OmikujiId = NewYear2023, DrawCount = 6 });
 
-        OmikujiDrawResponse response = service.Draw(UserId, NewYear2023, new HighRandom());
+        OmikujiDrawResponse response = service.DrawFortune(UserId, NewYear2023, new HighRandom());
 
         Assert.Equal(301, response.OmikujiResultAssetId);
         Assert.True(Assert.Single(userDb.EntitySUserOmikuji).HasDrawnMama);
@@ -109,7 +109,7 @@ public class OmikujiServiceTests
         (OmikujiServiceImpl service, DarkUserMemoryDatabase userDb, _) = Create();
         userDb.EntitySUserOmikuji.Add(new EntitySUserOmikuji { UserId = UserId, OmikujiId = NewYear2023, DrawCount = 6, HasDrawnMama = true });
 
-        OmikujiDrawResponse response = service.Draw(UserId, NewYear2023, new HighRandom());
+        OmikujiDrawResponse response = service.DrawFortune(UserId, NewYear2023, new HighRandom());
 
         Assert.Equal(305, response.OmikujiResultAssetId);
     }

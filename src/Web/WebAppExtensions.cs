@@ -108,7 +108,7 @@ public static class WebAppExtensions
         // Downloads the interactive pages link to.
         admin.MapGet("/download/user/{userId:long}", (long userId, UserAdmin users) =>
         {
-            string? json = users.Export(userId);
+            string? json = users.ExportUser(userId);
             return json == null
                 ? Results.NotFound()
                 : Results.File(Encoding.UTF8.GetBytes(json), "application/json", $"user-{userId}.json");
@@ -116,13 +116,13 @@ public static class WebAppExtensions
 
         admin.MapGet("/download/master/{table}", (string table, MasterDraft draft) =>
         {
-            MasterTable? masterTable = MasterTables.Find(table);
+            MasterTable? masterTable = MasterTables.FindByName(table);
             if (masterTable == null)
             {
                 return Results.NotFound();
             }
 
-            IReadOnlyList<object> rows = draft.Rows(masterTable);
+            IReadOnlyList<object> rows = draft.RowsOf(masterTable);
             Array array = Array.CreateInstance(masterTable.RowType, rows.Count);
             for (int i = 0; i < rows.Count; i++)
             {
@@ -172,9 +172,9 @@ public static class WebAppExtensions
 /// <summary>The one-time token for creating the first administrator.</summary>
 public sealed class AdminSetup
 {
-    public string Token { get; } = TransferCode.Random(24);
+    public string Token { get; } = TransferCode.RandomCode(24);
 
-    public bool Check(string? token)
+    public bool IsValidToken(string? token)
         => token != null && System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(token), Encoding.ASCII.GetBytes(Token));
 }
 
@@ -197,22 +197,22 @@ public sealed class AttemptLimiter(TimeProvider timeProvider)
         }
         lock (queue)
         {
-            Trim(queue);
+            DropExpiredAttempts(queue);
             return queue.Count >= MaxFailures;
         }
     }
 
-    public void Fail(string client)
+    public void RecordFailure(string client)
     {
         Queue<DateTime> queue = _failures.GetOrAdd(client, _ => new Queue<DateTime>());
         lock (queue)
         {
-            Trim(queue);
+            DropExpiredAttempts(queue);
             queue.Enqueue(timeProvider.GetUtcNow().UtcDateTime);
         }
     }
 
-    private void Trim(Queue<DateTime> queue)
+    private void DropExpiredAttempts(Queue<DateTime> queue)
     {
         DateTime cutoff = timeProvider.GetUtcNow().UtcDateTime - Window;
         while (queue.Count > 0 && queue.Peek() < cutoff)

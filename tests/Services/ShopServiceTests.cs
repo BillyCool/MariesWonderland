@@ -490,7 +490,7 @@ public class ShopServiceTests
     private static ShopServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb, GameConfig? gameConfig = null, TimeProvider? timeProvider = null)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new ShopServiceImpl(store, masterDb, gameConfig ?? new GameConfig { StaminaMaxCount = 999 }, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), timeProvider ?? TimeProvider.System);
     }
 

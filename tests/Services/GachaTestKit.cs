@@ -30,7 +30,7 @@ internal static class GachaTestKit
     }
 
     /// <summary>The catalogs over a test master database; <paramref name="listPromotions"/> lists its promoted summons (see <see cref="ListedLikeTheirPromotions"/>).</summary>
-    public static GachaCatalogProvider Catalogs(DarkMasterMemoryDatabase db, GachaTable? gachas = null, GeneralPool? pool = null, CostumeWeaponPairs? pairs = null, bool listPromotions = true)
+    public static GachaCatalogProvider CreateCatalogs(DarkMasterMemoryDatabase db, GachaTable? gachas = null, GeneralPool? pool = null, CostumeWeaponPairs? pairs = null, bool listPromotions = true)
         => new(new GachaBanners(listPromotions ? ListedLikeTheirPromotions(gachas ?? GachaTable.Empty, db) : gachas ?? GachaTable.Empty), pool ?? new GeneralPool(), pairs ?? PairsFromShop(db));
 
     /// <summary>
@@ -53,10 +53,10 @@ internal static class GachaTestKit
         return new GachaTable(setups.Values, table.Profiles, table.PhasePresetsByName);
     }
 
-    public static GachaServiceImpl Service(DarkMasterMemoryDatabase masterDb, UserDataStore store, GameConfig? config = null, BoxSummonTable? boxes = null, GachaTable? gachas = null,
+    public static GachaServiceImpl CreateGachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store, GameConfig? config = null, BoxSummonTable? boxes = null, GachaTable? gachas = null,
         GeneralPool? pool = null, TimeProvider? time = null, DevModeOptions? devMode = null, CostumeWeaponPairs? pairs = null)
         => new(masterDb, store, config ?? new GameConfig(), new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), boxes ?? BoxSummonTable.Empty,
-            Catalogs(masterDb, gachas, pool, pairs), time ?? TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
+            CreateCatalogs(masterDb, gachas, pool, pairs), time ?? TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
 
     /// <summary>The general pool the seed file describes (every seeded item out).</summary>
     public static GeneralPool SeededPool()

@@ -301,7 +301,7 @@ public class SideStoryQuestServiceTests
     private static SideStoryQuestServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new SideStoryQuestServiceImpl(store, masterDb);
     }
 

@@ -349,7 +349,7 @@ public class TutorialServiceTests
     private static TutorialServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new TutorialServiceImpl(store, masterDb, new GameConfig { ConsumableItemIdForQuestSkipTicket = SkipTicketId }, TimeProvider.System);
     }
 

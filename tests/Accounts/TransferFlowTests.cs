@@ -19,10 +19,10 @@ public sealed class TransferCodeTests
     [Fact]
     public void New_IsTwelveCharacters_AndNormalizesToItself()
     {
-        string code = TransferCode.New();
+        string code = TransferCode.NewCode();
 
         Assert.Equal(TransferCode.Length, code.Length);
-        Assert.Equal(code, TransferCode.Normalize(code));
+        Assert.Equal(code, TransferCode.NormalizeCode(code));
     }
 
     [Theory]
@@ -30,25 +30,25 @@ public sealed class TransferCodeTests
     [InlineData(" K7QM 2XPA 9FDR ", "K7QM2XPA9FDR")]
     [InlineData("O1IL-0000-0000", "0111" + "00000000")]
     public void Normalize_IsForgivingAboutCaseSpacesAndLookAlikes(string typed, string expected)
-        => Assert.Equal(expected, TransferCode.Normalize(typed));
+        => Assert.Equal(expected, TransferCode.NormalizeCode(typed));
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("K7QM-2XPA")]
     [InlineData("K7QM-2XPA-9FDU")]
-    public void Normalize_RejectsWhatCantBeACode(string? typed) => Assert.Null(TransferCode.Normalize(typed));
+    public void Normalize_RejectsWhatCantBeACode(string? typed) => Assert.Null(TransferCode.NormalizeCode(typed));
 
     [Fact]
-    public void Format_GroupsInFours() => Assert.Equal("K7QM-2XPA-9FDR", TransferCode.Format("K7QM2XPA9FDR"));
+    public void Format_GroupsInFours() => Assert.Equal("K7QM-2XPA-9FDR", TransferCode.FormatForDisplay("K7QM2XPA9FDR"));
 
     [Fact]
     public void PasswordHashing_VerifiesOnlyTheRightPassword()
     {
-        string hash = PasswordHashing.Hash("correct horse");
+        string hash = PasswordHashing.HashPassword("correct horse");
 
-        Assert.True(PasswordHashing.Verify("correct horse", hash));
-        Assert.False(PasswordHashing.Verify("wrong", hash));
+        Assert.True(PasswordHashing.VerifyPassword("correct horse", hash));
+        Assert.False(PasswordHashing.VerifyPassword("wrong", hash));
     }
 }
 
@@ -68,10 +68,10 @@ public sealed class TransferFlowTests : IDisposable
 
     public TransferFlowTests()
     {
-        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.Options($"Data Source={_path}");
+        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.OptionsFor($"Data Source={_path}");
         _createContext = () => new SqliteUserDbContext(options);
         _persistence = new EfUserPersistence(_createContext);
-        _persistence.Migrate();
+        _persistence.MigrateDatabase();
         _store = new UserDataStore(_time, _persistence, NullLogger<UserDataStore>.Instance);
         _accounts = new AccountStore(_createContext, _time);
     }
@@ -105,7 +105,7 @@ public sealed class TransferFlowTests : IDisposable
         // Title screen → Data Transfer on the new phone: a token for the new device, then the page.
         GetBackupTokenResponse token = await Service().GetBackupToken(new GetBackupTokenRequest { Uuid = "new-phone" }, FakeServerCallContext.Anonymous());
         Assert.Equal(BridgeTokenKind.Transfer, _accounts.FindToken(token.BackupToken)!.Kind);
-        LinkResult link = _accounts.LinkTransfer(token.BackupToken, TransferCode.Format(code).ToLowerInvariant(), null);
+        LinkResult link = _accounts.LinkTransfer(token.BackupToken, TransferCode.FormatForDisplay(code).ToLowerInvariant(), null);
         Assert.Equal(LinkOutcome.Linked, link.Outcome);
         Assert.Equal(userId, link.UserId);
 
@@ -119,7 +119,7 @@ public sealed class TransferFlowTests : IDisposable
         // The old code was used up; the page showed the new one.
         Assert.Null(_accounts.FindByCode(code));
         Assert.Equal(userId, _accounts.FindByCode(link.NewCode)!.UserId);
-        Assert.NotNull(_accounts.Find(userId)!.LastTransferAt);
+        Assert.NotNull(_accounts.FindAccount(userId)!.LastTransferAt);
     }
 
     [Fact]
@@ -137,20 +137,20 @@ public sealed class TransferFlowTests : IDisposable
     {
         GetBackupTokenResponse token = await Service().GetBackupToken(new GetBackupTokenRequest { Uuid = "dev-phone" }, FakeServerCallContext.Anonymous());
 
-        LinkResult link = new SeedTransfer(_store, Seeder(), _accounts).Link(token.BackupToken);
+        LinkResult link = new SeedTransfer(_store, Seeder(), _accounts).LinkSeedSave(token.BackupToken);
         TransferUserResponse transfer = await Service().TransferUser(new TransferUserRequest { Uuid = "dev-phone" }, FakeServerCallContext.Anonymous());
 
         Assert.Equal(LinkOutcome.Linked, link.Outcome);
         Assert.Equal(link.UserId, transfer.UserId);
         Assert.True(_store.TryGet(transfer.UserId, out _));
-        Assert.Equal(AccountOrigin.Seed, _accounts.Find(transfer.UserId)!.Origin);
+        Assert.Equal(AccountOrigin.Seed, _accounts.FindAccount(transfer.UserId)!.Origin);
         Assert.Equal(["dev-phone"], _store.DevicesOf(transfer.UserId));
     }
 
     [Fact]
     public void SeedTransfer_WithAnUnknownToken_DoesNothing()
     {
-        LinkResult link = new SeedTransfer(_store, Seeder(), _accounts).Link("not-a-token");
+        LinkResult link = new SeedTransfer(_store, Seeder(), _accounts).LinkSeedSave("not-a-token");
 
         Assert.Equal(LinkOutcome.TokenUnknown, link.Outcome);
     }
@@ -189,7 +189,7 @@ public sealed class TransferFlowTests : IDisposable
 
         for (int i = 0; i < AccountStore.MaxAttemptsPerToken; i++)
         {
-            Assert.Equal(LinkOutcome.BadCode, _accounts.LinkTransfer(token, TransferCode.New(), null).Outcome);
+            Assert.Equal(LinkOutcome.BadCode, _accounts.LinkTransfer(token, TransferCode.NewCode(), null).Outcome);
         }
 
         Assert.Equal(LinkOutcome.TooManyAttempts, _accounts.LinkTransfer(token, code, null).Outcome);
@@ -250,7 +250,7 @@ public sealed class TransferFlowTests : IDisposable
         _accounts.SetBanned(userId, true, "cheating");
 
         AssertBanDialog(await Assert.ThrowsAsync<RpcException>(() => Service().Auth(new AuthUserRequest { Uuid = "phone" }, FakeServerCallContext.Anonymous())));
-        Assert.Equal("cheating", _accounts.Find(userId)!.BanReason);
+        Assert.Equal("cheating", _accounts.FindAccount(userId)!.BanReason);
     }
 
     [Fact]
@@ -280,7 +280,7 @@ public sealed class TransferFlowTests : IDisposable
 
         _accounts.SetBanned(userId, false);
         Assert.Equal(AccountBlock.None, _accounts.BlockOf(userId));
-        Assert.Equal("", _accounts.Find(userId)!.BanReason);
+        Assert.Equal("", _accounts.FindAccount(userId)!.BanReason);
         Assert.Equal(userId, (await Service().Auth(new AuthUserRequest { Uuid = "phone" }, FakeServerCallContext.Anonymous())).UserId);
     }
 
@@ -333,7 +333,7 @@ public sealed class TransferFlowTests : IDisposable
 
         // The administrator makes an empty account and sends its code.
         long invited = _store.CreateUser(_masterDb);
-        _accounts.Ensure(invited, AccountOrigin.Admin, "for Sam");
+        _accounts.EnsureAccount(invited, AccountOrigin.Admin, "for Sam");
         string code = _accounts.IssueTransferCode(invited);
 
         GetBackupTokenResponse token = await Service().GetBackupToken(new GetBackupTokenRequest { Uuid = "sams-phone" }, FakeServerCallContext.Anonymous());
@@ -383,13 +383,13 @@ public sealed class TransferFlowTests : IDisposable
         long originalUserId = parsed.Save.UserId;
         SaveImportService imports = new(_store, _accounts, _createContext, _time);
 
-        string ticket = imports.Submit(parsed, "save.zip", "Sam");
-        Assert.Equal(SaveImportStatus.Pending, imports.Status(ticket)!.Status);
-        long requestId = imports.List().Single().Id;
+        string ticket = imports.SubmitImport(parsed, "save.zip", "Sam");
+        Assert.Equal(SaveImportStatus.Pending, imports.TicketStatus(ticket)!.Status);
+        long requestId = imports.ListRequests().Single().Id;
         (long userId, string code) = imports.Approve(requestId, "admin");
 
-        ImportStatusView first = imports.Status(ticket)!;
-        ImportStatusView second = imports.Status(ticket)!;
+        ImportStatusView first = imports.TicketStatus(ticket)!;
+        ImportStatusView second = imports.TicketStatus(ticket)!;
         Assert.Equal(code, first.TransferCode);
         Assert.Null(second.TransferCode);
         Assert.True(second.CodeShownBefore);
@@ -399,6 +399,6 @@ public sealed class TransferFlowTests : IDisposable
         Assert.All(imported.EntityIUserCostume, c => Assert.Equal(userId, c.UserId));
         Assert.Equal(parsed.PlayerId, imported.EntityIUser.Single().PlayerId);
         Assert.Equal(userId, _accounts.FindByCode(code)!.UserId);
-        Assert.Equal(AccountOrigin.Import, _accounts.Find(userId)!.Origin);
+        Assert.Equal(AccountOrigin.Import, _accounts.FindAccount(userId)!.Origin);
     }
 }

@@ -71,7 +71,7 @@ public class BattleService(UserDataStore store, DarkMasterMemoryDatabase masterD
         int defeatedBosses = arenaBattleId != 0 ? 0 : request.NpcPartyResultInfoList.Sum(DefeatedBosses);
         if (defeatedBosses > 0)
         {
-            _missions.Record(userDb, MissionClearConditionType.DEFEAT_BOSS_COUNT, defeatedBosses, nowMs);
+            _missions.RecordProgress(userDb, MissionClearConditionType.DEFEAT_BOSS_COUNT, defeatedBosses, nowMs);
         }
 
         return Task.FromResult(new FinishWaveResponse());
@@ -83,7 +83,7 @@ public class BattleService(UserDataStore store, DarkMasterMemoryDatabase masterD
     /// </summary>
     private int DefeatedBosses(NpcPartyResultInfo npcParty)
     {
-        EntityMBattleNpcDeck? deck = _masterDb.EntityMBattleNpcDeck.Find(npcParty.NpcId, (DeckType)npcParty.DeckType, npcParty.BattleNpcDeckNumber);
+        EntityMBattleNpcDeck? deck = _masterDb.EntityMBattleNpcDeck.FindByKey(npcParty.NpcId, (DeckType)npcParty.DeckType, npcParty.BattleNpcDeckNumber);
         if (deck == null)
         {
             return 0;
@@ -96,6 +96,6 @@ public class BattleService(UserDataStore store, DarkMasterMemoryDatabase masterD
             return 0;
         }
 
-        return members.Count(uuid => _masterDb.EntityMBattleNpcDeckCharacterType.Find(deck.BattleNpcId, uuid)?.BattleEnemyType == BattleEnemyType.BOSS);
+        return members.Count(uuid => _masterDb.EntityMBattleNpcDeckCharacterType.FindByKey(deck.BattleNpcId, uuid)?.BattleEnemyType == BattleEnemyType.BOSS);
     }
 }

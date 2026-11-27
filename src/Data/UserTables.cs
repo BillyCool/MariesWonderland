@@ -16,9 +16,9 @@ public sealed record UserTable(string Name, PropertyInfo Property, Type RowType)
 /// <summary>Every user table, found once by reflection: the <c>List&lt;T&gt;</c> properties whose rows are user entities.</summary>
 public static class UserTables
 {
-    public static IReadOnlyList<UserTable> All { get; } = Discover();
+    public static IReadOnlyList<UserTable> All { get; } = DiscoverUserTables();
 
-    private static UserTable[] Discover()
+    private static UserTable[] DiscoverUserTables()
     {
         List<UserTable> tables = [];
         foreach (PropertyInfo prop in typeof(DarkUserMemoryDatabase).GetProperties())

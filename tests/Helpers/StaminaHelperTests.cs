@@ -56,7 +56,7 @@ public class StaminaHelperTests
         // 10 points at t=0; 30 minutes at 180 s per point regenerates 10 points.
         EntityIUserStatus status = new() { StaminaMilliValue = 10_000, StaminaUpdateDatetime = 0 };
 
-        StaminaHelper.Consume(status, cost: 5, maxStamina: 50, recoverySecond: 180, nowMs: 30 * 60 * 1000L);
+        StaminaHelper.ConsumeStamina(status, cost: 5, maxStamina: 50, recoverySecond: 180, nowMs: 30 * 60 * 1000L);
 
         Assert.Equal(15_000, status.StaminaMilliValue);
         Assert.Equal(30 * 60 * 1000L, status.StaminaUpdateDatetime);
@@ -67,7 +67,7 @@ public class StaminaHelperTests
     {
         EntityIUserStatus status = new() { StaminaMilliValue = 49_000, StaminaUpdateDatetime = 0 };
 
-        StaminaHelper.Settle(status, maxStamina: 50, recoverySecond: 180, nowMs: 24 * 60 * 60 * 1000L);
+        StaminaHelper.SettleRegeneration(status, maxStamina: 50, recoverySecond: 180, nowMs: 24 * 60 * 60 * 1000L);
 
         Assert.Equal(50_000, status.StaminaMilliValue);
     }
@@ -77,7 +77,7 @@ public class StaminaHelperTests
     {
         EntityIUserStatus status = new() { StaminaMilliValue = 80_000, StaminaUpdateDatetime = 0 };
 
-        StaminaHelper.Consume(status, cost: 10, maxStamina: 50, recoverySecond: 180, nowMs: 60 * 60 * 1000L);
+        StaminaHelper.ConsumeStamina(status, cost: 10, maxStamina: 50, recoverySecond: 180, nowMs: 60 * 60 * 1000L);
 
         Assert.Equal(70_000, status.StaminaMilliValue);
     }
@@ -87,7 +87,7 @@ public class StaminaHelperTests
     {
         EntityIUserStatus status = new() { StaminaMilliValue = 3_000, StaminaUpdateDatetime = 0 };
 
-        StaminaHelper.Consume(status, cost: 10, maxStamina: 50, recoverySecond: 180, nowMs: 0);
+        StaminaHelper.ConsumeStamina(status, cost: 10, maxStamina: 50, recoverySecond: 180, nowMs: 0);
 
         Assert.Equal(0, status.StaminaMilliValue);
     }

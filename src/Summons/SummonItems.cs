@@ -141,7 +141,7 @@ public sealed class SummonItems
     };
 
     /// <summary>Whether a possession (costume, weapon, material or consumable) exists; other kinds aren't checked.</summary>
-    public bool Exists(PossessionType type, int id) => type switch
+    public bool PossessionExists(PossessionType type, int id) => type switch
     {
         PossessionType.COSTUME => Costumes.ContainsKey(id),
         PossessionType.WEAPON => Weapons.ContainsKey(id),

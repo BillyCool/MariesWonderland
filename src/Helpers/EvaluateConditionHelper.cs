@@ -21,12 +21,12 @@ public static class EvaluateConditionHelper
     /// True or false for a supported condition; null when the condition (or one it combines) is of a kind not
     /// supported yet (scene choices…), or the id doesn't exist.
     /// </summary>
-    public static bool? Evaluate(int evaluateConditionId, DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb)
-        => Evaluate(evaluateConditionId, userDb, masterDb, 0);
+    public static bool? EvaluateCondition(int evaluateConditionId, DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb)
+        => EvaluateCondition(evaluateConditionId, userDb, masterDb, 0);
 
-    private static bool? Evaluate(int evaluateConditionId, DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, int depth)
+    private static bool? EvaluateCondition(int evaluateConditionId, DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, int depth)
     {
-        EntityMEvaluateCondition? condition = masterDb.EntityMEvaluateCondition.Find(evaluateConditionId);
+        EntityMEvaluateCondition? condition = masterDb.EntityMEvaluateCondition.FindByKey(evaluateConditionId);
         if (condition == null || depth > MaxDepth)
         {
             return null;
@@ -43,8 +43,8 @@ public static class EvaluateConditionHelper
 
         return (condition.EvaluateConditionFunctionType, condition.EvaluateConditionEvaluateType) switch
         {
-            (EvaluateConditionFunctionType.RECURSION, EvaluateConditionEvaluateType.AND) => Combine(values, all: true, userDb, masterDb, depth),
-            (EvaluateConditionFunctionType.RECURSION, EvaluateConditionEvaluateType.OR) => Combine(values, all: false, userDb, masterDb, depth),
+            (EvaluateConditionFunctionType.RECURSION, EvaluateConditionEvaluateType.AND) => CombineConditions(values, all: true, userDb, masterDb, depth),
+            (EvaluateConditionFunctionType.RECURSION, EvaluateConditionEvaluateType.OR) => CombineConditions(values, all: false, userDb, masterDb, depth),
             (EvaluateConditionFunctionType.QUEST_CLEAR, EvaluateConditionEvaluateType.ID_CONTAIN)
                 => userDb.EntityIUserQuest.Any(q => q.QuestId == values[0] && q.ClearCount > 0),
             (EvaluateConditionFunctionType.MISSION_CLEAR, EvaluateConditionEvaluateType.ID_CONTAIN)
@@ -64,9 +64,9 @@ public static class EvaluateConditionHelper
     /// AND / OR over the conditions listed. A known result decides when it can (any false fails an AND, any true passes
     /// an OR); otherwise an unknown condition makes the whole unknown.
     /// </summary>
-    private static bool? Combine(List<long> conditionIds, bool all, DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, int depth)
+    private static bool? CombineConditions(List<long> conditionIds, bool all, DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, int depth)
     {
-        List<bool?> results = [.. conditionIds.Select(id => Evaluate((int)id, userDb, masterDb, depth + 1))];
+        List<bool?> results = [.. conditionIds.Select(id => EvaluateCondition((int)id, userDb, masterDb, depth + 1))];
         bool decisive = !all;
         if (results.Any(r => r == decisive))
         {

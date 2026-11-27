@@ -74,7 +74,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         int expBefore = userDb.EntityIUserStatus[0].Exp;
         long goldBefore = GoldCount(userDb);
 
-        QuestFinishResult result = engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        QuestFinishResult result = engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
 
         Assert.Equal((int)QuestStateType.CLEARED, userQuest.QuestStateType);
         Assert.Equal(1, userQuest.ClearCount);
@@ -97,18 +97,18 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
             .First();
         int bonusPower = int.Parse(MasterDb.EntityMConfig.Single(c => c.ConfigKey == "QUEST_MISSION_BIG_WIN_BONUS_POWER").Value);
 
-        QuestFinishResult Run(int deckPower, out DarkUserMemoryDatabase userDb)
+        QuestFinishResult FinishWithDeckPower(int deckPower, out DarkUserMemoryDatabase userDb)
         {
             userDb = CreateUser();
             engine.EnsureQuestRows(userDb, quest.QuestId);
             long userId = userDb.EntityIUserStatus[0].UserId;
             userDb.EntityIUserDeck.Add(new EntityIUserDeck { UserId = userId, DeckType = DeckType.QUEST, UserDeckNumber = 1, Power = deckPower });
             userDb.EntitySQuestSession.Add(new EntitySQuestSession { UserId = userId, QuestId = quest.QuestId, UserDeckNumber = 1, UserDeckType = DeckType.QUEST });
-            return engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: []);
+            return engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: []);
         }
 
-        QuestFinishResult weak = Run(quest.RecommendedDeckPower + bonusPower - 1, out DarkUserMemoryDatabase weakUser);
-        QuestFinishResult strong = Run(quest.RecommendedDeckPower + bonusPower, out DarkUserMemoryDatabase strongUser);
+        QuestFinishResult weak = FinishWithDeckPower(quest.RecommendedDeckPower + bonusPower - 1, out DarkUserMemoryDatabase weakUser);
+        QuestFinishResult strong = FinishWithDeckPower(quest.RecommendedDeckPower + bonusPower, out DarkUserMemoryDatabase strongUser);
 
         HashSet<int> unmetWhenWeak = [.. weakUser.EntityIUserQuestMission.Where(m => m.QuestId == quest.QuestId && !m.IsClear).Select(m => m.QuestMissionId)];
         Assert.NotEmpty(unmetWhenWeak);
@@ -144,15 +144,15 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         EntityMQuest quest = FindRewardingQuest();
         DarkUserMemoryDatabase userDb = CreateUser();
         EntityIUserQuest userQuest = engine.EnsureQuestRows(userDb, quest.QuestId);
-        static EntitySBattleDetail[] Waves(params long[] frames) => [.. frames.Select(f => new EntitySBattleDetail { ElapsedFrameCount = f })];
+        static EntitySBattleDetail[] BattleDetailsWithFrames(params long[] frames) => [.. frames.Select(f => new EntitySBattleDetail { ElapsedFrameCount = f })];
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: Waves(2000, 2500, 2300));
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: BattleDetailsWithFrames(2000, 2500, 2300));
         Assert.Equal(6800, userQuest.ShortestClearFrames);
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: Waves(3000, 4000));
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: BattleDetailsWithFrames(3000, 4000));
         Assert.Equal(6800, userQuest.ShortestClearFrames);
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: Waves(3000, 3500));
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs, battles: BattleDetailsWithFrames(3000, 3500));
         Assert.Equal(6500, userQuest.ShortestClearFrames);
     }
 
@@ -164,7 +164,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         DarkUserMemoryDatabase userDb = CreateUser();
         EntityIUserQuest userQuest = engine.EnsureQuestRows(userDb, quest.QuestId);
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
 
         Assert.Equal(0, userQuest.ShortestClearFrames);
     }
@@ -177,10 +177,10 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         DarkUserMemoryDatabase userDb = CreateUser();
         EntityIUserQuest userQuest = engine.EnsureQuestRows(userDb, quest.QuestId);
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
         int expAfterFirst = userDb.EntityIUserStatus[0].Exp;
         long goldAfterFirst = GoldCount(userDb);
-        QuestFinishResult second = engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        QuestFinishResult second = engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
 
         Assert.Empty(second.FirstClearRewards);
         Assert.Empty(second.MissionClearRewards);
@@ -199,7 +199,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         engine.EnsureQuestRows(userDb, quest.QuestId);
         int gemsBefore = userDb.EntityIUserGem[0].FreeGem;
 
-        QuestFinishResult result = engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        QuestFinishResult result = engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
 
         // Every free-gem reward in the result was granted, mission and big-win rewards included.
         int listedGems = result.FirstClearRewards
@@ -226,7 +226,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         int expBefore = userDb.EntityIUserStatus[0].Exp;
         long goldBefore = GoldCount(userDb);
 
-        QuestFinishResult result = engine.Finish(userDb, quest, MainTarget(quest), isWin: !isRetired && !isAnnihilated, NowMs);
+        QuestFinishResult result = engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: !isRetired && !isAnnihilated, NowMs);
 
         Assert.Equal((int)QuestStateType.ACTIVE, userQuest.QuestStateType);
         Assert.Equal(0, userQuest.ClearCount);
@@ -244,10 +244,10 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         EntityMQuest quest = FindRewardingQuest();
         DarkUserMemoryDatabase userDb = CreateUser();
         EntityIUserQuest userQuest = engine.EnsureQuestRows(userDb, quest.QuestId);
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
         QuestEngine.MarkActive(userQuest, NowMs);
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: false, NowMs);
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: false, NowMs);
 
         Assert.Equal((int)QuestStateType.CLEARED, userQuest.QuestStateType);
         Assert.Equal(1, userQuest.ClearCount);
@@ -265,10 +265,10 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         status.Exp = UserLevelThreshold(2) - 1;
         status.StaminaMilliValue = 0;
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
 
         Assert.True(status.Level >= 2);
-        Assert.Equal(MasterDb.EntityMUserLevel.Find(status.Level)!.MaxStamina * 1000, status.StaminaMilliValue);
+        Assert.Equal(MasterDb.EntityMUserLevel.FindByKey(status.Level)!.MaxStamina * 1000, status.StaminaMilliValue);
     }
 
     [Fact]
@@ -285,7 +285,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         (status.Level, status.Exp) = LevelHelper.ApplyExp(MasterDb, LevelHelper.UserExpMapId, maxLevelExp);
         int maxLevel = status.Level;
 
-        engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
 
         Assert.Equal(maxLevelExp, status.Exp);
         Assert.Equal(maxLevel, status.Level);
@@ -302,7 +302,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         QuestEngine.MarkActive(userQuest, NowMs);
         int expBefore = userDb.EntityIUserStatus[0].Exp;
 
-        QuestFinishResult result = engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs, isReplay: true);
+        QuestFinishResult result = engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs, isReplay: true);
 
         Assert.Equal((int)QuestStateType.CLEARED, userQuest.QuestStateType);
         Assert.Equal(1, userQuest.ClearCount);
@@ -312,7 +312,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         Assert.DoesNotContain(userDb.EntityIUserQuestMission, m => m.QuestId == quest.QuestId);
         Assert.Contains(userDb.EntityIUserQuestMission, m => m.QuestId == mainQuestId && m.IsClear);
 
-        QuestFinishResult again = engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs, isReplay: true);
+        QuestFinishResult again = engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs, isReplay: true);
 
         Assert.Empty(again.MissionClearRewards);
         Assert.Empty(again.MissionClearCompleteRewards);
@@ -355,7 +355,7 @@ public class QuestEngineTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         DarkUserMemoryDatabase userDb = CreateUser();
         engine.EnsureQuestRows(userDb, quest.QuestId);
 
-        QuestFinishResult result = engine.Finish(userDb, quest, MainTarget(quest), isWin: true, NowMs);
+        QuestFinishResult result = engine.FinishQuest(userDb, quest, MainTarget(quest), isWin: true, NowMs);
 
         Assert.All(invisibleIds, id => Assert.Contains(userDb.EntityIUserQuestMission, m => m.QuestId == quest.QuestId && m.QuestMissionId == id && m.IsClear));
         Assert.Equal(MasterDb.EntityMQuestMissionGroup.Count(g => g.QuestMissionGroupId == quest.QuestMissionGroupId), result.MissionClearRewards.Count + result.MissionClearCompleteRewards.Count);

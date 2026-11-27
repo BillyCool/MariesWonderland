@@ -124,13 +124,13 @@ public class ExploreService(UserDataStore store, DarkMasterMemoryDatabase master
         userExplore.IsUseExploreTicket = false;
 
         // Recover stamina (capped at the configured maximum), keeping regeneration pending until now
-        StaminaHelper.Settle(status, _masterDb, _gameConfig, nowMs);
+        StaminaHelper.SettleRegeneration(status, _masterDb, _gameConfig, nowMs);
         StaminaHelper.AddStamina(status, staminaReward, _gameConfig, nowMs);
 
         // A level-up refills stamina to the new level's maximum.
         int previousLevel = status.Level;
         (status.Level, status.Exp) = LevelHelper.ApplyExp(_masterDb, LevelHelper.UserExpMapId, status.Exp + expReward);
-        if (status.Level > previousLevel && _masterDb.EntityMUserLevel.Find(status.Level) is { } userLevel)
+        if (status.Level > previousLevel && _masterDb.EntityMUserLevel.FindByKey(status.Level) is { } userLevel)
         {
             StaminaHelper.RefillToMax(status, userLevel.MaxStamina, nowMs);
         }
@@ -161,7 +161,7 @@ public class ExploreService(UserDataStore store, DarkMasterMemoryDatabase master
             foreach (var (materialId, drawCount) in draws)
             {
                 int totalCount = drawCount * stackPerDraw;
-                PossessionHelper.Apply(userDb, PossessionType.MATERIAL, materialId, totalCount, _masterDb, nowMs);
+                PossessionHelper.GrantPossession(userDb, PossessionType.MATERIAL, materialId, totalCount, _masterDb, nowMs);
                 response.ExploreReward.Add(new ExploreReward
                 {
                     PossessionType = (int)PossessionType.MATERIAL,
@@ -182,7 +182,7 @@ public class ExploreService(UserDataStore store, DarkMasterMemoryDatabase master
         };
         if (historyType is GamePlayHistoryType type)
         {
-            PlayHistoryHelper.Add(userDb, type, 1);
+            PlayHistoryHelper.AddToCounter(userDb, type, 1);
         }
         // EXPLORE_SCORE is the score summed over runs since the mission became available.
         _missions.RecordExplore(userDb, MissionClearConditionType.EXPLORE_SCORE, request.ExploreId, request.Score, nowMs);

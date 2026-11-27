@@ -203,7 +203,7 @@ public class PortalCageServiceTests
         masterDb.EntityMGimmick.Add(new EntityMGimmick { GimmickId = 81001001, GimmickType = GimmickType.MAP_ONLY_CAGE_INTERVAL_DROP_ITEM });
         masterDb.EntityMGimmickInterval.Add(new EntityMGimmickInterval { GimmickId = 81001001, MaxValue = 3, IntervalValue = 480 });
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new PortalCageServiceImpl(store, masterDb, new GameConfig { ConsumableItemIdForGold = GoldId }, new FakeTimeProvider(Now));
     }
 }

@@ -935,7 +935,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
             }
         }
 
-        return BigHuntRewardHelper.Combine(rewards);
+        return BigHuntRewardHelper.CombineSamePossessions(rewards);
     }
 
     /// <summary>The game week (Monday 08:00 UTC) containing <paramref name="millis"/>.</summary>

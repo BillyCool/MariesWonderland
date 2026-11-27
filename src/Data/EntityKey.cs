@@ -42,18 +42,18 @@ public static class EntityKey<T>
 
         if (values.Length == 1)
         {
-            return Convert(values[0], Properties[0].PropertyType);
+            return ConvertKeyValue(values[0], Properties[0].PropertyType);
         }
 
         object[] parts = new object[values.Length];
         for (int i = 0; i < parts.Length; i++)
         {
-            parts[i] = Convert(values[i], Properties[i].PropertyType);
+            parts[i] = ConvertKeyValue(values[i], Properties[i].PropertyType);
         }
         return new CompositeKey(parts);
     }
 
-    private static object Convert(object value, Type type)
+    private static object ConvertKeyValue(object value, Type type)
     {
         if (value.GetType() == type)
         {

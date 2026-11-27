@@ -33,7 +33,7 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
 
     private int RewardCount(int passId, int upToLevel, bool isPremium)
     {
-        int groupId = MasterDb.EntityMMissionPass.Find(passId)!.MissionPassRewardGroupId;
+        int groupId = MasterDb.EntityMMissionPass.FindByKey(passId)!.MissionPassRewardGroupId;
         return MasterDb.EntityMMissionPassRewardGroup.Count(r => r.MissionPassRewardGroupId == groupId && r.Level <= upToLevel && r.IsPremium == isPremium);
     }
 
@@ -48,7 +48,7 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
 
         Assert.All(save.EntityIUserMissionPassPoint, p =>
         {
-            int reached = MissionPassHelper.ReachedLevel(MasterDb, MasterDb.EntityMMissionPass.Find(p.MissionPassId)!, p.Point);
+            int reached = MissionPassHelper.ReachedLevel(MasterDb, MasterDb.EntityMMissionPass.FindByKey(p.MissionPassId)!, p.Point);
             Assert.Equal(15, reached);
             Assert.True(p.NoPremiumRewardReceivedLevel <= reached && p.PremiumRewardReceivedLevel <= reached, $"pass {p.MissionPassId}");
         });
@@ -59,8 +59,8 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     {
         (_, DarkUserMemoryDatabase userDb, _) = CreateUser();
 
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 80, MasterDb, NowMs);
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 80, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 80, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 80, MasterDb, NowMs);
 
         Assert.Equal(160, Progress(userDb, FirstPass).Point);
     }
@@ -69,17 +69,17 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     public void Claim_GrantsFreeLevels_ThenPremiumOnesOnceThePassIsBought()
     {
         (_, DarkUserMemoryDatabase userDb, _) = CreateUser();
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 350, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 350, MasterDb, NowMs);
 
-        List<MissionRewardGrant> free = MissionPassHelper.Claim(userDb, MasterDb, FirstPass, NowMs);
+        List<MissionRewardGrant> free = MissionPassHelper.ClaimPassRewards(userDb, MasterDb, FirstPass, NowMs);
         Assert.Equal(RewardCount(FirstPass, 3, isPremium: false), free.Count);
         Assert.Equal(3, Progress(userDb, FirstPass).NoPremiumRewardReceivedLevel);
         Assert.Equal(0, Progress(userDb, FirstPass).PremiumRewardReceivedLevel);
-        Assert.Empty(MissionPassHelper.Claim(userDb, MasterDb, FirstPass, NowMs));
+        Assert.Empty(MissionPassHelper.ClaimPassRewards(userDb, MasterDb, FirstPass, NowMs));
 
         // Buying the premium pass pays out the premium rewards of the levels already reached.
-        PossessionHelper.Apply(userDb, PossessionType.PREMIUM_ITEM, MasterDb.EntityMMissionPass.Find(FirstPass)!.PremiumItemId, 1, MasterDb, NowMs);
-        List<MissionRewardGrant> premium = MissionPassHelper.Claim(userDb, MasterDb, FirstPass, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.PREMIUM_ITEM, MasterDb.EntityMMissionPass.FindByKey(FirstPass)!.PremiumItemId, 1, MasterDb, NowMs);
+        List<MissionRewardGrant> premium = MissionPassHelper.ClaimPassRewards(userDb, MasterDb, FirstPass, NowMs);
         Assert.Equal(RewardCount(FirstPass, 3, isPremium: true), premium.Count);
         Assert.Equal(3, Progress(userDb, FirstPass).PremiumRewardReceivedLevel);
     }
@@ -88,7 +88,7 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     public async Task ReceiveMissionPassRewards_ListsWhatItGranted()
     {
         (UserDataStore store, DarkUserMemoryDatabase userDb, long userId) = CreateUser();
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 1500, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, FirstPass, 1500, MasterDb, NowMs);
         MissionServiceImpl service = new(store, MasterDb, new MissionTracker(MasterDb, new MissionCatalog(MasterDb, MissionFilterTable.Empty)), new FakeTimeProvider(Now));
 
         ReceiveMissionPassRewardsResponse response = await service.ReceiveMissionPassRewards(new ReceiveMissionPassRewardsRequest { MissionPassId = FirstPass }, ContextFor(userId));
@@ -101,8 +101,8 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     public void ClaimRemaining_TakesTheLatestEndedPassFirst()
     {
         (_, DarkUserMemoryDatabase userDb, _) = CreateUser();
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, 10001, 200, MasterDb, NowMs);
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, 10003, 200, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, 10001, 200, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, 10003, 200, MasterDb, NowMs);
 
         Assert.Equal(10003, MissionPassHelper.ClaimRemaining(userDb, MasterDb, NowMs));
         Assert.Equal(10001, MissionPassHelper.ClaimRemaining(userDb, MasterDb, NowMs));
@@ -114,7 +114,7 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     public void ClaimRemaining_SendsTheRewardsToTheGiftBoxInsteadOfTheInventory()
     {
         (_, DarkUserMemoryDatabase userDb, _) = CreateUser();
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, 10003, 200, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, 10003, 200, MasterDb, NowMs);
         int inventoryBefore = userDb.EntityIUserMaterial.Count + userDb.EntityIUserConsumableItem.Count;
 
         MissionPassHelper.ClaimRemaining(userDb, MasterDb, NowMs);
@@ -133,7 +133,7 @@ public class MissionPassTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     public async Task ReceiveMissionPassRemainingReward_ReturnsThePassItClaimed()
     {
         (UserDataStore store, DarkUserMemoryDatabase userDb, long userId) = CreateUser();
-        PossessionHelper.Apply(userDb, PossessionType.MISSION_PASS_POINT, 10003, 300, MasterDb, NowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.MISSION_PASS_POINT, 10003, 300, MasterDb, NowMs);
         RewardServiceImpl service = new(store, MasterDb, new FakeTimeProvider(Now));
 
         Proto.Reward.ReceiveMissionPassRemainingRewardResponse first = await service.ReceiveMissionPassRemainingReward(new Google.Protobuf.WellKnownTypes.Empty(), ContextFor(userId));

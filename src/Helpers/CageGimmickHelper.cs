@@ -74,7 +74,7 @@ public static class CageGimmickHelper
             }
 
             if (gimmick.ReleaseEvaluateConditionId != 0
-                && EvaluateConditionHelper.Evaluate(gimmick.ReleaseEvaluateConditionId, userDb, masterDb) == false)
+                && EvaluateConditionHelper.EvaluateCondition(gimmick.ReleaseEvaluateConditionId, userDb, masterDb) == false)
             {
                 continue;
             }

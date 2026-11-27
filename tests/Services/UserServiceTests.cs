@@ -524,8 +524,8 @@ public class UserServiceTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         userDb.EntityIUserLogin.Add(new EntityIUserLogin { UserId = UserId, TotalLoginCount = 42 });
         userDb.EntityIUserWeaponNote.Add(new EntityIUserWeaponNote { UserId = UserId, WeaponId = 1 });
         userDb.EntityIUserWeaponNote.Add(new EntityIUserWeaponNote { UserId = UserId, WeaponId = 2 });
-        PlayHistoryHelper.Add(userDb, GamePlayHistoryType.CHARACTER_ENHANCEMENTS, 2500);
-        PlayHistoryHelper.Add(userDb, GamePlayHistoryType.WEAPON_ENHANCEMENTS, 20000);
+        PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.CHARACTER_ENHANCEMENTS, 2500);
+        PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.WEAPON_ENHANCEMENTS, 20000);
 
         GamePlayHistory history = PlayHistoryHelper.ForProfile(userDb);
 

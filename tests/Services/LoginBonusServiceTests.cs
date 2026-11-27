@@ -340,17 +340,17 @@ public class LoginBonusServiceTests
         Bonus(masterDb, 24, pages: 1, condition: 4);
         masterDb.EntityMLoginBonusStamp.Add(new EntityMLoginBonusStamp { LoginBonusId = 24, LowerPageNumber = 1, StampNumber = 1, RewardPossessionType = PossessionType.FREE_GEM, RewardCount = 50 });
         masterDb.EntityMComebackCampaign.Add(new EntityMComebackCampaign { ComebackCampaignId = 1, GrantCampaignTermDayCount = 7 });
-        LoginBonusServiceImpl Service(DarkUserMemoryDatabase db) => new(CreateStore(masterDb, db), masterDb, TimeProvider.System);
+        LoginBonusServiceImpl ServiceFor(DarkUserMemoryDatabase db) => new(CreateStore(masterDb, db), masterDb, TimeProvider.System);
 
         DarkUserMemoryDatabase regular = new() { UserId = UserId };
-        await Service(regular).ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
+        await ServiceFor(regular).ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
         Assert.Empty(regular.EntityIUserLoginBonus);
 
         // Back again after finishing the board on an earlier comeback.
         DarkUserMemoryDatabase returning = new() { UserId = UserId };
         returning.EntityIUserComebackCampaign.Add(new EntityIUserComebackCampaign { UserId = UserId, ComebackCampaignId = 1, ComebackDatetime = nowMs - 1000 });
         returning.EntityIUserLoginBonus.Add(new EntityIUserLoginBonus { UserId = UserId, LoginBonusId = 24, CurrentPageNumber = 1, CurrentStampNumber = 1, LatestRewardReceiveDatetime = nowMs - 100L * 86_400_000 });
-        await Service(returning).ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
+        await ServiceFor(returning).ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
 
         Assert.Equal(1, Assert.Single(returning.EntityIUserLoginBonus).CurrentStampNumber);
         Assert.Equal(50, Assert.Single(returning.EntitySUserGift).Count);
@@ -399,7 +399,7 @@ public class LoginBonusServiceTests
     {
         UserDataStore store = new(TimeProvider.System);
         if (userDb is not null)
-            store.Set(UserId, userDb);
+            store.ReplaceUser(UserId, userDb);
 
         return store;
     }

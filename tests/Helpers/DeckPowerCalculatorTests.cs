@@ -34,7 +34,7 @@ public class DeckPowerCalculatorTests(MasterDatabaseFixture fixture) : ServiceTe
         foreach (EntityIUserDeck deck in userDb.EntityIUserDeck.Where(d => d.DeckType is DeckType.QUEST or DeckType.PVP && d.Power > 0))
         {
             List<EntityIUserDeckCharacter> characters = MariesWonderland.Arena.ArenaDecks.DeckCharacters(userDb, deck.DeckType, deck.UserDeckNumber);
-            int[] powers = DeckPowerCalculator.Calculate(userDb, MasterDb, characters);
+            int[] powers = DeckPowerCalculator.CalculateCharacterPowers(userDb, MasterDb, characters);
             for (int i = 0; i < characters.Count; i++)
             {
                 errors.Add(Math.Abs(powers[i] - characters[i].Power) / (double)characters[i].Power);
@@ -57,7 +57,7 @@ public class DeckPowerCalculatorTests(MasterDatabaseFixture fixture) : ServiceTe
         DarkUserMemoryDatabase userDb = LoadSave();
         List<EntityIUserDeckCharacter> characters = MariesWonderland.Arena.ArenaDecks.DeckCharacters(userDb, DeckType.QUEST, deckNumber);
 
-        int[] powers = DeckPowerCalculator.Calculate(userDb, MasterDb, characters);
+        int[] powers = DeckPowerCalculator.CalculateCharacterPowers(userDb, MasterDb, characters);
 
         Assert.Equal(3, characters.Count);
         Assert.Equal(characters.Select(c => c.Power), powers);
@@ -76,7 +76,7 @@ public class DeckPowerCalculatorTests(MasterDatabaseFixture fixture) : ServiceTe
             character.Power = 0;
         }
 
-        DeckPowerCalculator.Refresh(userDb, MasterDb, DeckType.PVP, 1);
+        DeckPowerCalculator.RefreshDeckPower(userDb, MasterDb, DeckType.PVP, 1);
 
         Assert.InRange(deck.Power, stored * 0.95, stored * 1.05);
         Assert.All(characters, c => Assert.True(c.Power > 0));

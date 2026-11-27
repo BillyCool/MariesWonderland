@@ -80,7 +80,7 @@ public class CompanionService(DarkMasterMemoryDatabase masterDb, UserDataStore s
             // Deduct gold cost
             if (category != null)
             {
-                int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, category.EnhancementCostNumericalFunctionId, lvl);
+                int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, category.EnhancementCostNumericalFunctionId, lvl);
 
                 EntityIUserConsumableItem? gold = null;
                 foreach (EntityIUserConsumableItem ci in userDb.EntityIUserConsumableItem)
@@ -123,7 +123,7 @@ public class CompanionService(DarkMasterMemoryDatabase masterDb, UserDataStore s
 
         companion.Level = targetLevel;
 
-        _missions.Record(userDb, MissionClearConditionType.COMPANION_ENHANCE_BY_COUNT, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+        _missions.RecordProgress(userDb, MissionClearConditionType.COMPANION_ENHANCE_BY_COUNT, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
 
         return Task.FromResult(new EnhanceResponse());
     }

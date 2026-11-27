@@ -10,9 +10,9 @@ namespace MariesWonderland.Data;
 /// Uses reflection at startup to discover every user table (<see cref="UserTables"/>). Rows are matched across
 /// snapshots by their primary key (<see cref="EntityKey{T}"/>). Two views of the same delta:
 /// <list type="bullet">
-/// <item>the client diff (<see cref="Delta"/>, <see cref="ClientDiff"/>): client-visible EntityI* tables only, new or
+/// <item>the client diff (<see cref="ClientDelta"/>, <see cref="ClientDiff"/>): client-visible EntityI* tables only, new or
 /// changed rows in <c>UpdateRecordsJson</c> and removed ones in <c>DeleteKeysJson</c>;</item>
-/// <item>the change set (<see cref="Changes"/>): every table, server-only EntityS* included, as row objects for the
+/// <item>the change set (<see cref="BuildChangeSet"/>): every table, server-only EntityS* included, as row objects for the
 /// user database to write.</item>
 /// </list>
 /// </summary>
@@ -23,8 +23,8 @@ public static class UserDataDiffBuilder
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private sealed record Table(
-        UserTable Info,
+    private sealed record TableAccessors(
+        UserTable UserTable,
         Func<DarkUserMemoryDatabase, string> Serialize,
         Func<DarkUserMemoryDatabase, TableSnapshot> Snapshot,
         Func<string, object> Deserialize,
@@ -32,29 +32,29 @@ public static class UserDataDiffBuilder
         Action<DarkUserMemoryDatabase, IEnumerable<string>> ReplaceRows);
 
     // Maps "IUserWeapon" -> accessors for db.EntityIUserWeapon, "SUserGift" -> db.EntitySUserGift, …
-    private static readonly IReadOnlyDictionary<string, Table> AllTables;
-    private static readonly IReadOnlyDictionary<string, Table> ClientTables;
+    private static readonly IReadOnlyDictionary<string, TableAccessors> AllTables;
+    private static readonly IReadOnlyDictionary<string, TableAccessors> ClientTables;
 
     /// <summary>Builds the table-name → accessor maps once via reflection.</summary>
     static UserDataDiffBuilder()
     {
-        Dictionary<string, Table> tables = [];
+        Dictionary<string, TableAccessors> tables = [];
         MethodInfo createTable = typeof(UserDataDiffBuilder).GetMethod(nameof(CreateTable), BindingFlags.NonPublic | BindingFlags.Static)!;
 
         foreach (UserTable info in UserTables.All)
         {
-            tables[info.Name] = (Table)createTable.MakeGenericMethod(info.RowType).Invoke(null, [info])!;
+            tables[info.Name] = (TableAccessors)createTable.MakeGenericMethod(info.RowType).Invoke(null, [info])!;
         }
 
         AllTables = tables;
-        ClientTables = tables.Where(t => t.Value.Info.IsClientVisible).ToDictionary();
+        ClientTables = tables.Where(t => t.Value.UserTable.IsClientVisible).ToDictionary();
     }
 
-    private static Table CreateTable<T>(UserTable info)
+    private static TableAccessors CreateTable<T>(UserTable info)
     {
         Func<DarkUserMemoryDatabase, List<T>> getRows = db => (List<T>)info.Property.GetValue(db)!;
 
-        return new Table(
+        return new TableAccessors(
             info,
             db => JsonSerializer.Serialize(getRows(db), CamelCaseOptions),
             db =>
@@ -62,7 +62,7 @@ public static class UserDataDiffBuilder
                 TableSnapshot snapshot = new();
                 foreach (T row in getRows(db))
                 {
-                    snapshot.Add(EntityKey<T>.Of(row), JsonSerializer.Serialize(row, CamelCaseOptions), row);
+                    snapshot.AddRow(EntityKey<T>.Of(row), JsonSerializer.Serialize(row, CamelCaseOptions), row);
                 }
                 return snapshot;
             },
@@ -82,11 +82,11 @@ public static class UserDataDiffBuilder
     /// rebuilding the rows from the snapshot's JSON. Used to undo a call that failed part-way. Returns the number of
     /// tables put back.
     /// </summary>
-    public static int Restore(DarkUserMemoryDatabase db, Dictionary<string, TableSnapshot> before)
+    public static int RestoreTables(DarkUserMemoryDatabase db, Dictionary<string, TableSnapshot> before)
     {
-        Dictionary<string, TableSnapshot> now = Snapshot(db);
+        Dictionary<string, TableSnapshot> now = SnapshotTables(db);
         int restored = 0;
-        foreach ((string name, Table table) in AllTables)
+        foreach ((string name, TableAccessors table) in AllTables)
         {
             TableSnapshot beforeRows = before.TryGetValue(name, out TableSnapshot? b) ? b : TableSnapshot.Empty;
             TableSnapshot nowRows = now.TryGetValue(name, out TableSnapshot? n) ? n : TableSnapshot.Empty;
@@ -106,12 +106,12 @@ public static class UserDataDiffBuilder
 
     /// <summary>
     /// Captures the current rows of every non-empty user table (server-only ones included).
-    /// Use this before making changes; pass the result to <see cref="Delta"/> or <see cref="Changes"/> after.
+    /// Use this before making changes; pass the result to <see cref="ClientDelta"/> or <see cref="BuildChangeSet"/> after.
     /// </summary>
-    public static Dictionary<string, TableSnapshot> Snapshot(DarkUserMemoryDatabase db)
+    public static Dictionary<string, TableSnapshot> SnapshotTables(DarkUserMemoryDatabase db)
     {
         Dictionary<string, TableSnapshot> snapshot = [];
-        foreach ((string name, Table table) in AllTables)
+        foreach ((string name, TableAccessors table) in AllTables)
         {
             TableSnapshot rows = table.Snapshot(db);
             if (rows.Count > 0)
@@ -127,21 +127,21 @@ public static class UserDataDiffBuilder
     /// Returns "[]" if the table name is not recognised.
     /// </summary>
     public static string SerializeTable(DarkUserMemoryDatabase db, string tableName)
-        => ClientTables.TryGetValue(tableName, out Table? table) ? table.Serialize(db) : "[]";
+        => ClientTables.TryGetValue(tableName, out TableAccessors? table) ? table.Serialize(db) : "[]";
 
     /// <summary>
     /// Computes the client rows that changed since the snapshot, per table. New or changed rows are sent in
     /// <c>UpdateRecordsJson</c>; rows whose key no longer exists are sent in <c>DeleteKeysJson</c>, as their key fields only.
     /// Tables with neither are left out. Against an empty snapshot this is the full user state.
     /// </summary>
-    public static Dictionary<string, DiffData> Delta(Dictionary<string, TableSnapshot> before, DarkUserMemoryDatabase db)
-        => ClientDiff(before, Snapshot(db));
+    public static Dictionary<string, DiffData> ClientDelta(Dictionary<string, TableSnapshot> before, DarkUserMemoryDatabase db)
+        => ClientDiff(before, SnapshotTables(db));
 
-    /// <summary>Like <see cref="Delta"/>, between two snapshots.</summary>
+    /// <summary>Like <see cref="ClientDelta"/>, between two snapshots.</summary>
     public static Dictionary<string, DiffData> ClientDiff(Dictionary<string, TableSnapshot> before, Dictionary<string, TableSnapshot> after)
     {
         Dictionary<string, DiffData> diff = [];
-        foreach ((string name, Table table) in ClientTables)
+        foreach ((string name, TableAccessors table) in ClientTables)
         {
             TableSnapshot afterRows = after.TryGetValue(name, out TableSnapshot? a) ? a : TableSnapshot.Empty;
             TableSnapshot beforeRows = before.TryGetValue(name, out TableSnapshot? b) ? b : TableSnapshot.Empty;
@@ -167,10 +167,10 @@ public static class UserDataDiffBuilder
     /// (key already there before), and removed rows (rebuilt from their earlier JSON). A key that appears twice in a
     /// table counts once (its first row).
     /// </summary>
-    public static UserChangeSet Changes(Dictionary<string, TableSnapshot> before, Dictionary<string, TableSnapshot> after)
+    public static UserChangeSet BuildChangeSet(Dictionary<string, TableSnapshot> before, Dictionary<string, TableSnapshot> after)
     {
         List<TableChange> tables = [];
-        foreach ((string name, Table table) in AllTables)
+        foreach ((string name, TableAccessors table) in AllTables)
         {
             TableSnapshot afterRows = after.TryGetValue(name, out TableSnapshot? a) ? a : TableSnapshot.Empty;
             TableSnapshot beforeRows = before.TryGetValue(name, out TableSnapshot? b) ? b : TableSnapshot.Empty;
@@ -185,7 +185,7 @@ public static class UserDataDiffBuilder
 
             if (added.Count > 0 || modified.Count > 0 || deleted.Count > 0)
             {
-                tables.Add(new TableChange(table.Info, added, modified, deleted));
+                tables.Add(new TableChange(table.UserTable, added, modified, deleted));
             }
         }
         return new UserChangeSet(tables);
@@ -243,7 +243,7 @@ public sealed class TableSnapshot
     /// <summary>Whether both snapshots hold the same rows, with the same content, in the same order.</summary>
     public bool HasSameRowsAs(TableSnapshot other) => RowsJson.SequenceEqual(other.RowsJson);
 
-    public void Add(object key, string json, object? row = null)
+    public void AddRow(object key, string json, object? row = null)
     {
         _rows.Add((key, json, row));
         _byKey.TryAdd(key, json);
@@ -317,7 +317,7 @@ public sealed class TableSnapshot
         => _byKey.Where(entry => !other._byKey.ContainsKey(entry.Key)).Select(entry => entry.Value);
 }
 
-/// <summary>A user's tables before and after a request (<see cref="UserDataDiffBuilder.Snapshot"/>).</summary>
+/// <summary>A user's tables before and after a request (<see cref="UserDataDiffBuilder.SnapshotTables"/>).</summary>
 public sealed record UserChanges(long UserId, Dictionary<string, TableSnapshot> Before, Dictionary<string, TableSnapshot> After);
 
 /// <summary>The rows of one user table that a request added, changed or removed.</summary>

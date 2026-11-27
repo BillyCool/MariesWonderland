@@ -28,7 +28,7 @@ public abstract class AdminPage : ComponentBase
     }
 
     /// <summary>Runs <paramref name="action"/>; shows <paramref name="success"/> or the error.</summary>
-    protected bool Run(Action action, string? success = null)
+    protected bool RunWithFeedback(Action action, string? success = null)
     {
         try
         {
@@ -46,10 +46,10 @@ public abstract class AdminPage : ComponentBase
         }
     }
 
-    protected async Task<bool> Confirm(string title, string message, string yes = "Yes")
+    protected async Task<bool> ConfirmWithDialog(string title, string message, string yes = "Yes")
         => await Dialogs.ShowMessageBoxAsync(title, message, yesText: yes, cancelText: "Cancel") == true;
 
-    protected static string When(DateTime? utc) => utc == null ? "—" : utc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
+    protected static string FormatLocalTime(DateTime? utc) => utc == null ? "—" : utc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
 
-    protected static string WhenMs(long ms) => ms <= 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
+    protected static string FormatLocalTimeMs(long unixMs) => unixMs <= 0 ? "—" : DateTimeOffset.FromUnixTimeMilliseconds(unixMs).LocalDateTime.ToString("yyyy-MM-dd HH:mm:ss");
 }

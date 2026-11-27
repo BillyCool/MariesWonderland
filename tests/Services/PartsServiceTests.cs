@@ -253,7 +253,7 @@ public class PartsServiceTests
     {
         userDb.UserId = UserId;
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new PartsService(masterDb, store, new GameConfig { ConsumableItemIdForGold = GoldItemId }, new EnhanceCampaignHelper(masterDb), new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), TimeProvider.System);
     }
 

@@ -63,14 +63,14 @@ public static class ArenaBots
     public static int PointsAt(int index) => TopPoints - index * PointStep;
 
     /// <summary>The season's bots, top first.</summary>
-    public static List<ArenaEntry> Create(DarkMasterMemoryDatabase masterDb, ArenaSeason season)
+    public static List<ArenaEntry> CreateSeasonBots(DarkMasterMemoryDatabase masterDb, ArenaSeason season)
     {
         StatTables stats = new(masterDb);
         List<ArenaEntry> bots = new(Count);
         for (int index = 0; index < Count; index++)
         {
-            int seed = Seed(season.SeasonId, index);
-            ArenaBotDeck deck = Deck(stats, seed, index);
+            int seed = BotSeed(season.SeasonId, index);
+            ArenaBotDeck deck = GenerateDeck(stats, seed, index);
             ArenaBotCharacter strongest = deck.Characters.OrderByDescending(c => c.Power).First();
             long id = IdBase + index + 1;
             bots.Add(new ArenaEntry
@@ -79,12 +79,12 @@ public static class ArenaBots
                 PlayerId = id,
                 Points = PointsAt(index),
                 PointsChangedAt = season.StartsAt + index,
-                BotName = Name(seed),
+                BotName = BotName(seed),
                 BotSeed = seed,
                 BotFavoriteCostumeId = deck.Characters[0].CostumeId,
                 DefenseDeckPower = deck.Power,
                 DefenseCostumeIds = [.. deck.Characters.Select(c => c.CostumeId)],
-                DefenseAttributeTypes = [.. deck.Characters.Select(c => (int)(masterDb.EntityMWeapon.Find(c.MainWeaponId)?.AttributeType ?? 0))],
+                DefenseAttributeTypes = [.. deck.Characters.Select(c => (int)(masterDb.EntityMWeapon.FindByKey(c.MainWeaponId)?.AttributeType ?? 0))],
                 MostPowerfulCostumeId = strongest.CostumeId,
             });
         }
@@ -92,11 +92,11 @@ public static class ArenaBots
     }
 
     /// <summary>The deck of a bot (from its stored seed and id).</summary>
-    public static ArenaBotDeck Deck(DarkMasterMemoryDatabase masterDb, long botPlayerId, int seed)
-        => Deck(new StatTables(masterDb), seed, (int)(botPlayerId - IdBase - 1));
+    public static ArenaBotDeck BotDeck(DarkMasterMemoryDatabase masterDb, long botPlayerId, int seed)
+        => GenerateDeck(new StatTables(masterDb), seed, (int)(botPlayerId - IdBase - 1));
 
     /// <summary>The bot's deck as the client fields it.</summary>
-    public static List<DeckCharacter> Build(DarkMasterMemoryDatabase masterDb, ArenaBotDeck deck)
+    public static List<DeckCharacter> BuildDeckCharacters(DarkMasterMemoryDatabase masterDb, ArenaBotDeck deck)
     {
         List<DeckCharacter> characters = [];
         foreach (ArenaBotCharacter bot in deck.Characters)
@@ -112,23 +112,23 @@ public static class ArenaBots
                     CharacterLevel = bot.CostumeLevel,
                 },
                 Companion = new CompanionInfo { CompanionId = bot.CompanionId, Level = bot.CompanionLevel },
-                MainWeapon = Weapon(masterDb, bot.MainWeaponId, bot),
+                MainWeapon = BuildWeaponInfo(masterDb, bot.MainWeaponId, bot),
                 Thought = new ThoughtInfo(), // the client reads Thought.ThoughtId without a null check (see ArenaDecks)
             };
-            character.SubWeapon.AddRange(bot.SubWeaponIds.Select(id => Weapon(masterDb, id, bot)));
+            character.SubWeapon.AddRange(bot.SubWeaponIds.Select(id => BuildWeaponInfo(masterDb, id, bot)));
             characters.Add(character);
         }
         return characters;
     }
 
-    private static WeaponInfo Weapon(DarkMasterMemoryDatabase masterDb, int weaponId, ArenaBotCharacter bot)
+    private static WeaponInfo BuildWeaponInfo(DarkMasterMemoryDatabase masterDb, int weaponId, ArenaBotCharacter bot)
     {
         // The client reads WeaponAwakenAbility without a null check, so it is always present (see ArenaDecks.Weapon).
         WeaponInfo info = new()
         {
             WeaponId = weaponId, LimitBreakCount = bot.WeaponLimitBreak, Level = bot.WeaponLevel, WeaponAwakenAbility = new AwakenAbilityInfo(),
         };
-        EntityMWeapon? weapon = masterDb.EntityMWeapon.Find(weaponId);
+        EntityMWeapon? weapon = masterDb.EntityMWeapon.FindByKey(weaponId);
         if (weapon == null)
         {
             return info;
@@ -146,7 +146,7 @@ public static class ArenaBots
     }
 
     /// <summary>A name like "AshenLark" or "AshenLark7" (the client doesn't allow spaces in names).</summary>
-    public static string Name(int seed)
+    public static string BotName(int seed)
     {
         Random random = new(seed);
         string name = $"{NameStarts[random.Next(NameStarts.Length)]}{NameEnds[random.Next(NameEnds.Length)]}";
@@ -154,13 +154,13 @@ public static class ArenaBots
         return number == 0 ? name : $"{name}{random.Next(2, 100)}";
     }
 
-    private static int Seed(int seasonId, int index) => unchecked(seasonId * 10_007 + index * 7_919 + 17);
+    private static int BotSeed(int seasonId, int index) => unchecked(seasonId * 10_007 + index * 7_919 + 17);
 
     /// <summary>
     /// Picks three characters and their gear, then raises one shared progress (levels, limit breaks, skill levels as a
     /// share of each item's maximum) until the force reaches the bot's target, or everything is maxed.
     /// </summary>
-    private static ArenaBotDeck Deck(StatTables stats, int seed, int index)
+    private static ArenaBotDeck GenerateDeck(StatTables stats, int seed, int index)
     {
         double strength = (double)(PointsAt(index) - BottomPoints) / (TopPoints - BottomPoints);
         int target = (int)(BottomForce + strength * (TopForce - BottomForce));
@@ -169,31 +169,31 @@ public static class ArenaBots
         RarityType costumeRarity = strength < 0.2 ? RarityType.S_RARE : RarityType.SS_RARE;
         List<(EntityMCostume Costume, int MainWeaponId, int[] SubWeaponIds, int CompanionId)> picks = [];
         HashSet<int> characters = [];
-        List<EntityMCostume> costumes = stats.Costumes(costumeRarity);
+        List<EntityMCostume> costumes = stats.PlayerCostumesOfRarity(costumeRarity);
         for (int attempt = 0; picks.Count < CharacterCount && attempt < 200; attempt++)
         {
             EntityMCostume costume = costumes[random.Next(costumes.Count)];
-            List<EntityMWeapon> mains = stats.Weapons(costume.SkillfulWeaponType, costumeRarity);
+            List<EntityMWeapon> mains = stats.WeaponsForCostume(costume.SkillfulWeaponType, costumeRarity);
             if (mains.Count == 0 || !characters.Add(costume.CharacterId))
             {
                 continue;
             }
 
             EntityMWeapon main = mains[random.Next(mains.Count)];
-            List<EntityMWeapon> anyWeapon = stats.Weapons(null, costumeRarity);
+            List<EntityMWeapon> anyWeapon = stats.WeaponsForCostume(null, costumeRarity);
             int[] subs = [.. anyWeapon.Where(w => w.WeaponId != main.WeaponId).OrderBy(_ => random.Next()).Take(SubWeaponCount).Select(w => w.WeaponId)];
             picks.Add((costume, main.WeaponId, subs, stats.CompanionIds[random.Next(stats.CompanionIds.Count)]));
         }
 
         double low = 0;
         double high = 1;
-        ArenaBotDeck best = Equip(stats, picks, 1, strength);
+        ArenaBotDeck best = EquipAtProgress(stats, picks, 1, strength);
         if (best.Power > target)
         {
             for (int step = 0; step < 14; step++)
             {
                 double middle = (low + high) / 2;
-                ArenaBotDeck deck = Equip(stats, picks, middle, strength);
+                ArenaBotDeck deck = EquipAtProgress(stats, picks, middle, strength);
                 if (deck.Power >= target)
                 {
                     best = deck;
@@ -208,23 +208,23 @@ public static class ArenaBots
         return best;
     }
 
-    private static ArenaBotDeck Equip(StatTables stats, List<(EntityMCostume Costume, int MainWeaponId, int[] SubWeaponIds, int CompanionId)> picks, double progress, double strength)
+    private static ArenaBotDeck EquipAtProgress(StatTables stats, List<(EntityMCostume Costume, int MainWeaponId, int[] SubWeaponIds, int CompanionId)> picks, double progress, double strength)
     {
         List<ArenaBotCharacter> characters = [];
         foreach ((EntityMCostume costume, int mainWeaponId, int[] subWeaponIds, int companionId) in picks)
         {
             (int costumeLevel, int costumeLimitBreak) = stats.CostumeLevel(costume, progress);
-            int activeSkillLevel = Share(progress, CostumeSkillMaxLevel);
+            int activeSkillLevel = LevelAtProgress(progress, CostumeSkillMaxLevel);
 
-            EntityMWeapon main = stats.Weapon(mainWeaponId);
+            EntityMWeapon main = stats.FindWeapon(mainWeaponId);
             (int weaponLevel, int weaponLimitBreak) = stats.WeaponLevel(main, progress);
-            int skillLevel = Share(progress, stats.WeaponSkillMaxLevel(main, weaponLimitBreak));
-            int abilityLevel = Share(progress, stats.WeaponAbilityMaxLevel(main, weaponLimitBreak));
-            int companionLevel = Share(progress, CompanionMaxLevel);
+            int skillLevel = LevelAtProgress(progress, stats.WeaponSkillMaxLevel(main, weaponLimitBreak));
+            int abilityLevel = LevelAtProgress(progress, stats.WeaponAbilityMaxLevel(main, weaponLimitBreak));
+            int companionLevel = LevelAtProgress(progress, CompanionMaxLevel);
 
             int power = stats.CostumePower(costume, costumeLevel)
                 + stats.WeaponPower(main, weaponLevel)
-                + subWeaponIds.Sum(id => stats.WeaponPower(stats.Weapon(id), weaponLevel))
+                + subWeaponIds.Sum(id => stats.WeaponPower(stats.FindWeapon(id), weaponLevel))
                 + stats.CompanionPower(companionId, companionLevel);
             characters.Add(new ArenaBotCharacter(
                 costume.CostumeId, costumeLimitBreak, costumeLevel, activeSkillLevel,
@@ -235,7 +235,7 @@ public static class ArenaBots
     }
 
     /// <summary>The level at <paramref name="progress"/> of the way to <paramref name="max"/>, at least 1.</summary>
-    private static int Share(double progress, int max) => Math.Max(1, (int)Math.Round(progress * Math.Max(max, 1)));
+    private static int LevelAtProgress(double progress, int max) => Math.Max(1, (int)Math.Round(progress * Math.Max(max, 1)));
 
     /// <summary>The master data a bot needs, indexed once per batch (generating a season's bots evaluates many formulas).</summary>
     private sealed class StatTables
@@ -261,14 +261,14 @@ public static class ArenaBots
         public List<int> CompanionIds { get; }
 
         /// <summary>Player costumes of a rarity (enemy-only costumes are all the lowest rarity and have no active skill).</summary>
-        public List<EntityMCostume> Costumes(RarityType rarity)
+        public List<EntityMCostume> PlayerCostumesOfRarity(RarityType rarity)
         {
             if (!_costumes.TryGetValue(rarity, out List<EntityMCostume>? list))
             {
                 HashSet<int> playable = [.. _masterDb.EntityMCharacter.Select(c => c.CharacterId)];
                 list = [.. _masterDb.EntityMCostume
                     .Where(c => c.RarityType == rarity && c.CostumeActiveSkillGroupId != 0 && playable.Contains(c.CharacterId)
-                        && Weapons(c.SkillfulWeaponType, rarity).Count > 0)
+                        && WeaponsForCostume(c.SkillfulWeaponType, rarity).Count > 0)
                     .OrderBy(c => c.CostumeId)];
                 _costumes[rarity] = list;
             }
@@ -276,7 +276,7 @@ public static class ArenaBots
         }
 
         /// <summary>Weapons (not enhancement material) of a type, or of any type, at the costume's rarity or one above.</summary>
-        public List<EntityMWeapon> Weapons(WeaponType? type, RarityType costumeRarity)
+        public List<EntityMWeapon> WeaponsForCostume(WeaponType? type, RarityType costumeRarity)
         {
             if (!_weapons.TryGetValue((type, costumeRarity), out List<EntityMWeapon>? list))
             {
@@ -290,11 +290,11 @@ public static class ArenaBots
             return list;
         }
 
-        public EntityMWeapon Weapon(int weaponId) => _masterDb.EntityMWeapon.Find(weaponId)!;
+        public EntityMWeapon FindWeapon(int weaponId) => _masterDb.EntityMWeapon.FindByKey(weaponId)!;
 
         public (int Level, int LimitBreak) CostumeLevel(EntityMCostume costume, double progress)
         {
-            int function = _masterDb.EntityMCostumeRarity.Find(costume.RarityType)?.MaxLevelNumericalFunctionId ?? 0;
+            int function = _masterDb.EntityMCostumeRarity.FindByKey(costume.RarityType)?.MaxLevelNumericalFunctionId ?? 0;
             return LevelAndLimitBreak(function, progress);
         }
 
@@ -302,60 +302,60 @@ public static class ArenaBots
             => LevelAndLimitBreak(WeaponHelper.ResolveEnhance(_masterDb, weapon)?.MaxLevelNumericalFunctionId ?? 0, progress);
 
         public int WeaponSkillMaxLevel(EntityMWeapon weapon, int limitBreak)
-            => Evaluate(WeaponHelper.ResolveEnhance(_masterDb, weapon)?.MaxSkillLevelNumericalFunctionId ?? 0, limitBreak);
+            => EvaluateFunction(WeaponHelper.ResolveEnhance(_masterDb, weapon)?.MaxSkillLevelNumericalFunctionId ?? 0, limitBreak);
 
         public int WeaponAbilityMaxLevel(EntityMWeapon weapon, int limitBreak)
-            => Evaluate(WeaponHelper.ResolveEnhance(_masterDb, weapon)?.MaxAbilityLevelNumericalFunctionId ?? 0, limitBreak);
+            => EvaluateFunction(WeaponHelper.ResolveEnhance(_masterDb, weapon)?.MaxAbilityLevelNumericalFunctionId ?? 0, limitBreak);
 
         public int CostumePower(EntityMCostume costume, int level)
         {
-            EntityMCostumeBaseStatus? status = _masterDb.EntityMCostumeBaseStatus.Find(costume.CostumeBaseStatusId);
-            EntityMCostumeStatusCalculation? calc = _masterDb.EntityMCostumeStatusCalculation.Find(costume.CostumeStatusCalculationId);
+            EntityMCostumeBaseStatus? status = _masterDb.EntityMCostumeBaseStatus.FindByKey(costume.CostumeBaseStatusId);
+            EntityMCostumeStatusCalculation? calc = _masterDb.EntityMCostumeStatusCalculation.FindByKey(costume.CostumeStatusCalculationId);
             if (status == null || calc == null)
             {
                 return 0;
             }
 
-            return Power(status.Hp + Evaluate(calc.HpNumericalFunctionId, level), PowerCalculationConstantValueType.COSTUME_HP_COEFFICIENT)
-                + Power(status.Attack + Evaluate(calc.AttackNumericalFunctionId, level), PowerCalculationConstantValueType.COSTUME_ATTACK_COEFFICIENT)
-                + Power(status.Vitality + Evaluate(calc.VitalityNumericalFunctionId, level), PowerCalculationConstantValueType.COSTUME_VITALITY_COEFFICIENT);
+            return StatusPower(status.Hp + EvaluateFunction(calc.HpNumericalFunctionId, level), PowerCalculationConstantValueType.COSTUME_HP_COEFFICIENT)
+                + StatusPower(status.Attack + EvaluateFunction(calc.AttackNumericalFunctionId, level), PowerCalculationConstantValueType.COSTUME_ATTACK_COEFFICIENT)
+                + StatusPower(status.Vitality + EvaluateFunction(calc.VitalityNumericalFunctionId, level), PowerCalculationConstantValueType.COSTUME_VITALITY_COEFFICIENT);
         }
 
         public int WeaponPower(EntityMWeapon weapon, int level)
         {
-            EntityMWeaponBaseStatus? status = _masterDb.EntityMWeaponBaseStatus.Find(weapon.WeaponBaseStatusId);
-            EntityMWeaponStatusCalculation? calc = _masterDb.EntityMWeaponStatusCalculation.Find(weapon.WeaponStatusCalculationId);
+            EntityMWeaponBaseStatus? status = _masterDb.EntityMWeaponBaseStatus.FindByKey(weapon.WeaponBaseStatusId);
+            EntityMWeaponStatusCalculation? calc = _masterDb.EntityMWeaponStatusCalculation.FindByKey(weapon.WeaponStatusCalculationId);
             if (status == null || calc == null)
             {
                 return 0;
             }
 
-            return Power(status.Hp + Evaluate(calc.HpNumericalFunctionId, level), PowerCalculationConstantValueType.WEAPON_HP_COEFFICIENT)
-                + Power(status.Attack + Evaluate(calc.AttackNumericalFunctionId, level), PowerCalculationConstantValueType.WEAPON_ATTACK_COEFFICIENT)
-                + Power(status.Vitality + Evaluate(calc.VitalityNumericalFunctionId, level), PowerCalculationConstantValueType.WEAPON_VITALITY_COEFFICIENT);
+            return StatusPower(status.Hp + EvaluateFunction(calc.HpNumericalFunctionId, level), PowerCalculationConstantValueType.WEAPON_HP_COEFFICIENT)
+                + StatusPower(status.Attack + EvaluateFunction(calc.AttackNumericalFunctionId, level), PowerCalculationConstantValueType.WEAPON_ATTACK_COEFFICIENT)
+                + StatusPower(status.Vitality + EvaluateFunction(calc.VitalityNumericalFunctionId, level), PowerCalculationConstantValueType.WEAPON_VITALITY_COEFFICIENT);
         }
 
         public int CompanionPower(int companionId, int level)
         {
-            EntityMCompanion? companion = _masterDb.EntityMCompanion.Find(companionId);
-            EntityMCompanionBaseStatus? status = companion == null ? null : _masterDb.EntityMCompanionBaseStatus.Find(companion.CompanionBaseStatusId);
-            EntityMCompanionStatusCalculation? calc = companion == null ? null : _masterDb.EntityMCompanionStatusCalculation.Find(companion.CompanionStatusCalculationId);
+            EntityMCompanion? companion = _masterDb.EntityMCompanion.FindByKey(companionId);
+            EntityMCompanionBaseStatus? status = companion == null ? null : _masterDb.EntityMCompanionBaseStatus.FindByKey(companion.CompanionBaseStatusId);
+            EntityMCompanionStatusCalculation? calc = companion == null ? null : _masterDb.EntityMCompanionStatusCalculation.FindByKey(companion.CompanionStatusCalculationId);
             if (status == null || calc == null)
             {
                 return 0;
             }
 
-            return Power(status.Hp + Evaluate(calc.HpNumericalFunctionId, level), PowerCalculationConstantValueType.COMPANION_HP_COEFFICIENT)
-                + Power(status.Attack + Evaluate(calc.AttackNumericalFunctionId, level), PowerCalculationConstantValueType.COMPANION_ATTACK_COEFFICIENT)
-                + Power(status.Vitality + Evaluate(calc.VitalityNumericalFunctionId, level), PowerCalculationConstantValueType.COMPANION_VITALITY_COEFFICIENT);
+            return StatusPower(status.Hp + EvaluateFunction(calc.HpNumericalFunctionId, level), PowerCalculationConstantValueType.COMPANION_HP_COEFFICIENT)
+                + StatusPower(status.Attack + EvaluateFunction(calc.AttackNumericalFunctionId, level), PowerCalculationConstantValueType.COMPANION_ATTACK_COEFFICIENT)
+                + StatusPower(status.Vitality + EvaluateFunction(calc.VitalityNumericalFunctionId, level), PowerCalculationConstantValueType.COMPANION_VITALITY_COEFFICIENT);
         }
 
         /// <summary>The level at <paramref name="progress"/> of the fully limit-broken maximum, and the fewest limit breaks that allow it.</summary>
         private (int Level, int LimitBreak) LevelAndLimitBreak(int maxLevelFunctionId, double progress)
         {
-            int level = Share(progress, Evaluate(maxLevelFunctionId, MaxLimitBreak));
+            int level = LevelAtProgress(progress, EvaluateFunction(maxLevelFunctionId, MaxLimitBreak));
             int limitBreak = 0;
-            while (limitBreak < MaxLimitBreak && Evaluate(maxLevelFunctionId, limitBreak) < level)
+            while (limitBreak < MaxLimitBreak && EvaluateFunction(maxLevelFunctionId, limitBreak) < level)
             {
                 limitBreak++;
             }
@@ -363,11 +363,11 @@ public static class ArenaBots
         }
 
         /// <summary><c>PowerServal.calcStatusPower</c>: the stat times a per-mille coefficient.</summary>
-        private int Power(int stat, PowerCalculationConstantValueType coefficient)
+        private int StatusPower(int stat, PowerCalculationConstantValueType coefficient)
             => (int)((long)stat * _coefficients.GetValueOrDefault(coefficient) / 1000);
 
-        /// <summary>Same as <see cref="NumericalFunctionHelper.Evaluate"/>, from the indexed tables.</summary>
-        private int Evaluate(int functionId, int value)
+        /// <summary>Same as <see cref="NumericalFunctionHelper.EvaluateFunction"/>, from the indexed tables.</summary>
+        private int EvaluateFunction(int functionId, int value)
         {
             if (!_functions.TryGetValue(functionId, out EntityMNumericalFunction? function))
             {
@@ -375,7 +375,7 @@ public static class ArenaBots
             }
 
             int[] p = [.. _parameters[function.NumericalFunctionParameterGroupId].OrderBy(x => x.ParameterIndex).Select(x => x.ParameterValue)];
-            return NumericalFunctionHelper.Evaluate(function.NumericalFunctionType, p, value);
+            return NumericalFunctionHelper.EvaluateFunction(function.NumericalFunctionType, p, value);
         }
     }
 }

@@ -668,7 +668,7 @@ public class CostumeServiceTests
     {
         userDb.UserId = UserId;
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new CostumeServiceImpl(
             masterDb,
             store,

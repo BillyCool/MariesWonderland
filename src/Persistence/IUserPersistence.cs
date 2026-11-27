@@ -41,7 +41,7 @@ public interface IUserPersistence
     void SaveDevice(string uuid, long userId);
 
     /// <summary>Every device id and its user.</summary>
-    IReadOnlyDictionary<string, long> Devices();
+    IReadOnlyDictionary<string, long> AllDevices();
 
     /// <summary>The device ids of one user.</summary>
     IReadOnlyList<string> DevicesOf(long userId);
@@ -60,7 +60,7 @@ public interface IUserPersistence
     /// <summary>Saves a new session and drops the ones expired by <paramref name="now"/>.</summary>
     void SaveSession(UserSession session, DateTime now);
 
-    IReadOnlyList<UserSession> Sessions();
+    IReadOnlyList<UserSession> AllSessions();
 
     IReadOnlyDictionary<string, int> SharedPrizeClaims();
 

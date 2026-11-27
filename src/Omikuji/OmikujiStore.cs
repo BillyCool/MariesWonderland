@@ -20,15 +20,15 @@ public sealed class OmikujiTable
 
     public OmikujiTable(IEnumerable<EntitySOmikuji> events, IEnumerable<EntitySOmikujiFortune> fortunes)
     {
-        Apply(events, fortunes);
+        ReplaceEvents(events, fortunes);
     }
 
     public IReadOnlyDictionary<int, OmikujiEvent> Events => _events;
 
-    public OmikujiEvent? Find(int omikujiId) => _events.GetValueOrDefault(omikujiId);
+    public OmikujiEvent? FindEvent(int omikujiId) => _events.GetValueOrDefault(omikujiId);
 
     /// <summary>Replaces the events. An event without fortunes is left out.</summary>
-    public void Apply(IEnumerable<EntitySOmikuji> events, IEnumerable<EntitySOmikujiFortune> fortunes)
+    public void ReplaceEvents(IEnumerable<EntitySOmikuji> events, IEnumerable<EntitySOmikujiFortune> fortunes)
     {
         ILookup<int, EntitySOmikujiFortune> byEvent = fortunes.ToLookup(f => f.OmikujiId);
         _events = events
@@ -56,7 +56,7 @@ public sealed class OmikujiStore(Func<UserDbContext> createContext, OmikujiTable
     public OmikujiTable Table => table;
 
     /// <summary>Reads the seed, inserts the events and fortunes that have no row and reloads the live table.</summary>
-    public void Seed(string path)
+    public void SeedFromFile(string path)
     {
         lock (_lock)
         {
@@ -70,16 +70,16 @@ public sealed class OmikujiStore(Func<UserDbContext> createContext, OmikujiTable
             db.OmikujiFortunes.AddRange(newFortunes);
             db.SaveChanges();
             logger.LogInformation("Omikuji {Path}: {Events} events and {Fortunes} fortunes added", path, newEvents.Count, newFortunes.Count);
-            Reload();
+            ReloadFromDatabase();
         }
     }
 
-    public void Reload()
+    public void ReloadFromDatabase()
     {
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            table.Apply([.. db.Omikuji], [.. db.OmikujiFortunes]);
+            table.ReplaceEvents([.. db.Omikuji], [.. db.OmikujiFortunes]);
         }
     }
 

@@ -107,6 +107,6 @@ public static class CostumeAwakenHelper
             return;
         }
 
-        PossessionHelper.Apply(userDb, PossessionType.THOUGHT, acq.PossessionId, 1, masterDb, nowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.THOUGHT, acq.PossessionId, 1, masterDb, nowMs);
     }
 }

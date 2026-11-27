@@ -289,8 +289,8 @@ public class GachaServiceTests
     private static GachaServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb, GameConfig? gameConfig = null, DevModeOptions? devMode = null)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
-        return GachaTestKit.Service(masterDb, store, gameConfig, gachas: StepUpRecord, devMode: devMode);
+        store.ReplaceUser(UserId, userDb);
+        return GachaTestKit.CreateGachaService(masterDb, store, gameConfig, gachas: StepUpRecord, devMode: devMode);
     }
 
     /// <summary>The recorded step-up: step 1 a 10x for 2,000 paid gems, step 2 a free 10x, the last summon of step 2 held to a 4-star.</summary>

@@ -148,7 +148,7 @@ public class CompanionServiceTests
     {
         userDb.UserId = UserId;
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new CompanionServiceImpl(masterDb, store, new GameConfig { ConsumableItemIdForGold = GoldItemId }, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), TimeProvider.System);
     }
 

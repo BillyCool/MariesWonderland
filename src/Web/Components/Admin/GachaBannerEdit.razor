@@ -11,7 +11,7 @@
     <MudText Typo="Typo.h4">Banner @GachaId</MudText>
     @if (_saved != null && Editor.Store.IsCustomized(_saved))
     {
-        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">changed from the seed: @string.Join(", ", Editor.Store.Differences(_saved).Select(p => p.ToString().ToLowerInvariant()))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">changed from the seed: @string.Join(", ", Editor.Store.PartsDifferingFromSeed(_saved).Select(p => p.ToString().ToLowerInvariant()))</MudChip>
     }
     @if (_saved != null && Editor.Store.SeedIsNewer(GachaId))
     {
@@ -111,7 +111,7 @@
                         </MudSelect>
                     </td>
                     <td><MudNumericField T="int" @bind-Value="item.Id" Margin="Margin.Dense" HideSpinButtons="true" /></td>
-                    <td>@Editor.Name(item.Type, item.Id)</td>
+                    <td>@Editor.PossessionName(item.Type, item.Id)</td>
                     <td><MudNumericField T="double" @bind-Value="item.Share" Margin="Margin.Dense" Step="0.01" Min="0" Max="1" /></td>
                     <td><MudNumericField T="int" @bind-Value="item.PromotionOrder" Margin="Margin.Dense" Min="0" /></td>
                     <td><MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" OnClick="() => _draft.Featured.Remove(item)" /></td>
@@ -222,10 +222,10 @@
     {
         <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="Delete">Delete (not in the seed)</MudButton>
     }
-    <MudButton Variant="Variant.Text" OnClick="() => _json = _saved == null ? null : Editor.Export(GachaId)">Export</MudButton>
+    <MudButton Variant="Variant.Text" OnClick="() => _json = _saved == null ? null : Editor.ExportBanner(GachaId)">Export</MudButton>
     @if (_seed != null)
     {
-        <MudButton Variant="Variant.Text" OnClick="() => _json = GachaSeed.Export(_seed, Editor.Store.SeedTable)">Show the seed's</MudButton>
+        <MudButton Variant="Variant.Text" OnClick="() => _json = GachaSeed.ExportBanner(_seed, Editor.Store.SeedTable)">Show the seed's</MudButton>
     }
 </MudStack>
 
@@ -271,7 +271,7 @@
                 @foreach (GachaCatalog.ItemRate rate in _rates.Value.Items.Where(r => r.Featured).OrderByDescending(r => r.PerSummon + r.LastSlot))
                 {
                     <tr>
-                        <td>@Editor.Name(rate.PossessionType, rate.PossessionId) <span class="mono">(@rate.PossessionId)</span></td>
+                        <td>@Editor.PossessionName(rate.PossessionType, rate.PossessionId) <span class="mono">(@rate.PossessionId)</span></td>
                         <td>@TierName(rate.Tier)</td>
                         <td>@Percent(rate.PerSummon)</td>
                         <td>@Percent(rate.LastSlot)</td>
@@ -343,9 +343,9 @@
 
     private void Load()
     {
-        _saved = Editor.Current.Find(GachaId);
+        _saved = Editor.Current.FindSetup(GachaId);
         _seed = Editor.Store.SeedOf(GachaId);
-        _dates = Editor.Dates(GachaId);
+        _dates = Editor.MasterDates(GachaId);
         _draft = BannerDraft.From(_saved ?? Editor.Current.SetupOf(GachaId));
     }
 
@@ -354,14 +354,14 @@
         try
         {
             BannerSetup setup = _draft.ToSetup(GachaId, Editor.Current);
-            _problems = Editor.Validate(setup);
+            _problems = Editor.ValidateBanner(setup);
             // A step-up is previewed one step at a time: each step can roll with its own preset, element and held slot.
             if (!setup.StepUp || !setup.Phases.Any(p => p.Slot == _previewStep))
             {
                 _previewStep = setup.StepUp && setup.Phases.Count > 0 ? setup.Phases.Min(p => p.Slot) : null;
             }
 
-            _rates = Editor.Preview(setup, _previewStep);
+            _rates = Editor.PreviewRates(setup, _previewStep);
         }
         catch (Exception ex)
         {
@@ -385,7 +385,7 @@
             return;
         }
 
-        if (Run(() => Editor.Save(_draft.ToSetup(GachaId, Editor.Current), AdminName), "Saved."))
+        if (RunWithFeedback(() => Editor.SaveBanner(_draft.ToSetup(GachaId, Editor.Current), AdminName), "Saved."))
         {
             Load();
             Check();
@@ -395,9 +395,9 @@
     private async Task ResetPart(BannerPart? part)
     {
         string what = part == null ? "the whole banner" : part.Value.ToString().ToLowerInvariant();
-        if (await Confirm("Reset to the seed", $"Put {what} of banner {GachaId} back to the seed?", "Reset"))
+        if (await ConfirmWithDialog("Reset to the seed", $"Put {what} of banner {GachaId} back to the seed?", "Reset"))
         {
-            if (Run(() => Editor.Reset(GachaId, part, AdminName), "Back to the seed."))
+            if (RunWithFeedback(() => Editor.ResetBanner(GachaId, part, AdminName), "Back to the seed."))
             {
                 Load();
                 Check();
@@ -407,9 +407,9 @@
 
     private async Task Delete()
     {
-        if (await Confirm("Delete the banner", $"Delete banner {GachaId}'s setup? It then uses the defaults.", "Delete"))
+        if (await ConfirmWithDialog("Delete the banner", $"Delete banner {GachaId}'s setup? It then uses the defaults.", "Delete"))
         {
-            if (Run(() => Editor.Store.Delete(GachaId), "Deleted."))
+            if (RunWithFeedback(() => Editor.Store.DeleteBanner(GachaId), "Deleted."))
             {
                 Load();
                 Check();

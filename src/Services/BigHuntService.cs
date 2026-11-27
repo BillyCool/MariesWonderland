@@ -265,8 +265,8 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
         // (high-score missions without a deck restriction also read the scores saved above).
         HashSet<int> deckCostumeIds = [.. session.BattleReportCostume.Select(c => c.CostumeId).Where(id => id != 0)];
         HashSet<int> deckCharacterIds = [.. _masterDb.EntityMCostume.Where(c => deckCostumeIds.Contains(c.CostumeId)).Select(c => c.CharacterId)];
-        _missions.Record(userDb, MissionClearConditionType.BIG_HUNT_PLAY_BY_COUNT, 1, nowMs);
-        _missions.Record(userDb, MissionClearConditionType.BIG_HUNT_BOSS_KNOCK_DOWN, session.BossKnockDownCount, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.BIG_HUNT_PLAY_BY_COUNT, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.BIG_HUNT_BOSS_KNOCK_DOWN, session.BossKnockDownCount, nowMs);
         if (bhQuest is not null)
         {
             _missions.RecordQuestClear(userDb, new MissionQuestEvent(_questCampaignHelper.GetBigHuntQuestTarget(bhQuest.QuestId), deckCharacterIds, deckCostumeIds), 1, isSkipped: false, nowMs);
@@ -345,7 +345,7 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
         }
 
         CountChallenges(GetOrCreateStatus(userDb, request.BigHuntBossQuestId), request.SkipCount, nowMs);
-        _missions.Record(userDb, MissionClearConditionType.BIG_HUNT_PLAY_BY_COUNT, request.SkipCount, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.BIG_HUNT_PLAY_BY_COUNT, request.SkipCount, nowMs);
 
         EntityMBigHuntBossQuest? bossQuest = _masterDb.EntityMBigHuntBossQuest
             .FirstOrDefault(q => q.BigHuntBossQuestId == request.BigHuntBossQuestId);
@@ -512,13 +512,13 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
                 {
                     foreach (EntityMQuestFirstClearRewardGroup reward in _questEngine.ResolveFirstClearRewardRows(userDb, masterQuest))
                     {
-                        PossessionHelper.Apply(userDb, reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
+                        PossessionHelper.GrantPossession(userDb, reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
                     }
                 }
 
                 foreach (QuestReward dropReward in _questEngine.BuildDropRewards(userDb, masterQuest, _questCampaignHelper.GetBigHuntQuestTarget(questId), nowMs))
                 {
-                    PossessionHelper.Apply(userDb, (PossessionType)dropReward.PossessionType, dropReward.PossessionId, dropReward.Count, _masterDb, nowMs);
+                    PossessionHelper.GrantPossession(userDb, (PossessionType)dropReward.PossessionType, dropReward.PossessionId, dropReward.Count, _masterDb, nowMs);
                 }
             }
 
@@ -630,7 +630,7 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
             }
         }
 
-        return BigHuntRewardHelper.Combine(rewards);
+        return BigHuntRewardHelper.CombineSamePossessions(rewards);
     }
 
     // ────────── State accessors ──────────
@@ -784,7 +784,7 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
     /// </summary>
     private void GrantPossessionViaPossessionHelper(DarkUserMemoryDatabase userDb, PossessionType possessionType, int possessionId, int count, long nowMs)
     {
-        PossessionHelper.Apply(userDb, possessionType, possessionId, count, _masterDb, nowMs);
+        PossessionHelper.GrantPossession(userDb, possessionType, possessionId, count, _masterDb, nowMs);
     }
 
     /// <summary>

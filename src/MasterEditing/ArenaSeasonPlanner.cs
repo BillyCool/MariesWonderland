@@ -16,7 +16,7 @@ public static class ArenaSeasonPlanner
     public const long DowntimeMs = 64_799_000L;
     private const long DayMs = 86_400_000L;
 
-    public static IReadOnlyList<PlannedSeason> Plan(
+    public static IReadOnlyList<PlannedSeason> PlanSeasons(
         IReadOnlyList<EntityMPvpSeason> seasons, IReadOnlyList<EntityMMaintenance> maintenance, int count, int lengthDays, long? firstStartMs = null)
     {
         if (count is < 1 or > 500)

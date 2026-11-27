@@ -254,9 +254,9 @@ public class RewardServiceTests
 
         // The Arena's record of season 1: six bots ahead, so the player finished 7th when it ended.
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         MariesWonderland.Arena.ArenaSeason seasonOne = new(1, nowMs - 20_000, nowMs - 10_000);
-        store.Arena.Enter(seasonOne, UserId, 10, 100, null, nowMs - 15_000,
+        store.Arena.EnterSeason(seasonOne, UserId, 10, 100, null, nowMs - 15_000,
             () => Enumerable.Range(1, 6).Select(i => new MariesWonderland.Arena.ArenaEntry
             {
                 UserId = MariesWonderland.Arena.ArenaBots.IdBase + i,
@@ -347,7 +347,7 @@ public class RewardServiceTests
     private static RewardServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new RewardServiceImpl(store, masterDb, TimeProvider.System);
     }
 

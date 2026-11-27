@@ -53,11 +53,11 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
 
         // Group 30030 is guerrilla quests throughout: the November 2021 missions say "main quest" in English, but the
         // Japanese text (ゲリラクエスト) shows they're guerrilla too, so they have no entry of their own.
-        Assert.Equal(EventQuestType.GUERRILLA, catalog.Find(5801)!.Filter!.EventQuestType);
-        Assert.Equal(EventQuestType.GUERRILLA, catalog.Find(5101)!.Filter!.EventQuestType);
+        Assert.Equal(EventQuestType.GUERRILLA, catalog.FindMission(5801)!.Filter!.EventQuestType);
+        Assert.Equal(EventQuestType.GUERRILLA, catalog.FindMission(5101)!.Filter!.EventQuestType);
         // Group 200013: the 2023 re-run mission points at the re-run's quest, the original keeps the original's.
-        Assert.Equal([200280], catalog.Find(28501)!.Filter!.QuestIds!);
-        Assert.Equal([200010], catalog.Find(2701)!.Filter!.QuestIds!);
+        Assert.Equal([200280], catalog.FindMission(28501)!.Filter!.QuestIds!);
+        Assert.Equal([200010], catalog.FindMission(2701)!.Filter!.QuestIds!);
     }
 
     [Fact]
@@ -89,8 +89,8 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
     public void RhythmTaps_CountTheBestRunOfTheNamedConcert()
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
-        MissionDefinition maxExcitement = catalog.Find(460007)!;  // live type 2, 43 notes
-        MissionDefinition perfect = catalog.Find(460008)!;        // live type 3, 33 notes
+        MissionDefinition maxExcitement = catalog.FindMission(460007)!;  // live type 2, 43 notes
+        MissionDefinition perfect = catalog.FindMission(460008)!;        // live type 3, 33 notes
         long atMs = Math.Max(maxExcitement.StartDatetime, perfect.StartDatetime) + 1;
         tracker.GrantGroup(userDb, maxExcitement.MissionGroupId, atMs);
 
@@ -112,7 +112,7 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
     public void TitleTransitions_CountWithinOneGameDay()
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
-        MissionDefinition titleFiveTimes = catalog.Find(7007)!;  // "See the title screen 5 times in a day", empty filter
+        MissionDefinition titleFiveTimes = catalog.FindMission(7007)!;  // "See the title screen 5 times in a day", empty filter
         const long DayMs = 24L * 60 * 60 * 1000;
         long dayOne = GameDayHelper.StartOfDay(titleFiveTimes.StartDatetime) + DayMs + 1000;
         tracker.GrantGroup(userDb, titleFiveTimes.MissionGroupId, dayOne);
@@ -296,8 +296,8 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
         MissionQuestEvent otherQuest = new(new QuestCampaignTarget(2, QuestType.MAIN_QUEST, 2, Difficulty: DifficultyType.NORMAL), []);
 
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
-        MissionDefinition mission = catalog.Find(460002)!;
-        tracker.Refresh(userDb, NowMs);
+        MissionDefinition mission = catalog.FindMission(460002)!;
+        tracker.RefreshMissions(userDb, NowMs);
 
         tracker.RecordQuestClear(userDb, otherQuest, 1, isSkipped: false, NowMs);
         Assert.Equal(0, Progress(userDb, mission));
@@ -306,7 +306,7 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
         Assert.Equal(1, Progress(userDb, mission));
 
         (tracker, catalog, userDb) = Create();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         userDb.EntityIUserTutorialProgress.Add(new EntityIUserTutorialProgress { UserId = userDb.UserId, TutorialType = TutorialType.LOSE_FIRST, ProgressPhase = 20 });
         tracker.RecordQuestClear(userDb, lastQuest, 1, isSkipped: false, NowMs);
         Assert.Equal(0, Progress(userDb, mission));
@@ -317,8 +317,8 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
     {
         QuestCampaignTarget target = new(210010, QuestType.EVENT_QUEST, 0, EventQuestType.DUNGEON);
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
-        MissionDefinition mission = catalog.Find(500007)!;
-        tracker.Refresh(userDb, NowMs);
+        MissionDefinition mission = catalog.FindMission(500007)!;
+        tracker.RefreshMissions(userDb, NowMs);
 
         // A skip carries no loadout, so a mission that needs a character in it can't count one.
         tracker.RecordQuestClear(userDb, new MissionQuestEvent(target, []), 1, isSkipped: true, NowMs);

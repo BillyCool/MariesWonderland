@@ -53,7 +53,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, wm);
             if (enhance != null)
             {
-                totalGold += NumericalFunctionHelper.Evaluate(_masterDb, enhance.SellPriceNumericalFunctionId, weapon.Level);
+                totalGold += NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.SellPriceNumericalFunctionId, weapon.Level);
             }
 
             // Grant exchange medals associated with this weapon
@@ -100,7 +100,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             }
         }
 
-        _missions.Record(userDb, MissionClearConditionType.WEAPON_PROTECT_BY_COUNT, request.UserWeaponUuid.Count, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+        _missions.RecordProgress(userDb, MissionClearConditionType.WEAPON_PROTECT_BY_COUNT, request.UserWeaponUuid.Count, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
 
         return Task.FromResult(new ProtectResponse());
     }
@@ -207,7 +207,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, wm);
             if (enhance != null)
             {
-                int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, enhance.EnhancementCostByMaterialNumericalFunctionId, totalMaterialCount);
+                int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.EnhancementCostByMaterialNumericalFunctionId, totalMaterialCount);
                 if (isGreatSuccess)
                 {
                     goldCost -= EnhanceCampaignHelper.GreatSuccessRefund(goldCost);
@@ -223,7 +223,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
 
         CheckWeaponStoryUnlocks(userDb, weapon.WeaponId, weapon.Level);
 
-        _missions.Record(userDb, MissionClearConditionType.WEAPON_ENHANCE_BY_COUNT, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.WEAPON_ENHANCE_BY_COUNT, 1, nowMs);
 
         EnhanceByMaterialResponse response = new() { IsGreatSuccess = isGreatSuccess };
         response.SurplusEnhanceMaterial.Add(surplusMaterials);
@@ -313,7 +313,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, wm);
             if (enhance != null)
             {
-                int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, enhance.EnhancementCostByWeaponNumericalFunctionId, consumedCount);
+                int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.EnhancementCostByWeaponNumericalFunctionId, consumedCount);
                 SubtractGold(userDb, goldCost);
             }
         }
@@ -324,7 +324,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
 
         CheckWeaponStoryUnlocks(userDb, weapon.WeaponId, weapon.Level);
 
-        _missions.Record(userDb, MissionClearConditionType.WEAPON_ENHANCE_BY_COUNT, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.WEAPON_ENHANCE_BY_COUNT, 1, nowMs);
 
         return Task.FromResult(new EnhanceByWeaponResponse { IsGreatSuccess = false });
     }
@@ -388,7 +388,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             return Task.FromResult(new EnhanceSkillResponse());
         }
 
-        int maxLevel = NumericalFunctionHelper.Evaluate(_masterDb, enhance.MaxSkillLevelNumericalFunctionId, weapon.LimitBreakCount);
+        int maxLevel = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.MaxSkillLevelNumericalFunctionId, weapon.LimitBreakCount);
         int addCount = request.AddLevelCount;
         if (userSkill.Level + addCount > maxLevel)
         {
@@ -415,7 +415,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
                 }
             }
 
-            int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, enhance.SkillEnhancementCostNumericalFunctionId, lvl + 1);
+            int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.SkillEnhancementCostNumericalFunctionId, lvl + 1);
             SubtractGold(userDb, goldCost);
         }
 
@@ -485,7 +485,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             return Task.FromResult(new EnhanceAbilityResponse());
         }
 
-        int maxLevel = NumericalFunctionHelper.Evaluate(_masterDb, enhance.MaxAbilityLevelNumericalFunctionId, weapon.LimitBreakCount);
+        int maxLevel = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.MaxAbilityLevelNumericalFunctionId, weapon.LimitBreakCount);
         int addCount = request.AddLevelCount;
         if (userAbility.Level + addCount > maxLevel)
         {
@@ -512,7 +512,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
                 }
             }
 
-            int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, enhance.AbilityEnhancementCostNumericalFunctionId, lvl + 1);
+            int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.AbilityEnhancementCostNumericalFunctionId, lvl + 1);
             SubtractGold(userDb, goldCost);
         }
 
@@ -582,7 +582,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, wm);
             if (enhance != null)
             {
-                int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, enhance.LimitBreakCostByMaterialNumericalFunctionId, totalMaterialCount);
+                int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.LimitBreakCostByMaterialNumericalFunctionId, totalMaterialCount);
                 SubtractGold(userDb, goldCost);
             }
         }
@@ -662,7 +662,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, wm);
             if (enhance != null)
             {
-                int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, enhance.LimitBreakCostByWeaponNumericalFunctionId, consumedCount);
+                int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.LimitBreakCostByWeaponNumericalFunctionId, consumedCount);
                 SubtractGold(userDb, goldCost);
             }
         }
@@ -749,7 +749,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, wm);
             if (enhance != null)
             {
-                int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, enhance.EvolutionCostNumericalFunctionId, totalMaterialCount);
+                int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.EvolutionCostNumericalFunctionId, totalMaterialCount);
                 SubtractGold(userDb, goldCost);
             }
         }
@@ -856,7 +856,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             UserWeaponUuid = request.UserWeaponUuid
         });
 
-        _missions.Record(userDb, MissionClearConditionType.WEAPON_AWAKEN_COUNT, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+        _missions.RecordProgress(userDb, MissionClearConditionType.WEAPON_AWAKEN_COUNT, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
 
         return Task.FromResult(new AwakenResponse());
     }
@@ -996,15 +996,15 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
     /// <summary>
     /// Recalculates the weapon's level from its accumulated EXP using master data EXP thresholds. Caps EXP at the max threshold.
     /// </summary>
-    private void ApplyLevelFromExp(DarkUserMemoryDatabase userDb, EntityIUserWeapon weapon, EntityMWeapon wm)
+    private void ApplyLevelFromExp(DarkUserMemoryDatabase userDb, EntityIUserWeapon weapon, EntityMWeapon weaponMaster)
     {
-        EntityMWeaponSpecificEnhance? leveling = WeaponHelper.ResolveLevelingEnhance(_masterDb, wm);
+        EntityMWeaponSpecificEnhance? leveling = WeaponHelper.ResolveLevelingEnhance(_masterDb, weaponMaster);
         if (leveling == null)
         {
             return;
         }
 
-        int maxLevel = LevelHelper.WeaponMaxLevel(_masterDb, userDb, weapon, wm);
+        int maxLevel = LevelHelper.WeaponMaxLevel(_masterDb, userDb, weapon, weaponMaster);
         (weapon.Level, weapon.Exp) = LevelHelper.ApplyExp(_masterDb, leveling.RequiredExpForLevelUpNumericalParameterMapId, weapon.Exp, maxLevel);
         UpdateWeaponNote(userDb, weapon);
     }
@@ -1098,15 +1098,15 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
     /// <summary>
     /// Checks whether the weapon has reached its initial (pre-limit-break) max level.
     /// </summary>
-    private bool CheckInitialMaxLevel(EntityMWeapon wm, int level)
+    private bool CheckInitialMaxLevel(EntityMWeapon weaponMaster, int level)
     {
-        EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, wm);
+        EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(_masterDb, weaponMaster);
         if (enhance == null)
         {
             return false;
         }
 
-        int maxLevel = NumericalFunctionHelper.Evaluate(_masterDb, enhance.MaxLevelNumericalFunctionId, 0);
+        int maxLevel = NumericalFunctionHelper.EvaluateFunction(_masterDb, enhance.MaxLevelNumericalFunctionId, 0);
         return level >= maxLevel;
     }
 

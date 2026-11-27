@@ -44,7 +44,7 @@
 
     private void Load()
     {
-        _catalog = [.. Text.Catalog(MasterData.Current.Database, Type).Select(c => new CatalogItem(c.Id, c.Name))];
+        _catalog = [.. Text.GrantableItems(MasterData.Current.Database, Type).Select(c => new CatalogItem(c.Id, c.Name))];
         if (_catalog.Count == 1)
         {
             _item = _catalog[0];

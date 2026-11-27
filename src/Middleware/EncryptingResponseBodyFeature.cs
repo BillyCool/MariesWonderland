@@ -25,7 +25,7 @@ internal sealed class EncryptingResponseBodyFeature : IHttpResponseBodyFeature
     public PipeWriter Writer => _writer;
 
     /// <summary>Encrypts and writes the frames still waiting, without flushing.</summary>
-    public void Transfer() => _writer.Transfer();
+    public void EncryptPendingFrames() => _writer.EncryptPendingFrames();
 
     public void DisableBuffering() => _inner.DisableBuffering();
 
@@ -36,7 +36,7 @@ internal sealed class EncryptingResponseBodyFeature : IHttpResponseBodyFeature
 
     public Task CompleteAsync()
     {
-        _writer.Transfer();
+        _writer.EncryptPendingFrames();
         return _inner.CompleteAsync();
     }
 
@@ -52,7 +52,7 @@ internal sealed class EncryptingResponseBodyFeature : IHttpResponseBodyFeature
 
         public override ValueTask<FlushResult> FlushAsync(CancellationToken cancellationToken = default)
         {
-            Transfer();
+            EncryptPendingFrames();
             return inner.FlushAsync(cancellationToken);
         }
 
@@ -62,7 +62,7 @@ internal sealed class EncryptingResponseBodyFeature : IHttpResponseBodyFeature
         {
         }
 
-        public void Transfer()
+        public void EncryptPendingFrames()
         {
             int consumed = GrpcPayloadCipher.TransformFrames(_buffer.WrittenSpan, inner, encrypt: true);
             if (consumed == 0)

@@ -77,7 +77,7 @@ public class MaterialService(DarkMasterMemoryDatabase masterDb, UserDataStore st
 
         if (totalGold > 0)
         {
-            PossessionHelper.Apply(userDb, PossessionType.CONSUMABLE_ITEM, _gameConfig.ConsumableItemIdForGold, totalGold, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, PossessionType.CONSUMABLE_ITEM, _gameConfig.ConsumableItemIdForGold, totalGold, _masterDb, nowMs);
         }
 
         return Task.FromResult(new SellResponse());
@@ -94,7 +94,7 @@ public class MaterialService(DarkMasterMemoryDatabase masterDb, UserDataStore st
                      .Where(entry => entry.MaterialSaleObtainPossessionId == material.MaterialSaleObtainPossessionId)
                      .OrderBy(entry => entry.SortOrder))
         {
-            PossessionHelper.Apply(userDb, bonus.PossessionType, bonus.PossessionId, bonus.Count * soldCount, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, bonus.PossessionType, bonus.PossessionId, bonus.Count * soldCount, _masterDb, nowMs);
         }
     }
 }

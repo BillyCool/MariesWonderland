@@ -57,7 +57,7 @@ public sealed class BoxSummonTable
     public IReadOnlyCollection<BoxSummon> All => _byGachaId.Values;
 
     /// <summary>The box summon with this gacha id; null for any other summon.</summary>
-    public BoxSummon? Find(int gachaId) => _byGachaId.GetValueOrDefault(gachaId);
+    public BoxSummon? FindBox(int gachaId) => _byGachaId.GetValueOrDefault(gachaId);
 
     /// <summary>
     /// True once the player has reached the summon's main chapter (played any of its quests); Dark Memories, which

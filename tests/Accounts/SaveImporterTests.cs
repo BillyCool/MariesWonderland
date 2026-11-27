@@ -38,7 +38,7 @@ public sealed class SaveImporterTests
         }
         zip.Position = 0;
 
-        ParsedSave parsed = SaveImporter.Parse(zip, "save.zip", MasterDb);
+        ParsedSave parsed = SaveImporter.ParseSave(zip, "save.zip", MasterDb);
 
         Assert.Equal(Folder().RowCount, parsed.RowCount);
     }
@@ -124,7 +124,7 @@ public sealed class SaveImporterTests
             .ToDictionary(t => t.Name, t => JsonSerializer.Serialize(t.Property.GetValue(save), t.Property.PropertyType, camel));
         string json = JsonSerializer.Serialize(new { userDataJson = tables });
 
-        ParsedSave parsed = SaveImporter.Parse(new MemoryStream(Encoding.UTF8.GetBytes(json)), "capture.json", MasterDb);
+        ParsedSave parsed = SaveImporter.ParseSave(new MemoryStream(Encoding.UTF8.GetBytes(json)), "capture.json", MasterDb);
 
         Assert.Equal(save.EntityIUserCostume.Count, parsed.Save.EntityIUserCostume.Count);
         Assert.Equal(save.EntityIUser.Single().PlayerId, parsed.PlayerId);
@@ -136,21 +136,21 @@ public sealed class SaveImporterTests
         DarkUserMemoryDatabase save = Folder().Save;
         byte[] json = JsonSerializer.SerializeToUtf8Bytes(save);
 
-        ParsedSave parsed = SaveImporter.Parse(new MemoryStream(json), "point.json", MasterDb);
+        ParsedSave parsed = SaveImporter.ParseSave(new MemoryStream(json), "point.json", MasterDb);
 
         Assert.Equal(save.EntityIUserWeapon.Count, parsed.Save.EntityIUserWeapon.Count);
     }
 
     [Fact]
     public void ASaveWithoutAUser_IsRefused()
-        => Assert.Throws<InvalidDataException>(() => SaveImporter.Parse(new MemoryStream("{\"IUserCostume\":[]}"u8.ToArray()), "x.json", MasterDb));
+        => Assert.Throws<InvalidDataException>(() => SaveImporter.ParseSave(new MemoryStream("{\"IUserCostume\":[]}"u8.ToArray()), "x.json", MasterDb));
 
     [Fact]
     public void UnknownTables_AreIgnoredWithAWarning()
     {
         string json = "{\"IUser\":[{\"UserId\":5,\"PlayerId\":123456789012}],\"ISomethingElse\":[]}";
 
-        ParsedSave parsed = SaveImporter.Parse(new MemoryStream(Encoding.UTF8.GetBytes(json)), "x.json", MasterDb);
+        ParsedSave parsed = SaveImporter.ParseSave(new MemoryStream(Encoding.UTF8.GetBytes(json)), "x.json", MasterDb);
 
         Assert.Contains(parsed.Warnings, w => w.Contains("ISomethingElse"));
     }
@@ -161,6 +161,6 @@ public sealed class SaveImporterTests
         ParsedSave parsed = Folder();
         int expected = parsed.Save.EntityIUserMission.Where(m => m.MissionId is >= 410001 and <= 410013).Select(m => m.ProgressValue).DefaultIfEmpty(0).Max();
 
-        Assert.Equal(expected, MariesWonderland.Helpers.PlayHistoryHelper.Get(parsed.Save, GamePlayHistoryType.CAGE_WALKED_DISTANCE));
+        Assert.Equal(expected, MariesWonderland.Helpers.PlayHistoryHelper.GetCounter(parsed.Save, GamePlayHistoryType.CAGE_WALKED_DISTANCE));
     }
 }

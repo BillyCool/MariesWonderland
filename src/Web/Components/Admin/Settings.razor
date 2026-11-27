@@ -25,7 +25,7 @@
             @foreach (AdminUser admin in _admins)
             {
                 <tr>
-                    <td>@admin.Name</td><td>@When(admin.CreatedAt)</td><td>@When(admin.LastLoginAt)</td>
+                    <td>@admin.Name</td><td>@FormatLocalTime(admin.CreatedAt)</td><td>@FormatLocalTime(admin.LastLoginAt)</td>
                     <td>
                         @if (admin.Name != AdminName)
                         {
@@ -50,7 +50,7 @@
         <tbody>
             @foreach (AuditEntry entry in Accounts.RecentAudit(200))
             {
-                <tr><td>@When(entry.At)</td><td>@entry.Admin</td><td>@entry.Action</td><td class="mono">@entry.Target</td><td>@entry.Details</td></tr>
+                <tr><td>@FormatLocalTime(entry.At)</td><td>@entry.Admin</td><td>@entry.Action</td><td class="mono">@entry.Target</td><td>@entry.Details</td></tr>
             }
         </tbody>
     </MudSimpleTable>
@@ -65,15 +65,15 @@
     protected override void OnInitialized()
     {
         _mode = Accounts.RegistrationMode;
-        _admins = Accounts.Admins();
+        _admins = Accounts.ListAdmins();
     }
 
     private void SetMode(RegistrationMode mode)
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
             Accounts.RegistrationMode = mode;
-            Accounts.Audit(AdminName, "settings.registration", mode.ToString());
+            Accounts.WriteAuditEntry(AdminName, "settings.registration", mode.ToString());
             _mode = mode;
         }, $"Registration is now {mode}.");
     }
@@ -86,25 +86,25 @@
             return;
         }
 
-        Run(() =>
+        RunWithFeedback(() =>
         {
             Accounts.SetAdmin(_newName.Trim(), _newPassword);
-            Accounts.Audit(AdminName, "settings.admin", _newName.Trim());
+            Accounts.WriteAuditEntry(AdminName, "settings.admin", _newName.Trim());
             _newName = "";
             _newPassword = "";
-            _admins = Accounts.Admins();
+            _admins = Accounts.ListAdmins();
         }, "Administrator saved.");
     }
 
     private async Task Remove(string name)
     {
-        if (await Confirm("Remove administrator", $"Remove {name}?"))
+        if (await ConfirmWithDialog("Remove administrator", $"Remove {name}?"))
         {
-            Run(() =>
+            RunWithFeedback(() =>
             {
                 Accounts.RemoveAdmin(name);
-                Accounts.Audit(AdminName, "settings.remove-admin", name);
-                _admins = Accounts.Admins();
+                Accounts.WriteAuditEntry(AdminName, "settings.remove-admin", name);
+                _admins = Accounts.ListAdmins();
             }, "Removed.");
         }
     }

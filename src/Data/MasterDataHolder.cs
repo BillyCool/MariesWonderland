@@ -10,5 +10,5 @@ public sealed class MasterDataHolder(MasterDataSnapshot initial)
 
     public MasterDataSnapshot Current => Volatile.Read(ref _current);
 
-    public void Replace(MasterDataSnapshot snapshot) => Volatile.Write(ref _current, snapshot);
+    public void ReplaceSnapshot(MasterDataSnapshot snapshot) => Volatile.Write(ref _current, snapshot);
 }

@@ -50,10 +50,10 @@
 
     protected override void OnInitialized()
     {
-        object row = Row == null ? Table.NewRow() : Table.Copy(Row);
+        object row = Row == null ? Table.NewRow() : Table.CopyRow(Row);
         foreach (MasterColumn column in Table.Columns)
         {
-            object? value = column.Get(row);
+            object? value = column.GetValue(row);
             _values[column.Name] = value;
             _text[column.Name] = Format(column, value);
         }
@@ -130,7 +130,7 @@
             {
                 return;
             }
-            column.Set(row, value);
+            column.SetValue(row, value);
         }
         MudDialog.Close(DialogResult.Ok(row));
     }

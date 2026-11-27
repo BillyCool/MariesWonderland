@@ -45,7 +45,7 @@ public static class ArenaDecks
     }
 
     /// <summary>The deck as cards and logs show it: force, costumes, main weapon attributes, strongest costume.</summary>
-    public static ArenaDefense Summary(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, DeckType deckType, int deckNumber)
+    public static ArenaDefense DefenseSummary(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, DeckType deckType, int deckNumber)
     {
         List<EntityIUserDeckCharacter> characters = DeckCharacters(userDb, deckType, deckNumber);
         if (characters.Count == 0)
@@ -59,7 +59,7 @@ public static class ArenaDecks
         {
             costumeIds.Add(userDb.EntityIUserCostume.First(c => c.UserCostumeUuid == character.UserCostumeUuid).CostumeId);
             int weaponId = userDb.EntityIUserWeapon.FirstOrDefault(w => w.UserWeaponUuid == character.MainUserWeaponUuid)?.WeaponId ?? 0;
-            attributes.Add((int)(masterDb.EntityMWeapon.Find(weaponId)?.AttributeType ?? 0));
+            attributes.Add((int)(masterDb.EntityMWeapon.FindByKey(weaponId)?.AttributeType ?? 0));
         }
 
         int strongest = characters.Select((c, i) => (c.Power, Index: i)).OrderByDescending(c => c.Power).ThenBy(c => c.Index).First().Index;
@@ -69,13 +69,13 @@ public static class ArenaDecks
     }
 
     /// <summary>Everything the client needs to field the deck as an opponent.</summary>
-    public static List<DeckCharacter> Build(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, DeckType deckType, int deckNumber)
-        => [.. DeckCharacters(userDb, deckType, deckNumber).Select(c => Build(userDb, masterDb, c))];
+    public static List<DeckCharacter> BuildDeckCharacters(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, DeckType deckType, int deckNumber)
+        => [.. DeckCharacters(userDb, deckType, deckNumber).Select(c => BuildDeckCharacter(userDb, masterDb, c))];
 
-    private static DeckCharacter Build(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, EntityIUserDeckCharacter deckCharacter)
+    private static DeckCharacter BuildDeckCharacter(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, EntityIUserDeckCharacter deckCharacter)
     {
         EntityIUserCostume costume = userDb.EntityIUserCostume.First(c => c.UserCostumeUuid == deckCharacter.UserCostumeUuid);
-        EntityMCostume? costumeMaster = masterDb.EntityMCostume.Find(costume.CostumeId);
+        EntityMCostume? costumeMaster = masterDb.EntityMCostume.FindByKey(costume.CostumeId);
         int characterId = costumeMaster?.CharacterId ?? 0;
         string costumeUuid = costume.UserCostumeUuid;
 
@@ -101,7 +101,7 @@ public static class ArenaDecks
         EntityIUserWeapon? mainWeapon = userDb.EntityIUserWeapon.FirstOrDefault(w => w.UserWeaponUuid == deckCharacter.MainUserWeaponUuid);
         if (mainWeapon != null)
         {
-            result.MainWeapon = Weapon(userDb, masterDb, mainWeapon);
+            result.MainWeapon = BuildWeaponInfo(userDb, masterDb, mainWeapon);
         }
         foreach (EntityIUserDeckSubWeaponGroup sub in userDb.EntityIUserDeckSubWeaponGroup
             .Where(s => s.UserDeckCharacterUuid == deckCharacter.UserDeckCharacterUuid)
@@ -110,7 +110,7 @@ public static class ArenaDecks
             EntityIUserWeapon? weapon = userDb.EntityIUserWeapon.FirstOrDefault(w => w.UserWeaponUuid == sub.UserWeaponUuid);
             if (weapon != null)
             {
-                result.SubWeapon.Add(Weapon(userDb, masterDb, weapon));
+                result.SubWeapon.Add(BuildWeaponInfo(userDb, masterDb, weapon));
             }
         }
 
@@ -190,9 +190,9 @@ public static class ArenaDecks
     }
 
     /// <summary>A weapon with its slot abilities and skills resolved to ids, and its awakening when it's awakened.</summary>
-    private static WeaponInfo Weapon(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, EntityIUserWeapon weapon)
+    private static WeaponInfo BuildWeaponInfo(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, EntityIUserWeapon weapon)
     {
-        EntityMWeapon? master = masterDb.EntityMWeapon.Find(weapon.WeaponId);
+        EntityMWeapon? master = masterDb.EntityMWeapon.FindByKey(weapon.WeaponId);
         // The client reads WeaponAwakenAbility without a null check (CalculatorDataBattleDeckForPvp.SetWeaponAwakenInfo throws
         // and the battle load hangs), so a weapon that isn't awakened still carries an empty one.
         WeaponInfo info = new()

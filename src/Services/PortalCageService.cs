@@ -65,7 +65,7 @@ public class PortalCageService(UserDataStore store, DarkMasterMemoryDatabase mas
         {
             (PossessionType possessionType, int possessionId, int count) = CageGimmickHelper.PlaceholderLoot(_gameConfig);
             int total = count * status.CurrentDropItemCount;
-            PossessionHelper.Apply(userDb, possessionType, possessionId, total, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, possessionType, possessionId, total, _masterDb, nowMs);
             response.PortalCageDropItem.Add(new PortalCageDropItem { PossessionType = (int)possessionType, PossessionId = possessionId, Count = total });
         }
 

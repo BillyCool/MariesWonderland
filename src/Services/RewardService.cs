@@ -84,9 +84,9 @@ public class RewardService(UserDataStore store, DarkMasterMemoryDatabase masterD
             }
 
             // The rewards go to the gift box, one gift per possession ("Obtained as a weekly reward from Subjugation Battles.").
-            foreach (BigHuntReward reward in BigHuntRewardHelper.Combine(weeklyRewards))
+            foreach (BigHuntReward reward in BigHuntRewardHelper.CombineSamePossessions(weeklyRewards))
             {
-                GiftBoxHelper.Add(userDb, (PossessionType)reward.PossessionType, reward.PossessionId, reward.Count, nowMs, BigHuntWeeklyGiftTextId);
+                GiftBoxHelper.AddGift(userDb, (PossessionType)reward.PossessionType, reward.PossessionId, reward.Count, nowMs, BigHuntWeeklyGiftTextId);
             }
 
             if (ws == null)
@@ -107,7 +107,7 @@ public class RewardService(UserDataStore store, DarkMasterMemoryDatabase masterD
             IsReceivedWeeklyScoreReward = isReceived,
         };
         response.WeeklyScoreResult.AddRange(weeklyScoreResults);
-        List<BigHuntReward> combinedRewards = BigHuntRewardHelper.Combine(weeklyRewards);
+        List<BigHuntReward> combinedRewards = BigHuntRewardHelper.CombineSamePossessions(weeklyRewards);
         response.WeeklyScoreReward.AddRange(combinedRewards);
 
         // The client's weekly result dialog lists LastWeekWeeklyScoreReward (the week just paid), not WeeklyScoreReward.
@@ -207,7 +207,7 @@ public class RewardService(UserDataStore store, DarkMasterMemoryDatabase masterD
 
             // The place when the season ended, as the Arena recorded it (0, and no reward, when it has no record of
             // the player in that season). The season still counts as claimed either way.
-            int seasonRank = _store.Arena.Standing(season.PvpSeasonId, userId, nowMs)?.SeasonFinalRank ?? 0;
+            int seasonRank = _store.Arena.FindStanding(season.PvpSeasonId, userId, nowMs)?.SeasonFinalRank ?? 0;
 
             int seasonRankRewardGroupId = ResolvePvpSeasonRankRewardGroupId(season, seasonRank);
             ApplyPvpRewards(userDb, CollectPvpRewards(
@@ -412,7 +412,7 @@ public class RewardService(UserDataStore store, DarkMasterMemoryDatabase masterD
         // The result dialog says "Rewards were sent to your gift box", so they go there and are received from the gift box.
         foreach (EntityMPvpReward reward in rewards)
         {
-            GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
+            GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
         }
     }
 

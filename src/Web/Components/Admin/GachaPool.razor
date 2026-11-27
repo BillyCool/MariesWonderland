@@ -114,14 +114,14 @@
 
     protected override void OnInitialized()
     {
-        _items = [.. Catalog.Build(MasterData.Current.Database).OrderBy(i => i.Type).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Id)];
+        _items = [.. Catalog.BuildItems(MasterData.Current.Database).OrderBy(i => i.Type).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ThenBy(i => i.Id)];
         Reload();
         (DateTimeOffset from, int months) = Pool.Refresh();
         _months = months;
         _from = from.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private void Reload() => _entries = Pool.Entries().ToDictionary(e => ((PossessionType)e.PossessionType, e.PossessionId));
+    private void Reload() => _entries = Pool.ListEntries().ToDictionary(e => ((PossessionType)e.PossessionType, e.PossessionId));
 
     private GeneralPoolEntry? Entry(GeneralPoolItem item) => _entries.GetValueOrDefault((item.Type, item.Id));
 
@@ -156,32 +156,32 @@
 
     private void Toggle(GeneralPoolItem item, bool inPool)
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
-            Pool.Set(item.Type, item.Id, inPool);
-            Accounts.Audit(AdminName, "gacha.pool", $"{item.Type} {item.Id} {item.Name}: {(inPool ? "in" : "out")}");
+            Pool.SetInPool(item.Type, item.Id, inPool);
+            Accounts.WriteAuditEntry(AdminName, "gacha.pool", $"{item.Type} {item.Id} {item.Name}: {(inPool ? "in" : "out")}");
             Reload();
         });
     }
 
     private void ResetOne(GeneralPoolItem item)
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
-            Pool.Reset(item.Type, item.Id);
-            Accounts.Audit(AdminName, "gacha.pool-reset", $"{item.Type} {item.Id} {item.Name}");
+            Pool.ResetToSeed(item.Type, item.Id);
+            Accounts.WriteAuditEntry(AdminName, "gacha.pool-reset", $"{item.Type} {item.Id} {item.Name}");
             Reload();
         }, "Back to the default.");
     }
 
     private async Task ResetAll()
     {
-        if (await Confirm("Reset the general pool", "Put every costume and weapon back to the default and remove every change you made?", "Reset"))
+        if (await ConfirmWithDialog("Reset the general pool", "Put every costume and weapon back to the default and remove every change you made?", "Reset"))
         {
-            Run(() =>
+            RunWithFeedback(() =>
             {
-                Pool.Reset();
-                Accounts.Audit(AdminName, "gacha.pool-reset", "everything");
+                Pool.ResetToSeed();
+                Accounts.WriteAuditEntry(AdminName, "gacha.pool-reset", "everything");
                 Reload();
             }, "Everything is back to the defaults.");
         }
@@ -195,10 +195,10 @@
             return;
         }
 
-        Run(() =>
+        RunWithFeedback(() =>
         {
             Pool.SetRefresh(_months, from);
-            Accounts.Audit(AdminName, "gacha.pool-refresh", _months == 0 ? "off" : $"every {_months} months from {from:u}");
+            Accounts.WriteAuditEntry(AdminName, "gacha.pool-refresh", _months == 0 ? "off" : $"every {_months} months from {from:u}");
         }, _months == 0 ? "The weapon refresh is off." : $"Weapons refresh every {_months} months.");
     }
 }

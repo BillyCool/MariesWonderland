@@ -21,9 +21,9 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
     public SummonItems Items => catalogs.ItemsFor(MasterDb);
 
     /// <summary>Every problem of a setup (errors keep it from being saved).</summary>
-    public List<GachaProblem> Validate(BannerSetup setup)
+    public List<GachaProblem> ValidateBanner(BannerSetup setup)
     {
-        List<GachaProblem> problems = GachaCatalog.Validate(Items, setup, catalogs.GeneralPool.Current, catalogs.Pairs.Current, Current.Profiles);
+        List<GachaProblem> problems = GachaCatalog.ValidateBanner(Items, setup, catalogs.GeneralPool.Current, catalogs.Pairs.Current, Current.Profiles);
         HashSet<string> presets = [.. Current.Profiles.Keys, setup.Profile.Name];
         problems.AddRange(GachaSeed.CheckPhaseProfiles(setup, presets).Select(m => new GachaProblem(setup.GachaId, true, m)));
 
@@ -38,7 +38,7 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
     /// The setup's effective odds per tier and per item, with the pools it would have; for a step-up, those of one step
     /// (<paramref name="slot"/>, its own preset, element, "featured only" pools and held slot), the way the draw rolls it.
     /// </summary>
-    public (List<GachaCatalog.TierRate> Tiers, List<GachaCatalog.ItemRate> Items) Preview(BannerSetup setup, int? slot = null)
+    public (List<GachaCatalog.TierRate> Tiers, List<GachaCatalog.ItemRate> Items) PreviewRates(BannerSetup setup, int? slot = null)
     {
         PricePhase? phase = setup.Phases.FirstOrDefault(p => p.Slot == slot) is { } step ? GachaCatalog.PhaseOf(setup.GachaId, step, setup, Current.Profiles) : null;
         BannerSetup built = GachaCatalog.ForPhase(setup, phase?.WeaponAttribute, phase?.FeaturedOnly ?? false);
@@ -48,57 +48,57 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
 
     /// <summary>The problems of every banner, for the list.</summary>
     public Dictionary<int, List<GachaProblem>> ProblemsByBanner()
-        => Current.All.ToDictionary(b => b.GachaId, Validate);
+        => Current.All.ToDictionary(b => b.GachaId, ValidateBanner);
 
     /// <summary>The banner's master data dates (0 when it has no banner row).</summary>
-    public (long Start, long End) Dates(int gachaId)
+    public (long Start, long End) MasterDates(int gachaId)
     {
         Models.Entities.EntityMMomBanner? row = MasterDb.EntityMMomBanner.FirstOrDefault(b => b.DestinationDomainType == DomainType.GACHA && b.DestinationDomainId == gachaId);
         return (row?.StartDatetime ?? 0, row?.EndDatetime ?? 0);
     }
 
-    public void Save(BannerSetup setup, string admin)
+    public void SaveBanner(BannerSetup setup, string admin)
     {
-        List<GachaProblem> errors = [.. Validate(setup).Where(p => p.IsError)];
+        List<GachaProblem> errors = [.. ValidateBanner(setup).Where(p => p.IsError)];
         if (errors.Count > 0)
         {
             throw new InvalidDataException(string.Join(" ", errors.Select(e => e.Message)));
         }
 
-        BannerSetup? before = Current.Find(setup.GachaId);
-        store.Save(setup, admin);
-        accounts.Audit(admin, "gacha.banner", $"banner {setup.GachaId}", Change(before, setup));
+        BannerSetup? before = Current.FindSetup(setup.GachaId);
+        store.SaveBanner(setup, admin);
+        accounts.WriteAuditEntry(admin, "gacha.banner", $"banner {setup.GachaId}", DescribeChange(before, setup));
     }
 
-    public void Reset(int gachaId, BannerPart? part, string admin)
+    public void ResetBanner(int gachaId, BannerPart? part, string admin)
     {
-        BannerSetup? before = Current.Find(gachaId);
-        store.Reset(gachaId, part);
-        accounts.Audit(admin, "gacha.banner-reset", $"banner {gachaId}", $"{(part == null ? "everything" : part.ToString())}: {Change(before, Current.Find(gachaId))}");
+        BannerSetup? before = Current.FindSetup(gachaId);
+        store.ResetBannerToSeed(gachaId, part);
+        accounts.WriteAuditEntry(admin, "gacha.banner-reset", $"banner {gachaId}", $"{(part == null ? "everything" : part.ToString())}: {DescribeChange(before, Current.FindSetup(gachaId))}");
     }
 
     public void SavePreset(RateProfile profile, string admin)
     {
         RateProfile? before = Current.Profiles.GetValueOrDefault(profile.Name);
         store.SavePreset(profile, admin);
-        accounts.Audit(admin, "gacha.preset", profile.Name, $"before {Describe(before)}; after {Describe(profile)}");
+        accounts.WriteAuditEntry(admin, "gacha.preset", profile.Name, $"before {DescribeProfile(before)}; after {DescribeProfile(profile)}");
     }
 
     public void ApplyPreset(string key, IReadOnlyCollection<int> gachaIds, string admin)
     {
         store.ApplyPreset(key, gachaIds, admin);
-        accounts.Audit(admin, "gacha.preset-apply", key, $"banners {string.Join(", ", gachaIds)}");
+        accounts.WriteAuditEntry(admin, "gacha.preset-apply", key, $"banners {string.Join(", ", gachaIds)}");
     }
 
     /// <summary>Saves the banners (and missing presets) of a file in the seed shape; every banner is validated first, none is saved when one fails.</summary>
-    public int Import(string json, string admin)
+    public int ImportBanners(string json, string admin)
     {
-        GachaTable file = GachaSeed.Parse(json, "the imported file");
+        GachaTable file = GachaSeed.ParseSeedJson(json, "the imported file");
         HashSet<string> defined = [.. (System.Text.Json.JsonSerializer.Deserialize<GachaFile>(json, GachaSeed.JsonOptions)?.Profiles ?? []).Keys];
 
         // An imported preset whose name the server already uses for a different table is saved as "name (1)", "name (2)"...
         (List<RateProfile> presets, List<BannerSetup> banners) = GachaSeed.MergePresets(Current.Profiles, file, defined);
-        List<string> errors = [.. banners.SelectMany(b => Validate(b).Where(p => p.IsError).Select(p => p.ToString()))];
+        List<string> errors = [.. banners.SelectMany(b => ValidateBanner(b).Where(p => p.IsError).Select(p => p.ToString()))];
         if (errors.Count > 0)
         {
             throw new InvalidDataException(string.Join(" ", errors));
@@ -111,32 +111,32 @@ public sealed class GachaBannerEditor(GachaBannerStore store, GachaCatalogProvid
 
         foreach (BannerSetup banner in banners)
         {
-            Save(banner, admin);
+            SaveBanner(banner, admin);
         }
 
         return banners.Count;
     }
 
-    public string Export(int gachaId) => GachaSeed.Export(Current.SetupOf(gachaId), Current);
+    public string ExportBanner(int gachaId) => GachaSeed.ExportBanner(Current.SetupOf(gachaId), Current);
 
-    public string ExportAll() => GachaSeed.Serialize(GachaSeed.ToFile(Current));
+    public string ExportAll() => GachaSeed.SerializeFile(GachaSeed.ToFile(Current));
 
-    public string Name(PossessionType type, int id) => text.Possession(MasterDb, type, id);
+    public string PossessionName(PossessionType type, int id) => text.PossessionName(MasterDb, type, id);
 
-    private static string Change(BannerSetup? before, BannerSetup? after)
+    private static string DescribeChange(BannerSetup? before, BannerSetup? after)
     {
         if (before == null || after == null)
         {
-            return before == null ? $"added: {Compact(after)}" : $"removed: {Compact(before)}";
+            return before == null ? $"added: {CompactJson(after)}" : $"removed: {CompactJson(before)}";
         }
 
-        List<BannerPart> parts = [.. Enum.GetValues<BannerPart>().Where(part => GachaSeed.Canonical(GachaBannerStore.Take(part, after, before)) != GachaSeed.Canonical(before))];
-        return parts.Count == 0 ? "no change" : $"changed {string.Join(", ", parts)}; before {Compact(before)}; after {Compact(after)}";
+        List<BannerPart> parts = [.. Enum.GetValues<BannerPart>().Where(part => GachaSeed.CanonicalJson(GachaBannerStore.CopyPart(part, after, before)) != GachaSeed.CanonicalJson(before))];
+        return parts.Count == 0 ? "no change" : $"changed {string.Join(", ", parts)}; before {CompactJson(before)}; after {CompactJson(after)}";
     }
 
-    private static string Compact(BannerSetup? setup) => setup == null ? "—" : System.Text.Json.JsonSerializer.Serialize(BannerDto.From(setup, new Dictionary<string, IReadOnlyList<PhaseSetup>>()), CompactOptions);
+    private static string CompactJson(BannerSetup? setup) => setup == null ? "—" : System.Text.Json.JsonSerializer.Serialize(BannerDto.From(setup, new Dictionary<string, IReadOnlyList<PhaseSetup>>()), CompactOptions);
 
-    private static string Describe(RateProfile? profile)
+    private static string DescribeProfile(RateProfile? profile)
         => profile == null ? "—" : string.Join(", ", profile.Tiers.Select(t => $"{t.Rarity} {t.Kind} {t.Weight}"));
 
     private static readonly System.Text.Json.JsonSerializerOptions CompactOptions = new(GachaSeed.JsonOptions) { WriteIndented = false };

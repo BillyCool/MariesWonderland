@@ -21,7 +21,7 @@ public static class HttpApiExtensions
     {
         ServerOptions options = app.Services.GetRequiredService<IOptions<ServerOptions>>().Value;
         AssetDatabase assetDb = new(options.Paths.AssetDatabase, app.Services.GetRequiredService<ILogger<AssetDatabase>>());
-        _ = Task.Run(assetDb.Prewarm);
+        _ = Task.Run(assetDb.PrewarmCatalogue);
 
         // ToS. Expects the version wrapped in delimiters like "###123###".
         app.MapGet("/web/static/{languagePath}/terms/termsofuse", (string languagePath) => $"<html><head><title>Terms of Service</title></head><body><h1>Terms of Service</h1><p>Language: {languagePath}</p><p>Version: ###123###</p></body></html>");
@@ -74,7 +74,7 @@ public static class HttpApiExtensions
         // "assetbundle" or "resources".
         app.MapGet("/{padding:regex(^a+$)}/unso-{version}-{type}/{objectId}", (string version, string type, string objectId, HttpContext ctx) =>
         {
-            AssetLookup? lookup = assetDb.Find(type, objectId);
+            AssetLookup? lookup = assetDb.FindAsset(type, objectId);
             if (lookup == null)
             {
                 app.Logger.LogWarning("Asset not in the catalogue: objectId={ObjectId} type={Type}", objectId, type);
@@ -148,17 +148,17 @@ public static class HttpApiExtensions
 
         app.MapGet("/debug/save", (string? name, long? user) => SavePointCall(() =>
         {
-            long userId = savePoints.Save(name, user);
+            long userId = savePoints.SaveUser(name, user);
             return $"Saved user {userId} as '{name ?? SavePoints.DefaultName}'.";
         }));
 
         app.MapGet("/debug/load", (string? name) => SavePointCall(() =>
         {
-            long userId = savePoints.Load(name);
+            long userId = savePoints.RestoreSavePoint(name);
             return $"Loaded '{name ?? SavePoints.DefaultName}' into user {userId}. Return to the title screen to see it in game.";
         }));
 
-        app.MapGet("/debug/saves", () => Results.Ok(savePoints.List()));
+        app.MapGet("/debug/saves", () => Results.Ok(savePoints.ListSavePoints()));
 
         // The server clock's shift, e.g. /debug/clock?days=1 for the next game day; no arguments shows it, reset=true clears it.
         app.MapGet("/debug/clock", (double? days, double? hours, bool? reset, ShiftableTimeProvider clock) =>
@@ -215,7 +215,7 @@ public static class HttpApiExtensions
             return;
         }
 
-        if (!ResourcesUrl.Rewrite(data, url))
+        if (!ResourcesUrl.RewriteCdnUrl(data, url))
         {
             logger.LogWarning("Couldn't point list.bin at {Url}: the list doesn't contain the CDN URL. Serving list.bin unmodified.", url);
             return;

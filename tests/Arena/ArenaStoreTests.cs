@@ -32,14 +32,14 @@ public class ArenaStoreTests
         });
 
     private ArenaStanding Enter(long userId, int points, long nowMs, ArenaDefense? defense = null, params int[] bots)
-        => _store.Enter(Season, userId, userId * 10, points, defense ?? Deck, nowMs, () => Bots(bots), out _);
+        => _store.EnterSeason(Season, userId, userId * 10, points, defense ?? Deck, nowMs, () => Bots(bots), out _);
 
     [Fact]
     public void Enter_MakesTheBotsOnce_AndRanksByPoints()
     {
         long now = WeekStart + Day;
-        ArenaStanding alice = _store.Enter(Season, Alice, 10, 19_000, Deck, now, () => Bots(20_000, 18_000), out bool isNew);
-        ArenaStanding again = _store.Enter(Season, Alice, 10, 99_999, Deck, now, () => throw new InvalidOperationException("bots made twice"), out bool isNewAgain);
+        ArenaStanding alice = _store.EnterSeason(Season, Alice, 10, 19_000, Deck, now, () => Bots(20_000, 18_000), out bool isNew);
+        ArenaStanding again = _store.EnterSeason(Season, Alice, 10, 99_999, Deck, now, () => throw new InvalidOperationException("bots made twice"), out bool isNewAgain);
 
         Assert.True(isNew);
         Assert.False(isNewAgain);
@@ -80,7 +80,7 @@ public class ArenaStoreTests
         Assert.DoesNotContain(matching, s => s.UserId == Bob);
         Assert.Equal([20_100, 19_900, 5_000], matching.Select(s => s.Points));
         Assert.Equal(matching.OrderByDescending(s => s.Points).Select(s => s.UserId), matching.Select(s => s.UserId));
-        Assert.Equal(matching.Select(s => s.UserId), _store.Matching(SeasonId, Alice, now).Select(s => s.UserId));
+        Assert.Equal(matching.Select(s => s.UserId), _store.MatchingOpponents(SeasonId, Alice, now).Select(s => s.UserId));
     }
 
     [Fact]
@@ -98,18 +98,18 @@ public class ArenaStoreTests
         Assert.NotNull(finish);
         Assert.Equal(168, finish.PointsChange);
         Assert.Equal((20_000, 2, 20_168, 2), (finish.BeforePoints, finish.BeforeRank, finish.AfterPoints, finish.AfterRank));
-        Assert.Equal(21_000 - 168, _store.Standing(SeasonId, Bob, now)!.Points);
-        Assert.Equal(1, _store.Standing(SeasonId, Bob, now)!.DefenseLosses);
+        Assert.Equal(21_000 - 168, _store.FindStanding(SeasonId, Bob, now)!.Points);
+        Assert.Equal(1, _store.FindStanding(SeasonId, Bob, now)!.DefenseLosses);
         Assert.Null(_store.FinishBattle(SeasonId, Alice, Bob, true, now + 2000));
 
-        ArenaLogLine attack = Assert.Single(_store.Log(SeasonId, Alice, asAttacker: true, now));
-        ArenaLogLine defense = Assert.Single(_store.Log(SeasonId, Bob, asAttacker: false, now));
+        ArenaLogLine attack = Assert.Single(_store.BattleLog(SeasonId, Alice, asAttacker: true, now));
+        ArenaLogLine defense = Assert.Single(_store.BattleLog(SeasonId, Bob, asAttacker: false, now));
         Assert.Equal((Bob, true, 168), (attack.Opponent.UserId, attack.IsVictory, attack.PointsChange));
         Assert.Equal((Alice, false, -168), (defense.Opponent.UserId, defense.IsVictory, defense.PointsChange));
 
-        ArenaWeek week = Assert.Single(_store.Weeks(Alice, now));
+        ArenaWeek week = Assert.Single(_store.WeeklyResults(Alice, now));
         Assert.Equal((WeekStart, 20_168, 2, false), (week.WeekStart, week.FinalPoint, week.FinalRank, week.Closed));
-        Assert.Empty(_store.Weeks(Bob, now));
+        Assert.Empty(_store.WeeklyResults(Bob, now));
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public class ArenaStoreTests
 
         ArenaFinish finish = _store.FinishBattle(SeasonId, Alice, Bob, isVictory: false, now)!;
         Assert.Equal((0, -20), (finish.AfterPoints, finish.PointsChange));
-        Assert.Equal(80, _store.Standing(SeasonId, Bob, now)!.Points);
+        Assert.Equal(80, _store.FindStanding(SeasonId, Bob, now)!.Points);
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class ArenaStoreTests
         _store.FinishBattle(SeasonId, Alice, Bob, isVictory: true, now);
 
         long nextWeek = WeekStart + 7 * Day + 1;
-        ArenaWeek week = Assert.Single(_store.Weeks(Alice, nextWeek));
+        ArenaWeek week = Assert.Single(_store.WeeklyResults(Alice, nextWeek));
         Assert.True(week.Closed);
         Assert.Equal((20_168, 2), (week.FinalPoint, week.FinalRank));
     }
@@ -167,8 +167,8 @@ public class ArenaStoreTests
         Enter(Bob, 25_000, now);
 
         long after = Season.EndsAt + 1;
-        Assert.Equal(3, _store.Standing(SeasonId, Alice, after)!.SeasonFinalRank);
-        Assert.Equal(2, _store.Standing(SeasonId, Bob, after)!.SeasonFinalRank);
+        Assert.Equal(3, _store.FindStanding(SeasonId, Alice, after)!.SeasonFinalRank);
+        Assert.Equal(2, _store.FindStanding(SeasonId, Bob, after)!.SeasonFinalRank);
         Assert.Null(_store.FindBot(ArenaBots.IdBase + 1, after));
         Assert.Equal(2, _store.Ranking(SeasonId, 1, 100, after).Count);
     }

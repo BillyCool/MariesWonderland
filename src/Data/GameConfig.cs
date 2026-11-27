@@ -117,6 +117,6 @@ public class GameConfig
         };
     }
 
-    private static int ParseInt(Dictionary<string, string> kv, string key)
-        => kv.TryGetValue(key, out string? s) && int.TryParse(s, out int v) ? v : 0;
+    private static int ParseInt(Dictionary<string, string> configValues, string key)
+        => configValues.TryGetValue(key, out string? s) && int.TryParse(s, out int v) ? v : 0;
 }

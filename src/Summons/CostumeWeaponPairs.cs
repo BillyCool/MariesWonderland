@@ -33,7 +33,7 @@ public sealed class CostumeWeaponPairs
 
     public int Version => _current.Version;
 
-    public void Apply(IReadOnlyDictionary<int, int> costumeToWeapon) => _current = new Snapshot(costumeToWeapon, _current.Version + 1);
+    public void ReplacePairs(IReadOnlyDictionary<int, int> costumeToWeapon) => _current = new Snapshot(costumeToWeapon, _current.Version + 1);
 
     /// <summary>An immutable pairing.</summary>
     public sealed class Snapshot
@@ -61,8 +61,8 @@ public sealed class CostumeWeaponPairs
 
 /// <summary>
 /// The pairing in the database (table <c>CostumeWeaponPairs</c>). The seed (<c>Data/Custom/CostumeWeaponPairs.json</c>) is
-/// fixed: <see cref="Seed"/> inserts the pairs that have no row and never changes a row; a row differs from the seed only
-/// when an administrator changed it; <see cref="Reset"/> puts the seed's pair back.
+/// fixed: <see cref="SeedFromFile"/> inserts the pairs that have no row and never changes a row; a row differs from the seed only
+/// when an administrator changed it; <see cref="ResetToSeed"/> puts the seed's pair back.
 /// </summary>
 public sealed class CostumeWeaponPairStore(Func<UserDbContext> createContext, CostumeWeaponPairs pairs, ILogger<CostumeWeaponPairStore> logger)
 {
@@ -78,7 +78,7 @@ public sealed class CostumeWeaponPairStore(Func<UserDbContext> createContext, Co
     public IReadOnlyDictionary<int, int> SeedPairs => _seed;
 
     /// <summary>Reads the seed, inserts the pairs that have no row and reloads the live pairing.</summary>
-    public void Seed(string path)
+    public void SeedFromFile(string path)
     {
         lock (_lock)
         {
@@ -95,21 +95,21 @@ public sealed class CostumeWeaponPairStore(Func<UserDbContext> createContext, Co
 
             db.SaveChanges();
             logger.LogInformation("Costume weapon pairs {Path}: {Added} added", path, added);
-            Reload();
+            ReloadFromDatabase();
         }
     }
 
-    public void Reload()
+    public void ReloadFromDatabase()
     {
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            pairs.Apply(db.CostumeWeaponPairs.ToDictionary(p => p.CostumeId, p => p.WeaponId));
+            pairs.ReplacePairs(db.CostumeWeaponPairs.ToDictionary(p => p.CostumeId, p => p.WeaponId));
         }
     }
 
     /// <summary>Every row.</summary>
-    public List<CostumeWeaponPair> Entries()
+    public List<CostumeWeaponPair> ListPairRows()
     {
         using UserDbContext db = createContext();
         return [.. db.CostumeWeaponPairs.OrderBy(p => p.CostumeId)];
@@ -119,7 +119,7 @@ public sealed class CostumeWeaponPairStore(Func<UserDbContext> createContext, Co
     public bool IsCustomized(int costumeId, int weaponId) => _seed.GetValueOrDefault(costumeId) != weaponId;
 
     /// <summary>Sets a costume's weapon (0 = no weapon).</summary>
-    public void Set(int costumeId, int weaponId)
+    public void SetPair(int costumeId, int weaponId)
     {
         lock (_lock)
         {
@@ -135,12 +135,12 @@ public sealed class CostumeWeaponPairStore(Func<UserDbContext> createContext, Co
             }
 
             db.SaveChanges();
-            Reload();
+            ReloadFromDatabase();
         }
     }
 
     /// <summary>Puts one costume's pair back to the seed's, or every pair when <paramref name="costumeId"/> is null.</summary>
-    public void Reset(int? costumeId = null)
+    public void ResetToSeed(int? costumeId = null)
     {
         lock (_lock)
         {
@@ -154,7 +154,7 @@ public sealed class CostumeWeaponPairStore(Func<UserDbContext> createContext, Co
             }
 
             db.SaveChanges();
-            Reload();
+            ReloadFromDatabase();
         }
     }
 

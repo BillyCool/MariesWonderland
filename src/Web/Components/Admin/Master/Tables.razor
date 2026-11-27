@@ -23,7 +23,7 @@
             <tr>
                 <td><MudLink Href="@($"/admin/master/table/{table.Name}")">@table.Name["EntityM".Length..]</MudLink></td>
                 <td class="mono">@table.FileName</td>
-                <td>@Draft.Rows(table).Count</td>
+                <td>@Draft.RowsOf(table).Count</td>
                 <td>@table.Columns.Count</td>
                 <td>
                     @if (Draft.IsEdited(table))

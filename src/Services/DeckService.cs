@@ -132,7 +132,7 @@ public class DeckService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
         EntityMPvpSeason? season = ArenaHelper.CurrentSeason(_masterDb, nowMs);
         if (season != null)
         {
-            _store.Arena.UpdateDefense(season.PvpSeasonId, userDb.UserId, ArenaDecks.Summary(userDb, _masterDb, deckType, deckNumber), nowMs);
+            _store.Arena.UpdateDefense(season.PvpSeasonId, userDb.UserId, ArenaDecks.DefenseSummary(userDb, _masterDb, deckType, deckNumber), nowMs);
         }
     }
 
@@ -300,7 +300,7 @@ public class DeckService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
 
         // The client only offers decks with a force above 0 (the Arena's deck list), and sends its own value only for
         // decks it can already use, so a saved deck gets the force the client would work out.
-        DeckPowerCalculator.Refresh(userDb, _masterDb, deckType, deckNumber);
+        DeckPowerCalculator.RefreshDeckPower(userDb, _masterDb, deckType, deckNumber);
         RefreshArenaDefense(userDb, deckType, deckNumber);
     }
 

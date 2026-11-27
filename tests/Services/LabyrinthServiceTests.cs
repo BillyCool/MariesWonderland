@@ -31,7 +31,7 @@ public class LabyrinthServiceTests
     public LabyrinthServiceTests()
     {
         _store = new UserDataStore(_time);
-        _store.Set(UserId, _userDb);
+        _store.ReplaceUser(UserId, _userDb);
     }
 
     [Fact]

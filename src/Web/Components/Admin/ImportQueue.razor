@@ -25,7 +25,7 @@
     {
         <MudAlert Severity="Severity.Success" Class="mt-3">
             Imported as <MudLink Href="@($"/admin/users/{_result.Value.UserId}")">@_result.Value.UserId</MudLink>. Transfer code (shown once):
-            <div class="code-big mt-1">@TransferCode.Format(_result.Value.Code)</div>
+            <div class="code-big mt-1">@TransferCode.FormatForDisplay(_result.Value.Code)</div>
             @if (_warnings.Count > 0)
             {
                 <div class="mt-1">Notes: @string.Join(" ", _warnings)</div>
@@ -42,7 +42,7 @@
         {
             <tr>
                 <td>@request.Id</td>
-                <td>@When(request.CreatedAt)</td>
+                <td>@FormatLocalTime(request.CreatedAt)</td>
                 <td>@request.Submitter<br /><span class="mono">@request.FileName</span></td>
                 <td>@request.PlayerName<br /><span class="mono">@request.OriginalPlayerId</span></td>
                 <td>@request.Level</td>
@@ -78,7 +78,7 @@
     private IReadOnlyList<string> _warnings = [];
     private bool _busy;
 
-    protected override void OnInitialized() => _requests = Imports.List();
+    protected override void OnInitialized() => _requests = Imports.ListRequests();
 
     private async Task ImportNow(IBrowserFile? file)
     {
@@ -93,7 +93,7 @@
             using MemoryStream buffer = new();
             await file.OpenReadStream(256L * 1024 * 1024).CopyToAsync(buffer);
             buffer.Position = 0;
-            ParsedSave parsed = SaveImporter.Parse(buffer, file.Name, MasterData.Current.Database);
+            ParsedSave parsed = SaveImporter.ParseSave(buffer, file.Name, MasterData.Current.Database);
             _warnings = parsed.Warnings;
             _result = Imports.ImportNow(parsed, AdminName, file.Name);
             Snackbar.Add($"Imported {parsed.PlayerName} ({parsed.RowCount} rows).", Severity.Success);
@@ -110,20 +110,20 @@
 
     private void Approve(long id)
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
             (long userId, _) = Imports.Approve(id, AdminName);
             Snackbar.Add($"Approved as account {userId}. The uploader sees the code on their status page.", Severity.Success);
         });
-        _requests = Imports.List();
+        _requests = Imports.ListRequests();
     }
 
     private async Task Reject(long id)
     {
-        if (await Confirm("Reject upload", $"Reject upload #{id}? The uploader sees that it was rejected."))
+        if (await ConfirmWithDialog("Reject upload", $"Reject upload #{id}? The uploader sees that it was rejected."))
         {
-            Run(() => Imports.Reject(id, AdminName, "Rejected by the administrator."), "Rejected.");
-            _requests = Imports.List();
+            RunWithFeedback(() => Imports.RejectRequest(id, AdminName, "Rejected by the administrator."), "Rejected.");
+            _requests = Imports.ListRequests();
         }
     }
 }

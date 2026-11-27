@@ -56,9 +56,9 @@ public sealed record RateProfile(string Name, IReadOnlyList<RateTier> Tiers, str
     /// tiers below it give their odds to the tiers of exactly that rarity (in proportion to their own odds) and the
     /// higher tiers keep theirs, which is how a last slot of "3-star or higher" works in the real banners.
     /// </summary>
-    public RateTier Roll(double unit, RarityType minRarity = 0, TierKind? onlyKind = null)
+    public RateTier RollTier(double unit, RarityType minRarity = 0, TierKind? onlyKind = null)
     {
-        IReadOnlyList<RateTier> tiers = Effective(minRarity, onlyKind);
+        IReadOnlyList<RateTier> tiers = EffectiveTiers(minRarity, onlyKind);
         double roll = unit * tiers.Sum(t => t.Weight);
         foreach (RateTier tier in tiers)
         {
@@ -73,7 +73,7 @@ public sealed record RateProfile(string Name, IReadOnlyList<RateTier> Tiers, str
     }
 
     /// <summary>The tiers and weights a roll uses, with or without a minimum rarity (and kind) for the slot.</summary>
-    public IReadOnlyList<RateTier> Effective(RarityType minRarity = 0, TierKind? onlyKind = null)
+    public IReadOnlyList<RateTier> EffectiveTiers(RarityType minRarity = 0, TierKind? onlyKind = null)
     {
         List<RateTier> tiers = [.. Tiers.Where(t => t.Weight > 0)];
         if (minRarity > 0 && onlyKind != null && tiers.Any(t => t.Rarity >= minRarity && t.Kind == onlyKind))
@@ -310,8 +310,8 @@ public sealed class GachaTable
     public RateProfile DefaultProfile => Profiles.GetValueOrDefault(Standard.Name) ?? Standard;
 
     /// <summary>The banner's own entry; null when it just uses the standard summon.</summary>
-    public BannerSetup? Find(int gachaId) => _byGachaId.GetValueOrDefault(gachaId);
+    public BannerSetup? FindSetup(int gachaId) => _byGachaId.GetValueOrDefault(gachaId);
 
     /// <summary>The banner's setup, or the default one for an unlisted banner.</summary>
-    public BannerSetup SetupOf(int gachaId) => Find(gachaId) ?? new BannerSetup { GachaId = gachaId, Profile = DefaultProfile };
+    public BannerSetup SetupOf(int gachaId) => FindSetup(gachaId) ?? new BannerSetup { GachaId = gachaId, Profile = DefaultProfile };
 }

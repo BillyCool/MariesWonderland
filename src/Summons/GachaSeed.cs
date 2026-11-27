@@ -6,7 +6,7 @@ namespace MariesWonderland.Summons;
 
 /// <summary>
 /// The JSON shape of the gacha seed (<c>Data/Custom/Gachas.json</c>), also used to export and import banners on the admin
-/// site: rate profiles (full tables), phase presets and banners. <see cref="Parse"/> turns it into a <see cref="GachaTable"/>
+/// site: rate profiles (full tables), phase presets and banners. <see cref="ParseSeedJson"/> turns it into a <see cref="GachaTable"/>
 /// after the structural checks; <see cref="ToFile"/> writes a table back in the same shape.
 /// </summary>
 public static class GachaSeed
@@ -24,9 +24,9 @@ public static class GachaSeed
     };
 
     /// <summary>Reads the seed file; throws <see cref="InvalidDataException"/> when it doesn't hold together.</summary>
-    public static GachaTable Load(string path) => Parse(File.ReadAllText(path), path);
+    public static GachaTable LoadSeedFile(string path) => ParseSeedJson(File.ReadAllText(path), path);
 
-    public static GachaTable Parse(string json, string source = "the gacha seed")
+    public static GachaTable ParseSeedJson(string json, string source = "the gacha seed")
     {
         GachaFile file = JsonSerializer.Deserialize<GachaFile>(json, JsonOptions) ?? throw new InvalidDataException($"'{source}' is empty.");
         List<string> errors = [];
@@ -336,10 +336,10 @@ public static class GachaSeed
         Banners = [.. table.All.OrderBy(b => b.GachaId).Select(b => BannerDto.From(b, table.PhasePresetsByName))]
     };
 
-    public static string Serialize(GachaFile file) => JsonSerializer.Serialize(file, JsonOptions);
+    public static string SerializeFile(GachaFile file) => JsonSerializer.Serialize(file, JsonOptions);
 
     /// <summary>One banner in the seed shape, as a self-contained file (its profile included), for export.</summary>
-    public static string Export(BannerSetup banner, GachaTable table)
+    public static string ExportBanner(BannerSetup banner, GachaTable table)
     {
         GachaFile file = new()
         {
@@ -347,7 +347,7 @@ public static class GachaSeed
                 .ToDictionary(p => p.Name, ProfileDto.From),
             Banners = [BannerDto.From(banner, new Dictionary<string, IReadOnlyList<PhaseSetup>>())]
         };
-        return Serialize(file);
+        return SerializeFile(file);
     }
 
     /// <summary>A phase that names a rate preset the server doesn't have (it would roll with the banner's own preset without a word).</summary>
@@ -365,7 +365,7 @@ public static class GachaSeed
     /// </summary>
     public static (List<RateProfile> NewPresets, List<BannerSetup> Banners) MergePresets(IReadOnlyDictionary<string, RateProfile> existing, GachaTable imported, IReadOnlyCollection<string> defined)
     {
-        static string Table(RateProfile profile) => JsonSerializer.Serialize(ProfileDto.From(profile) with { Title = null }, JsonOptions);
+        static string ProfileJsonWithoutTitle(RateProfile profile) => JsonSerializer.Serialize(ProfileDto.From(profile) with { Title = null }, JsonOptions);
 
         HashSet<string> taken = [.. existing.Keys];
         List<RateProfile> added = [];
@@ -379,7 +379,7 @@ public static class GachaSeed
                 continue;
             }
 
-            if (existing.TryGetValue(profile.Name, out RateProfile? same) && Table(same) == Table(profile))
+            if (existing.TryGetValue(profile.Name, out RateProfile? same) && ProfileJsonWithoutTitle(same) == ProfileJsonWithoutTitle(profile))
             {
                 resolved[profile.Name] = same;
                 continue;
@@ -404,7 +404,7 @@ public static class GachaSeed
     }
 
     /// <summary>A banner's canonical form: two setups are the same when these strings are equal.</summary>
-    public static string Canonical(BannerSetup banner)
+    public static string CanonicalJson(BannerSetup banner)
         => JsonSerializer.Serialize(BannerDto.From(banner, new Dictionary<string, IReadOnlyList<PhaseSetup>>()) with { Title = null, Source = null }, JsonOptions)
            + JsonSerializer.Serialize(ProfileDto.From(banner.Profile), JsonOptions);
 

@@ -24,7 +24,7 @@
     {
         <MudAlert Severity="Severity.Success" Class="mt-3">
             Account <MudLink Href="@($"/admin/users/{_invite.Value.UserId}")">@_invite.Value.UserId</MudLink> created. Transfer code (shown once):
-            <div class="code-big mt-1">@TransferCode.Format(_invite.Value.Code)</div>
+            <div class="code-big mt-1">@TransferCode.FormatForDisplay(_invite.Value.Code)</div>
         </MudAlert>
     }
 </MudPaper>
@@ -43,7 +43,7 @@
         <PropertyColumn Property="r => r.PlayerId" Title="Player id" />
         <PropertyColumn Property="r => r.MaxDeckPower" Title="Force" />
         <PropertyColumn Property="r => r.LastSeen" Title="Last seen">
-            <CellTemplate>@When(context.Item.LastSeen)</CellTemplate>
+            <CellTemplate>@FormatLocalTime(context.Item.LastSeen)</CellTemplate>
         </PropertyColumn>
         <PropertyColumn Property="r => r.Origin" Title="Made by" />
         <TemplateColumn Title="State" Sortable="false">
@@ -82,7 +82,7 @@
     private string _note = "";
     private (long UserId, string Code)? _invite;
 
-    protected override void OnInitialized() => _rows = UserAdmin.List();
+    protected override void OnInitialized() => _rows = UserAdmin.ListUsers();
 
     private bool Matches(UserRow row)
         => string.IsNullOrWhiteSpace(_search)
@@ -93,11 +93,11 @@
 
     private void CreateInvite()
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
             _invite = UserAdmin.CreateInvite(_note.Trim(), AdminName);
             _note = "";
-            _rows = UserAdmin.List();
+            _rows = UserAdmin.ListUsers();
         }, "Account created.");
     }
 }

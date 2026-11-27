@@ -23,7 +23,7 @@ public class AccountMissionTests(MasterDatabaseFixture fixture) : ServiceTestBas
     {
         DarkUserMemoryDatabase userDb = CreateUserDb();
         MissionTracker tracker = new(MasterDb, Catalog);
-        tracker.Refresh(userDb, Now);
+        tracker.RefreshMissions(userDb, Now);
         return (tracker, userDb);
     }
 
@@ -45,7 +45,7 @@ public class AccountMissionTests(MasterDatabaseFixture fixture) : ServiceTestBas
 
         // Missions without an option group that still name a quest, boss or loadout have their own entry.
         int[] named = [500013, 500045, 500056, 500057, 500058, 500059, 500067, 500068, 500078, 500084, 500085, 500087, 500089, 500102, 500108, 500109];
-        Assert.All(named, id => Assert.True(catalog.Find(id)!.Filter is { IsEmpty: false }, $"mission {id}"));
+        Assert.All(named, id => Assert.True(catalog.FindMission(id)!.Filter is { IsEmpty: false }, $"mission {id}"));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class AccountMissionTests(MasterDatabaseFixture fixture) : ServiceTestBas
         DarkUserMemoryDatabase userDb = CreateUserDb();
         userDb.EntityIUserBigHuntMaxScore.Add(new() { UserId = userDb.UserId, BigHuntBossId = 3, MaxScore = 20_000_000 });
         MissionTracker tracker = new(MasterDb, Catalog);
-        tracker.Refresh(userDb, Now);
+        tracker.RefreshMissions(userDb, Now);
 
         // "S5 on Windy" reads the saved best; "S1 on Windy with Lars and Griff" can't, so it waits for a run.
         Assert.Equal(MissionProgressStatusType.CLEAR, Status(userDb, 500035));
@@ -104,21 +104,21 @@ public class AccountMissionTests(MasterDatabaseFixture fixture) : ServiceTestBas
         (long userId, _) = store.RegisterOrGetUser("account-mission-boss-test", MasterDb);
         store.TryGet(userId, out DarkUserMemoryDatabase userDb);
         MissionTracker tracker = new(MasterDb, Catalog);
-        tracker.Refresh(userDb, TimeProvider.System.GetUtcNow().ToUnixTimeMilliseconds());
+        tracker.RefreshMissions(userDb, TimeProvider.System.GetUtcNow().ToUnixTimeMilliseconds());
         MariesWonderland.Services.BattleService battle = new(store, MasterDb, tracker, TimeProvider.System);
 
         // NPC 1's decks 1 and 2 are three normal enemies, decks 3 and 4 a single boss (the tutorial's waves).
-        FinishWaveRequest Wave(int deckNumber, int depleted) => new()
+        FinishWaveRequest FinishWaveRequest(int deckNumber, int depleted) => new()
         {
             NpcPartyResultInfoList = { new NpcPartyResultInfo { NpcId = 1, DeckType = (int)DeckType.QUEST, BattleNpcDeckNumber = deckNumber, CharacterHpDepletedCount = depleted } }
         };
 
-        battle.FinishWave(Wave(1, 3), ContextFor(userId));
+        battle.FinishWave(FinishWaveRequest(1, 3), ContextFor(userId));
         Assert.Equal(0, Progress(userDb, 500028));
-        battle.FinishWave(Wave(3, 0), ContextFor(userId));
+        battle.FinishWave(FinishWaveRequest(3, 0), ContextFor(userId));
         Assert.Equal(0, Progress(userDb, 500028));
-        battle.FinishWave(Wave(3, 1), ContextFor(userId));
-        battle.FinishWave(Wave(4, 1), ContextFor(userId));
+        battle.FinishWave(FinishWaveRequest(3, 1), ContextFor(userId));
+        battle.FinishWave(FinishWaveRequest(4, 1), ContextFor(userId));
         Assert.Equal(2, Progress(userDb, 500028));
     }
 }

@@ -24,16 +24,16 @@ public class OmikujiService(UserDataStore store, DarkMasterMemoryDatabase master
     /// draw at the latest. The items go to the gift box and are listed for the result screen.
     /// </summary>
     public override Task<OmikujiDrawResponse> OmikujiDraw(OmikujiDrawRequest request, ServerCallContext context)
-        => Task.FromResult(Draw(context.GetUserId(), request.OmikujiId, Random.Shared));
+        => Task.FromResult(DrawFortune(context.GetUserId(), request.OmikujiId, Random.Shared));
 
-    public OmikujiDrawResponse Draw(long userId, int omikujiId, Random random)
+    public OmikujiDrawResponse DrawFortune(long userId, int omikujiId, Random random)
     {
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 
         EntityMOmikuji master = _masterDb.EntityMOmikuji.FirstOrDefault(o => o.OmikujiId == omikujiId)
             ?? throw GameError.Refuse(OmikujiErrors.UnknownOmikuji, status: StatusCode.InvalidArgument);
-        OmikujiEvent omikujiEvent = _omikujiTable.Find(omikujiId)
+        OmikujiEvent omikujiEvent = _omikujiTable.FindEvent(omikujiId)
             ?? throw GameError.Refuse(OmikujiErrors.UnknownOmikuji, status: StatusCode.InvalidArgument);
         if (nowMs < master.StartDatetime || nowMs > master.EndDatetime)
         {
@@ -55,8 +55,8 @@ public class OmikujiService(UserDataStore store, DarkMasterMemoryDatabase master
 
         state.DrawCount++;
         EntitySOmikujiFortune fortune = !state.HasDrawnMama && state.DrawCount >= omikujiEvent.GuaranteedMamaDraw
-            ? omikujiEvent.Fortunes.FirstOrDefault(f => f.IsMama) ?? Pick(omikujiEvent.Fortunes, random)
-            : Pick(omikujiEvent.Fortunes, random);
+            ? omikujiEvent.Fortunes.FirstOrDefault(f => f.IsMama) ?? PickWeightedFortune(omikujiEvent.Fortunes, random)
+            : PickWeightedFortune(omikujiEvent.Fortunes, random);
         state.HasDrawnMama |= fortune.IsMama;
 
         if (record == null)
@@ -69,13 +69,13 @@ public class OmikujiService(UserDataStore store, DarkMasterMemoryDatabase master
         OmikujiDrawResponse response = new() { OmikujiResultAssetId = fortune.ResultAssetId };
         foreach (OmikujiReward reward in fortune.Rewards)
         {
-            GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs, LoginBonusGiftTextId);
+            GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs, LoginBonusGiftTextId);
             response.OmikujiItem.Add(new OmikujiItem { PossessionType = (int)reward.PossessionType, PossessionId = reward.PossessionId, Count = reward.Count });
         }
         return response;
     }
 
-    private static EntitySOmikujiFortune Pick(IReadOnlyList<EntitySOmikujiFortune> fortunes, Random random)
+    private static EntitySOmikujiFortune PickWeightedFortune(IReadOnlyList<EntitySOmikujiFortune> fortunes, Random random)
     {
         int roll = random.Next(fortunes.Sum(f => f.Weight));
         foreach (EntitySOmikujiFortune fortune in fortunes)

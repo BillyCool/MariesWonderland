@@ -22,7 +22,7 @@ public sealed class ActivityTracker(TimeProvider timeProvider)
 
     public DateTime StartedAt { get; } = timeProvider.GetUtcNow().UtcDateTime;
 
-    public void Record(long? userId, bool failed)
+    public void RecordRequest(long? userId, bool failed)
     {
         DateTime now = timeProvider.GetUtcNow().UtcDateTime;
         if (userId is long id)
@@ -50,7 +50,7 @@ public sealed class ActivityTracker(TimeProvider timeProvider)
     }
 
     /// <summary>Seeds last-seen times from the account records at startup.</summary>
-    public void Seed(IEnumerable<(long UserId, DateTime At)> lastSeen)
+    public void SeedLastSeen(IEnumerable<(long UserId, DateTime At)> lastSeen)
     {
         foreach ((long userId, DateTime at) in lastSeen)
         {
@@ -111,12 +111,12 @@ public sealed class ActivityInterceptor(ActivityTracker tracker) : Interceptor
         try
         {
             TResponse response = await continuation(request, context);
-            tracker.Record(userId, failed: false);
+            tracker.RecordRequest(userId, failed: false);
             return response;
         }
         catch
         {
-            tracker.Record(userId, failed: true);
+            tracker.RecordRequest(userId, failed: true);
             throw;
         }
     }
@@ -129,7 +129,7 @@ public sealed class ActivityFlusher(ActivityTracker tracker, AccountStore accoun
     {
         try
         {
-            tracker.Seed(accounts.All().Values.Where(a => a.LastSeenAt != null).Select(a => (a.UserId, DateTime.SpecifyKind(a.LastSeenAt!.Value, DateTimeKind.Utc))));
+            tracker.SeedLastSeen(accounts.AllAccounts().Values.Where(a => a.LastSeenAt != null).Select(a => (a.UserId, DateTime.SpecifyKind(a.LastSeenAt!.Value, DateTimeKind.Utc))));
         }
         catch (Exception ex)
         {

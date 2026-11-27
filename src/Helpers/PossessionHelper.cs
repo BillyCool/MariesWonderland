@@ -13,7 +13,7 @@ public static class PossessionHelper
     /// <summary>
     /// Grants a possession to the user by type, delegating to type-specific handlers.
     /// </summary>
-    public static void Apply(DarkUserMemoryDatabase userDb, PossessionType type, int id, int count, DarkMasterMemoryDatabase masterDb, long nowMs)
+    public static void GrantPossession(DarkUserMemoryDatabase userDb, PossessionType type, int id, int count, DarkMasterMemoryDatabase masterDb, long nowMs)
     {
         switch (type)
         {
@@ -136,7 +136,7 @@ public static class PossessionHelper
             userDb.EntityIUserCharacter.Add(new EntityIUserCharacter { UserId = userDb.UserId, CharacterId = masterCostume.CharacterId, Level = 1 });
 
         userDb.EntityIUserCostumeActiveSkill.Add(new EntityIUserCostumeActiveSkill { UserId = userDb.UserId, UserCostumeUuid = uuid, Level = 1, AcquisitionDatetime = nowMs });
-        Costumes.CostumeLevelBonusHelper.Release(masterDb, userDb, costumeId, 1, confirmed: true);
+        Costumes.CostumeLevelBonusHelper.ReleaseReachedTiers(masterDb, userDb, costumeId, 1, confirmed: true);
     }
 
     /// <summary>
@@ -158,7 +158,7 @@ public static class PossessionHelper
         costume.LimitBreakCount = enhanced.LimitBreakCount;
         costume.Level = Math.Max(enhanced.Level, 1);
         costume.Exp = CostumeExpForLevel(masterDb, costumeId, costume.Level);
-        Costumes.CostumeLevelBonusHelper.Release(masterDb, userDb, costumeId, costume.Level, confirmed: true);
+        Costumes.CostumeLevelBonusHelper.ReleaseReachedTiers(masterDb, userDb, costumeId, costume.Level, confirmed: true);
         EntityIUserCostumeActiveSkill? skill = userDb.EntityIUserCostumeActiveSkill.FirstOrDefault(s => s.UserCostumeUuid == costume.UserCostumeUuid);
         if (skill != null)
         {
@@ -242,7 +242,7 @@ public static class PossessionHelper
         int sellPrice = shouldAutoSell ? ResolvePartsSellPrice(masterDb, grantedParts.RarityType, 1) : 0;
         if (sellPrice > 0)
         {
-            Apply(userDb, PossessionType.CONSUMABLE_ITEM, goldConsumableItemId, sellPrice, masterDb, nowMs);
+            GrantPossession(userDb, PossessionType.CONSUMABLE_ITEM, goldConsumableItemId, sellPrice, masterDb, nowMs);
             return (grantedParts.PartsId, true, null);
         }
 
@@ -322,6 +322,6 @@ public static class PossessionHelper
             return 0;
         }
 
-        return NumericalFunctionHelper.Evaluate(masterDb, rarityRow.SellPriceNumericalFunctionId, level);
+        return NumericalFunctionHelper.EvaluateFunction(masterDb, rarityRow.SellPriceNumericalFunctionId, level);
     }
 }

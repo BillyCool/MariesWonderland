@@ -86,7 +86,7 @@ public sealed record UserCampaignStatus(long? BeginnerSinceMs, long BeginnerUnti
     /// <summary>Neither a beginner nor a returning player.</summary>
     public static UserCampaignStatus None { get; } = new(null, 0, null, 0);
 
-    public static UserCampaignStatus Of(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
+    public static UserCampaignStatus ForUser(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         long? beginnerSince = null;
         long beginnerUntil = 0;
@@ -121,7 +121,7 @@ public sealed record UserCampaignStatus(long? BeginnerSinceMs, long BeginnerUnti
     /// campaign applies when the user's beginner or comeback date is inside the window and their own term hasn't
     /// ended. Comeback grades aren't modelled, so those campaigns never apply.
     /// </summary>
-    public bool Covers(TargetUserStatusType target, long startMs, long endMs, long nowMs) => target switch
+    public bool CoversCampaign(TargetUserStatusType target, long startMs, long endMs, long nowMs) => target switch
     {
         TargetUserStatusType.ALL => nowMs >= startMs && nowMs <= endMs,
         TargetUserStatusType.BEGINNER => IsWithin(BeginnerSinceMs, BeginnerUntilMs, startMs, endMs, nowMs),

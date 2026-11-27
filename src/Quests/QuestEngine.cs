@@ -114,16 +114,16 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
             return;
         }
 
-        int cost = _questCampaigns.ApplyStaminaCampaign(quest.Stamina, campaignTarget, nowMs, UserCampaignStatus.Of(_masterDb, userDb)) * times;
-        _missions.Record(userDb, MissionClearConditionType.CONSUME_STAMINA_AMOUNT, cost, nowMs);
+        int cost = _questCampaigns.ApplyStaminaCampaign(quest.Stamina, campaignTarget, nowMs, UserCampaignStatus.ForUser(_masterDb, userDb)) * times;
+        _missions.RecordProgress(userDb, MissionClearConditionType.CONSUME_STAMINA_AMOUNT, cost, nowMs);
         if (_devMode.IsFreeStaminaEnabled)
         {
             return;
         }
 
         EntityIUserStatus status = userDb.EntityIUserStatus[0];
-        int maxStamina = _masterDb.EntityMUserLevel.Find(status.Level)?.MaxStamina ?? 0;
-        StaminaHelper.Consume(status, cost, maxStamina, _gameConfig.UserStaminaRecoverySecond, nowMs);
+        int maxStamina = _masterDb.EntityMUserLevel.FindByKey(status.Level)?.MaxStamina ?? 0;
+        StaminaHelper.ConsumeStamina(status, cost, maxStamina, _gameConfig.UserStaminaRecoverySecond, nowMs);
     }
 
     /// <summary>
@@ -193,7 +193,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
     /// it replays that are not cleared yet (replay quests keep no mission rows of their own). A mission counts when the run's <paramref name="battles"/> and deck meet its
     /// condition (<see cref="QuestMissionEvaluator"/>); without battles every mission counts.
     /// </summary>
-    public QuestFinishResult Finish(DarkUserMemoryDatabase userDb, EntityMQuest quest, QuestCampaignTarget campaignTarget, bool isWin, long nowMs, bool isReplay = false, IReadOnlyList<EntitySBattleDetail>? battles = null)
+    public QuestFinishResult FinishQuest(DarkUserMemoryDatabase userDb, EntityMQuest quest, QuestCampaignTarget campaignTarget, bool isWin, long nowMs, bool isReplay = false, IReadOnlyList<EntitySBattleDetail>? battles = null)
     {
         EntityIUserQuest userQuest = GetOrCreateUserQuest(userDb, quest.QuestId);
 
@@ -279,7 +279,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
         {
             foreach (EntityMQuestFirstClearRewardGroup row in firstClearRows)
             {
-                PossessionHelper.Apply(userDb, row.PossessionType, row.PossessionId, row.Count, _masterDb, nowMs);
+                PossessionHelper.GrantPossession(userDb, row.PossessionType, row.PossessionId, row.Count, _masterDb, nowMs);
             }
 
             ApplyWeaponStoryUnlocks(userDb, quest.QuestId);
@@ -289,7 +289,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
         // Only missions not cleared yet are listed, so each mission's reward is granted once.
         foreach (QuestReward reward in missionClearRewards.Concat(bigWinRewards))
         {
-            PossessionHelper.Apply(userDb, (PossessionType)reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, (PossessionType)reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
         }
 
         List<QuestReward> dropRewards = ApplyDropRewards(userDb, BuildDropRewards(userDb, quest, campaignTarget, nowMs), nowMs);
@@ -342,7 +342,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
         {
             foreach (EntityMQuestFirstClearRewardGroup row in ResolveFirstClearRewardRows(userDb, quest))
             {
-                PossessionHelper.Apply(userDb, row.PossessionType, row.PossessionId, row.Count, _masterDb, nowMs);
+                PossessionHelper.GrantPossession(userDb, row.PossessionType, row.PossessionId, row.Count, _masterDb, nowMs);
             }
         }
 
@@ -441,7 +441,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
             campaignTarget,
             nowMs,
             reward => _importantItems.DropBonusPermil(userDb, campaignTarget, reward, nowMs),
-            UserCampaignStatus.Of(_masterDb, userDb));
+            UserCampaignStatus.ForUser(_masterDb, userDb));
     }
 
     /// <summary>Grants drop rewards, auto-selling memoirs that match the user's auto-sale settings.</summary>
@@ -481,7 +481,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
                 continue;
             }
 
-            PossessionHelper.Apply(userDb, possessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, possessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
             appliedRewards.Add(reward.Clone());
         }
 
@@ -684,11 +684,11 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
         if (status != null)
         {
             // Regeneration up to now counts against the level the user was at.
-            StaminaHelper.Settle(status, _masterDb, _gameConfig, nowMs);
+            StaminaHelper.SettleRegeneration(status, _masterDb, _gameConfig, nowMs);
             int previousLevel = status.Level;
             (status.Level, status.Exp) = LevelHelper.ApplyExp(_masterDb, LevelHelper.UserExpMapId, status.Exp + quest.UserExp);
 
-            EntityMUserLevel? userLevel = _masterDb.EntityMUserLevel.Find(status.Level);
+            EntityMUserLevel? userLevel = _masterDb.EntityMUserLevel.FindByKey(status.Level);
             if (status.Level > previousLevel && userLevel != null)
             {
                 StaminaHelper.RefillToMax(status, userLevel.MaxStamina, nowMs);
@@ -764,7 +764,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
 
             int maxLevel = LevelHelper.CostumeMaxLevel(_masterDb, userDb, costume, masterCostume);
             (costume.Level, costume.Exp) = LevelHelper.ApplyExp(_masterDb, rarity.RequiredExpForLevelUpNumericalParameterMapId, costume.Exp + quest.CostumeExp, maxLevel);
-            Costumes.CostumeLevelBonusHelper.Release(_masterDb, userDb, costume.CostumeId, costume.Level);
+            Costumes.CostumeLevelBonusHelper.ReleaseReachedTiers(_masterDb, userDb, costume.CostumeId, costume.Level);
         }
     }
 
@@ -790,7 +790,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
             return;
         }
 
-        PossessionHelper.Apply(userDb, PossessionType.CONSUMABLE_ITEM, _gameConfig.ConsumableItemIdForGold, quest.Gold, _masterDb, nowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.CONSUMABLE_ITEM, _gameConfig.ConsumableItemIdForGold, quest.Gold, _masterDb, nowMs);
     }
 
     /// <summary>Unlocks weapon stories triggered by QUEST_CLEAR. ACQUISITION unlocks are handled by WeaponHelper.GrantWeapon.</summary>

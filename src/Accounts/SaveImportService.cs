@@ -20,14 +20,14 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
     private readonly Lock _decideLock = new();
 
     /// <summary>Queues a parsed save. Returns the ticket the uploader checks the result with (shown once).</summary>
-    public string Submit(ParsedSave parsed, string fileName, string submitter)
+    public string SubmitImport(ParsedSave parsed, string fileName, string submitter)
     {
-        string ticket = TransferCode.New();
+        string ticket = TransferCode.NewCode();
         using UserDbContext db = createContext();
         db.SaveImports.Add(new SaveImportRequest
         {
             CreatedAt = timeProvider.GetUtcNow().UtcDateTime,
-            TicketHash = TransferCode.Hash(ticket),
+            TicketHash = TransferCode.HashTransferCode(ticket),
             Status = SaveImportStatus.Pending,
             FileName = fileName,
             Submitter = submitter,
@@ -41,7 +41,7 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
         return ticket;
     }
 
-    public IReadOnlyList<SaveImportRequest> List()
+    public IReadOnlyList<SaveImportRequest> ListRequests()
     {
         using UserDbContext db = createContext();
         // The save itself stays out of the list.
@@ -89,11 +89,11 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
         request.PendingTransferCode = code;
         request.SaveJson = "";
         db.SaveChanges();
-        accounts.Audit(admin, "import.approve", userId.ToString(), $"Import #{id} {request.PlayerName}");
+        accounts.WriteAuditEntry(admin, "import.approve", userId.ToString(), $"Import #{id} {request.PlayerName}");
         return (userId, code);
     }
 
-    public void Reject(long id, string admin, string reason)
+    public void RejectRequest(long id, string admin, string reason)
     {
         lock (_decideLock)
         {
@@ -117,27 +117,27 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
         request.Reason = reason;
         request.SaveJson = "";
         db.SaveChanges();
-        accounts.Audit(admin, "import.reject", $"import #{id}", reason);
+        accounts.WriteAuditEntry(admin, "import.reject", $"import #{id}", reason);
     }
 
     /// <summary>An administrator's import, straight to an account.</summary>
     public (long UserId, string Code) ImportNow(ParsedSave parsed, string admin, string fileName)
     {
         (long userId, string code) = CreateAccount(parsed.Save, admin, $"Imported by {admin} ({fileName})");
-        accounts.Audit(admin, "import.direct", userId.ToString(), $"{parsed.PlayerName} from {fileName}");
+        accounts.WriteAuditEntry(admin, "import.direct", userId.ToString(), $"{parsed.PlayerName} from {fileName}");
         return (userId, code);
     }
 
     /// <summary>The uploader's view of a ticket. The transfer code shows only the first time after approval.</summary>
-    public ImportStatusView? Status(string? ticket)
+    public ImportStatusView? TicketStatus(string? ticket)
     {
-        string? normalized = TransferCode.Normalize(ticket);
+        string? normalized = TransferCode.NormalizeCode(ticket);
         if (normalized == null)
         {
             return null;
         }
 
-        string hash = TransferCode.Hash(normalized);
+        string hash = TransferCode.HashTransferCode(normalized);
         using UserDbContext db = createContext();
         SaveImportRequest? request = db.SaveImports.AsTracking().FirstOrDefault(r => r.TicketHash == hash);
         if (request == null)
@@ -157,7 +157,7 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
     private (long UserId, string Code) CreateAccount(DarkUserMemoryDatabase save, string admin, string note)
     {
         long userId = store.ImportUser(save);
-        accounts.Ensure(userId, AccountOrigin.Import, note);
+        accounts.EnsureAccount(userId, AccountOrigin.Import, note);
         string code = accounts.IssueTransferCode(userId);
         return (userId, code);
     }

@@ -28,7 +28,7 @@ public class CageGimmickTests
     private GimmickServiceImpl Service()
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, _userDb);
+        store.ReplaceUser(UserId, _userDb);
         return new GimmickServiceImpl(store, _masterDb, new GameConfig { ConsumableItemIdForGold = GoldId }, TestServices.Missions(_masterDb), _time);
     }
 

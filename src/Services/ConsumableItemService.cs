@@ -82,7 +82,7 @@ public class ConsumableItemService(DarkMasterMemoryDatabase masterDb, UserDataSt
             return false;
         }
 
-        StaminaHelper.Settle(userStatus, _masterDb, _gameConfig, nowMs);
+        StaminaHelper.SettleRegeneration(userStatus, _masterDb, _gameConfig, nowMs);
         StaminaHelper.AddStamina(userStatus, recoverAmount * count, _gameConfig, nowMs);
         return true;
     }
@@ -172,7 +172,7 @@ public class ConsumableItemService(DarkMasterMemoryDatabase masterDb, UserDataSt
 
     /// <summary>Adds gold (consumable item ID 1) to the user's inventory, creating the entry if needed.</summary>
     private void AddGold(DarkUserMemoryDatabase userDb, int amount, long nowMs)
-        => PossessionHelper.Apply(userDb, PossessionType.CONSUMABLE_ITEM, _gameConfig.ConsumableItemIdForGold, amount, _masterDb, nowMs);
+        => PossessionHelper.GrantPossession(userDb, PossessionType.CONSUMABLE_ITEM, _gameConfig.ConsumableItemIdForGold, amount, _masterDb, nowMs);
 
     private int ResolveStaminaCap(int userLevel)
         => _masterDb.EntityMUserLevel.FirstOrDefault(level => level.UserLevel == userLevel)?.MaxStamina

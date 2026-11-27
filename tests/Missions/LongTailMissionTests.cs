@@ -41,7 +41,7 @@ public class LongTailMissionTests(MasterDatabaseFixture fixture) : ServiceTestBa
         save.EntityIUserMission.RemoveAll(r => missionIds.Contains(r.MissionId));
 
         MissionTracker tracker = CreateTracker();
-        tracker.Refresh(save, NowMs);
+        tracker.RefreshMissions(save, NowMs);
         // The ability-level missions come with a shop purchase (unlock GRANT), so grant their group as the shop does.
         tracker.GrantGroup(save, MasterDb.EntityMMission.Single(m => m.MissionId == 1130).MissionGroupId, NowMs);
 
@@ -57,7 +57,7 @@ public class LongTailMissionTests(MasterDatabaseFixture fixture) : ServiceTestBa
     {
         DarkUserMemoryDatabase userDb = CreateUserDb();
         MissionTracker tracker = CreateTracker();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
 
         tracker.RecordQuestBattleLoss(userDb, isRetired: true, isAnnihilated: false, NowMs);
         tracker.RecordQuestBattleLoss(userDb, isRetired: false, isAnnihilated: true, NowMs);
@@ -74,7 +74,7 @@ public class LongTailMissionTests(MasterDatabaseFixture fixture) : ServiceTestBa
         (long userId, _) = store.RegisterOrGetUser("long-tail-transfer-test", MasterDb);
         store.TryGet(userId, out DarkUserMemoryDatabase userDb);
         MissionTracker tracker = CreateTracker();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         UserServiceImpl service = new(store, new UserDataSeeder(Options.Create(new ServerOptions())), MasterDb, tracker, new FakeTimeProvider(Now));
 
         await service.CheckTransferSetting(new Empty(), ContextFor(userId));
@@ -89,7 +89,7 @@ public class LongTailMissionTests(MasterDatabaseFixture fixture) : ServiceTestBa
         (long userId, _) = store.RegisterOrGetUser("long-tail-cage-test", MasterDb);
         store.TryGet(userId, out DarkUserMemoryDatabase userDb);
         MissionTracker tracker = CreateTracker();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         MissionServiceImpl service = new(store, MasterDb, tracker, new FakeTimeProvider(Now));
         UpdateMissionProgressRequest report = new() { CageMeasurableValues = new CageMeasurableValues { RunningDistanceMeters = 600, MamaTappedCount = 30 } };
 
@@ -109,7 +109,7 @@ public class LongTailMissionTests(MasterDatabaseFixture fixture) : ServiceTestBa
         (long userId, _) = store.RegisterOrGetUser("long-tail-loss-test", MasterDb);
         store.TryGet(userId, out DarkUserMemoryDatabase userDb);
         MissionTracker tracker = CreateTracker();
-        tracker.Refresh(userDb, NowMs);
+        tracker.RefreshMissions(userDb, NowMs);
         QuestServiceImpl service = new(store, MasterDb, TestServices.QuestEngine(MasterDb, tracker), new QuestCampaignHelper(MasterDb), tracker, new FakeTimeProvider(Now));
         HashSet<int> mainQuestIds = [.. MasterDb.EntityMMainQuestSequence.Select(s => s.QuestId)];
         EntityMQuest quest = MasterDb.EntityMQuest.Where(q => mainQuestIds.Contains(q.QuestId) && !q.IsRunInTheBackground && q.IsCountedAsQuest).OrderBy(q => q.QuestId).First();

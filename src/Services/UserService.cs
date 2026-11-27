@@ -51,14 +51,14 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     public override Task<AuthUserResponse> Auth(AuthUserRequest request, ServerCallContext context)
     {
         var (userId, isNew) = RegisterOrRefuse(request.Uuid);
-        if (_accounts != null && AccountStatusInterceptor.Refusal(_accounts.BlockOf(userId)) is { } refusal)
+        if (_accounts != null && AccountStatusInterceptor.BlockedAccountError(_accounts.BlockOf(userId)) is { } refusal)
         {
             throw refusal;
         }
         // Auth runs before the session exists, so it isn't locked by the interceptor: lock the user it signs in.
         using IDisposable userLock = context.LockUser(_store, userId);
         var userDb = _store.GetOrCreate(userId);
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(userDb);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(userDb);
 
         var nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         var deviceRecord = userDb.EntitySUserDevice.FirstOrDefault(d => d.UserId == userId);
@@ -80,7 +80,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         if (isNew)
         {
             // Registration already stamped today's login record; the login missions still need their first day.
-            _missions.Refresh(userDb, nowMs);
+            _missions.RefreshMissions(userDb, nowMs);
             RecordLoginMissions(userDb, nowMs);
         }
         else
@@ -90,7 +90,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
             BigHuntRewardHelper.EnsureWeek(_masterDb, userDb, userId, nowMs);
         }
 
-        Dictionary<string, TableSnapshot> after = UserDataDiffBuilder.Snapshot(userDb);
+        Dictionary<string, TableSnapshot> after = UserDataDiffBuilder.SnapshotTables(userDb);
         _store.SaveChanges(userId, before, after, userDb);
         context.SetUserChanges(new UserChanges(userId, before, after));
         var session = _store.CreateSession(userId, TimeSpan.FromHours(24));
@@ -120,7 +120,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     private void RecordTransferSettings(ServerCallContext context)
     {
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(context.GetUserId());
-        _missions.Record(userDb, MissionClearConditionType.COMPLETE_TRANSFER_SETTINGS, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
+        _missions.RecordProgress(userDb, MissionClearConditionType.COMPLETE_TRANSFER_SETTINGS, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
     }
 
     /// <summary>
@@ -138,7 +138,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         user.GameStartDatetime = nowMs;
 
         // Missions that became available since the last session, daily restarts, state conditions.
-        _missions.Refresh(userDb, nowMs);
+        _missions.RefreshMissions(userDb, nowMs);
         _missions.RecordTitleTransition(userDb, previousGameStartMs, nowMs);
 
         // The day's login counts once, whichever of Auth and GameStart comes first.
@@ -153,7 +153,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     /// </summary>
     private void CountDailyLogin(DarkUserMemoryDatabase userDb, long userId, long nowMs)
     {
-        _missions.Refresh(userDb, nowMs);
+        _missions.RefreshMissions(userDb, nowMs);
 
         EntityIUserLogin? login = userDb.EntityIUserLogin.FirstOrDefault(l => l.UserId == userId);
         if (login != null && login.LastLoginDatetime >= GameDayHelper.StartOfDay(nowMs))
@@ -168,8 +168,8 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     /// <summary>Counts a game day's first login for the login missions.</summary>
     private void RecordLoginMissions(DarkUserMemoryDatabase userDb, long nowMs)
     {
-        _missions.Record(userDb, MissionClearConditionType.USER_LOGIN_BY_COUNT, 1, nowMs);
-        _missions.Record(userDb, MissionClearConditionType.USER_LOGIN_BY_COUNT_FROM_UNLOCK, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.USER_LOGIN_BY_COUNT, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.USER_LOGIN_BY_COUNT_FROM_UNLOCK, 1, nowMs);
     }
 
     /// <summary>
@@ -268,7 +268,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     public override Task<GetUserGamePlayNoteResponse> GetUserGamePlayNote(GetUserGamePlayNoteRequest request, ServerCallContext context)
     {
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(context.GetUserId());
-        long count = PlayHistoryHelper.Get(userDb, (GamePlayHistoryType)request.GamePlayHistoryTypeId);
+        long count = PlayHistoryHelper.GetCounter(userDb, (GamePlayHistoryType)request.GamePlayHistoryTypeId);
 
         return Task.FromResult(new GetUserGamePlayNoteResponse
         {
@@ -364,8 +364,8 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     {
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         EntityMPvpSeason? season = ArenaHelper.CurrentSeason(_masterDb, nowMs);
-        ArenaStanding? standing = season == null ? null : _store.Arena.Standing(season.PvpSeasonId, userId, nowMs);
-        int gradeId = standing == null ? 0 : ArenaHelper.Grade(_masterDb, season!.PvpGradeGroupId, standing.Points)?.PvpGradeId ?? 0;
+        ArenaStanding? standing = season == null ? null : _store.Arena.FindStanding(season.PvpSeasonId, userId, nowMs);
+        int gradeId = standing == null ? 0 : ArenaHelper.GradeForPoints(_masterDb, season!.PvpGradeGroupId, standing.Points)?.PvpGradeId ?? 0;
         return (standing, gradeId);
     }
 
@@ -379,7 +379,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
             return new GetUserProfileResponse();
         }
 
-        ArenaBotDeck deck = ArenaBots.Deck(_masterDb, bot.PlayerId, bot.BotSeed);
+        ArenaBotDeck deck = ArenaBots.BotDeck(_masterDb, bot.PlayerId, bot.BotSeed);
         (ArenaStanding? standing, int gradeId) = ArenaPlace(bot.UserId);
         ProfileDeck profileDeck = new() { Power = bot.Defense.DeckPower };
         profileDeck.DeckCharacter.AddRange(deck.Characters.Select(c => new ProfileDeckCharacter
@@ -391,7 +391,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         return new GetUserProfileResponse
         {
             Level = deck.UserLevel,
-            Name = ArenaBots.Name(bot.BotSeed),
+            Name = ArenaBots.BotName(bot.BotSeed),
             FavoriteCostumeId = bot.BotFavoriteCostumeId,
             Message = string.Empty,
             LatestUsedDeck = profileDeck,
@@ -520,7 +520,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         long? linkedUserId = _accounts?.CompleteTransfer(request.Uuid);
         if (linkedUserId is long linked)
         {
-            if (AccountStatusInterceptor.Refusal(_accounts!.BlockOf(linked)) is { } refusal)
+            if (AccountStatusInterceptor.BlockedAccountError(_accounts!.BlockOf(linked)) is { } refusal)
             {
                 throw refusal;
             }
@@ -538,7 +538,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
             }
 
             userId = _store.SeedUserFromDatabase(request.Uuid, seededDb);
-            _accounts?.Ensure(userId, AccountOrigin.Seed);
+            _accounts?.EnsureAccount(userId, AccountOrigin.Seed);
         }
         else
         {
@@ -574,7 +574,7 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         (long userId, bool isNew) = _store.RegisterOrGetUser(uuid, _masterDb);
         if (isNew)
         {
-            _accounts?.Ensure(userId, AccountOrigin.Device);
+            _accounts?.EnsureAccount(userId, AccountOrigin.Device);
         }
         return (userId, isNew);
     }

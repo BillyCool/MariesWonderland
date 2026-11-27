@@ -22,7 +22,7 @@
         @if (_newCode != null)
         {
             <p>Your transfer code:</p>
-            <p class="code">@TransferCode.Format(_newCode)</p>
+            <p class="code">@TransferCode.FormatForDisplay(_newCode)</p>
             <p class="hint">Write it down. To move to another phone, tap <strong>Data Transfer</strong> on its title screen and enter it. Any earlier code no longer works.</p>
         }
         else
@@ -71,7 +71,7 @@
     private string? _message;
     private AccountBlock _block;
 
-    private bool HasPassword => _token?.UserId is long userId && Accounts.Find(userId)?.PasswordHash.Length > 0;
+    private bool HasPassword => _token?.UserId is long userId && Accounts.FindAccount(userId)?.PasswordHash.Length > 0;
 
     protected override void OnInitialized()
     {
@@ -89,7 +89,7 @@
 
         _card = Store.PlayerCards([userId]).FirstOrDefault();
         // An account that never had a code gets one on its first visit.
-        if (string.IsNullOrEmpty(Accounts.Find(userId)?.TransferCodeHash) && HttpMethods.IsGet(HttpContextMethod))
+        if (string.IsNullOrEmpty(Accounts.FindAccount(userId)?.TransferCodeHash) && HttpMethods.IsGet(HttpContextMethod))
         {
             _newCode = Accounts.IssueTransferCode(userId);
         }

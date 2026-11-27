@@ -155,7 +155,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
             _persistence?.ReplaceUser(db);
             _persistence?.SaveDevice(uuid, userId);
             _users[userId] = db;
-            Touch(userId);
+            MarkUsed(userId);
             _uuidToUserId[uuid] = userId;
             return (userId, true);
         }
@@ -220,7 +220,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     /// </summary>
     public DarkUserMemoryDatabase GetOrCreate(long userId)
     {
-        Touch(userId);
+        MarkUsed(userId);
         return _users.GetOrAdd(userId, id => _persistence?.LoadUser(id) ?? new DarkUserMemoryDatabase { UserId = id });
     }
 
@@ -241,7 +241,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
             _persistence?.ReplaceUser(seededDb);
             _persistence?.SaveDevice(uuid, userId);
             _users[userId] = seededDb;
-            Touch(userId);
+            MarkUsed(userId);
             _uuidToUserId[uuid] = userId;
             return userId;
         }
@@ -261,7 +261,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
             db = _users.GetOrAdd(userId, saved);
         }
 
-        Touch(userId);
+        MarkUsed(userId);
         return true;
     }
 
@@ -275,7 +275,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
         {
             if (userDb.EntityIUser.Any(u => u.PlayerId == playerId))
             {
-                Touch(userId);
+                MarkUsed(userId);
                 db = userDb;
                 return true;
             }
@@ -327,12 +327,12 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     /// <summary>
     /// Stores a user database, replacing any existing one for that userId (in the user database too).
     /// </summary>
-    public void Set(long userId, DarkUserMemoryDatabase db)
+    public void ReplaceUser(long userId, DarkUserMemoryDatabase db)
     {
         db.UserId = userId;
         _persistence?.ReplaceUser(db);
         _users[userId] = db;
-        Touch(userId);
+        MarkUsed(userId);
     }
 
     /// <summary>The users in memory now.</summary>
@@ -355,7 +355,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
             return;
         }
 
-        UserChangeSet changes = UserDataDiffBuilder.Changes(before, after);
+        UserChangeSet changes = UserDataDiffBuilder.BuildChangeSet(before, after);
         if (changes.IsEmpty)
             return;
 
@@ -391,7 +391,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     public void SaveChanges(long userId, Dictionary<string, TableSnapshot> before, DarkUserMemoryDatabase userDb)
     {
         if (_persistence != null)
-            SaveChanges(userId, before, UserDataDiffBuilder.Snapshot(userDb), userDb);
+            SaveChanges(userId, before, UserDataDiffBuilder.SnapshotTables(userDb), userDb);
     }
 
     /// <summary>
@@ -431,13 +431,13 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     /// Drops a user from memory without saving, so the next access loads them from the user database again (or starts
     /// them fresh when there is none). The caller must hold the user's lock.
     /// </summary>
-    public void Forget(long userId)
+    public void ForgetUser(long userId)
     {
         _users.TryRemove(userId, out _);
         _lastUsedTicks.TryRemove(userId, out _);
     }
 
-    private void Touch(long userId) => _lastUsedTicks[userId] = _timeProvider.GetUtcNow().UtcTicks;
+    private void MarkUsed(long userId) => _lastUsedTicks[userId] = _timeProvider.GetUtcNow().UtcTicks;
 
     /// <summary>The ids of every user: saved ones with a user database, else the ones in memory.</summary>
     public IReadOnlyList<long> UserIds() => _persistence?.UserIds() ?? [.. _users.Keys];
@@ -467,7 +467,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
 
         using IDisposable userLock = Locks.TryAcquire(userId, LockTimeout)
             ?? throw new TimeoutException($"User {userId} stayed busy.");
-        Set(userId, db);
+        ReplaceUser(userId, db);
         return userId;
     }
 
@@ -479,7 +479,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     /// written there too (users whole).
     /// Returns the number of users loaded.
     /// </summary>
-    public int Load(string filePath)
+    public int LoadUsersFromFile(string filePath)
     {
         if (!File.Exists(filePath))
             return 0;
@@ -501,7 +501,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
             db.UserId = userId;
             _persistence?.ReplaceUser(db);
             _users[userId] = db;
-            Touch(userId);
+            MarkUsed(userId);
         }
 
         foreach ((string uuid, long userId) in snapshot.UuidToUserId)
@@ -543,7 +543,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
             SeedInitialUserData(db, masterDb);
             _persistence?.ReplaceUser(db);
             _users[userId] = db;
-            Touch(userId);
+            MarkUsed(userId);
             return userId;
         }
     }
@@ -580,7 +580,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
 
             _persistence?.ReplaceUser(save);
             _users[userId] = save;
-            Touch(userId);
+            MarkUsed(userId);
             return userId;
         }
     }
@@ -626,7 +626,7 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     public IReadOnlyList<UserSession> LiveSessions()
     {
         DateTime now = _timeProvider.GetUtcNow().UtcDateTime;
-        IEnumerable<UserSession> sessions = _persistence?.Sessions() ?? (IEnumerable<UserSession>)_sessions.Values;
+        IEnumerable<UserSession> sessions = _persistence?.AllSessions() ?? (IEnumerable<UserSession>)_sessions.Values;
         return [.. sessions.Where(s => s.ExpiresAt > now)];
     }
 

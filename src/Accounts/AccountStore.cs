@@ -119,20 +119,20 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
     // ---- Accounts ----
 
     /// <summary>The account's record, or null when none was made yet (accounts from before this table).</summary>
-    public AccountRecord? Find(long userId)
+    public AccountRecord? FindAccount(long userId)
     {
         using UserDbContext db = createContext();
         return db.Accounts.AsNoTracking().FirstOrDefault(a => a.UserId == userId);
     }
 
-    public IReadOnlyDictionary<long, AccountRecord> All()
+    public IReadOnlyDictionary<long, AccountRecord> AllAccounts()
     {
         using UserDbContext db = createContext();
         return db.Accounts.AsNoTracking().ToDictionary(a => a.UserId);
     }
 
     /// <summary>Makes the account's record if it has none yet.</summary>
-    public AccountRecord Ensure(long userId, AccountOrigin origin = AccountOrigin.Device, string note = "")
+    public AccountRecord EnsureAccount(long userId, AccountOrigin origin = AccountOrigin.Device, string note = "")
     {
         using UserDbContext db = createContext();
         AccountRecord? record = db.Accounts.AsNoTracking().FirstOrDefault(a => a.UserId == userId);
@@ -148,9 +148,9 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
     }
 
     /// <summary>Changes one account's record (made first if missing).</summary>
-    public AccountRecord Update(long userId, Action<AccountRecord> change)
+    public AccountRecord UpdateAccount(long userId, Action<AccountRecord> change)
     {
-        Ensure(userId);
+        EnsureAccount(userId);
         using UserDbContext db = createContext();
         AccountRecord record = db.Accounts.AsTracking().First(a => a.UserId == userId);
         change(record);
@@ -166,12 +166,12 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
         string hash;
         do
         {
-            code = TransferCode.New();
-            hash = TransferCode.Hash(code);
+            code = TransferCode.NewCode();
+            hash = TransferCode.HashTransferCode(code);
         }
         while (FindByCodeHash(hash) != null);
 
-        Update(userId, r =>
+        UpdateAccount(userId, r =>
         {
             r.TransferCodeHash = hash;
             r.TransferCodeIssuedAt = Now;
@@ -182,8 +182,8 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
     /// <summary>The account a typed transfer code belongs to, if any.</summary>
     public AccountRecord? FindByCode(string? typedCode)
     {
-        string? code = TransferCode.Normalize(typedCode);
-        return code == null ? null : FindByCodeHash(TransferCode.Hash(code));
+        string? code = TransferCode.NormalizeCode(typedCode);
+        return code == null ? null : FindByCodeHash(TransferCode.HashTransferCode(code));
     }
 
     private AccountRecord? FindByCodeHash(string hash)
@@ -194,16 +194,16 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
 
     /// <summary>Sets the transfer password, or clears it with an empty one.</summary>
     public void SetPassword(long userId, string? password)
-        => Update(userId, r => r.PasswordHash = string.IsNullOrEmpty(password) ? "" : PasswordHashing.Hash(password));
+        => UpdateAccount(userId, r => r.PasswordHash = string.IsNullOrEmpty(password) ? "" : PasswordHashing.HashPassword(password));
 
     public void SetDisabled(long userId, bool disabled)
-        => Update(userId, r => r.DisabledAt = disabled ? Now : null);
+        => UpdateAccount(userId, r => r.DisabledAt = disabled ? Now : null);
 
     public bool IsDisabled(long userId) => BlockOf(userId) == AccountBlock.Disabled;
 
     /// <summary>Bans the account (with a reason for administrators) or lifts the ban.</summary>
     public void SetBanned(long userId, bool banned, string reason = "")
-        => Update(userId, r =>
+        => UpdateAccount(userId, r =>
         {
             r.BannedAt = banned ? Now : null;
             r.BanReason = banned ? reason.Trim() : "";
@@ -213,7 +213,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
 
     /// <summary>Flags the account as closed-beta data (or clears the flag).</summary>
     public void SetCbt(long userId, bool cbt)
-        => Update(userId, r => r.CbtAt = cbt ? Now : null);
+        => UpdateAccount(userId, r => r.CbtAt = cbt ? Now : null);
 
     /// <summary>Whether the account may play; a ban wins over closed-beta, which wins over disabled. Kept in memory, so cheap on every call.</summary>
     public AccountBlock BlockOf(long userId)
@@ -291,15 +291,15 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
     // ---- Bridge tokens ----
 
     /// <summary>A token for a new device waiting to be linked to an account (title screen → Data Transfer).</summary>
-    public string MintTransferToken(string deviceUuid) => Mint(BridgeTokenKind.Transfer, deviceUuid, null);
+    public string MintTransferToken(string deviceUuid) => MintBridgeToken(BridgeTokenKind.Transfer, deviceUuid, null);
 
     /// <summary>A token for a signed-in device's Data Linkage page.</summary>
-    public string MintRegisterToken(string deviceUuid, long userId) => Mint(BridgeTokenKind.Register, deviceUuid, userId);
+    public string MintRegisterToken(string deviceUuid, long userId) => MintBridgeToken(BridgeTokenKind.Register, deviceUuid, userId);
 
-    private string Mint(BridgeTokenKind kind, string deviceUuid, long? userId)
+    private string MintBridgeToken(BridgeTokenKind kind, string deviceUuid, long? userId)
     {
         DateTime now = Now;
-        string token = TransferCode.Random(32);
+        string token = TransferCode.RandomCode(32);
         using UserDbContext db = createContext();
         db.BridgeTokens.Where(t => t.ExpiresAt < now.AddDays(-1)).ExecuteDelete();
         db.BridgeTokens.Add(new BridgeToken
@@ -368,7 +368,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
                 : account.CbtAt != null ? LinkOutcome.AccountCbt
                 : account.DisabledAt != null ? LinkOutcome.AccountDisabled
                 : account.PasswordHash.Length > 0 && string.IsNullOrEmpty(password) ? LinkOutcome.PasswordRequired
-                : account.PasswordHash.Length > 0 && !PasswordHashing.Verify(password!, account.PasswordHash) ? LinkOutcome.BadPassword
+                : account.PasswordHash.Length > 0 && !PasswordHashing.VerifyPassword(password!, account.PasswordHash) ? LinkOutcome.BadPassword
                 : null;
             if (failure != null)
             {
@@ -448,7 +448,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
             token.UsedAt = now;
             db.SaveChanges();
             long userId = token.UserId!.Value;
-            Update(userId, r => r.LastTransferAt = now);
+            UpdateAccount(userId, r => r.LastTransferAt = now);
             return userId;
         }
     }
@@ -461,7 +461,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
         return db.AdminUsers.Any();
     }
 
-    public IReadOnlyList<AdminUser> Admins()
+    public IReadOnlyList<AdminUser> ListAdmins()
     {
         using UserDbContext db = createContext();
         return [.. db.AdminUsers.AsNoTracking().OrderBy(a => a.Name)];
@@ -474,11 +474,11 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
         AdminUser? admin = db.AdminUsers.AsTracking().FirstOrDefault(a => a.Name == name);
         if (admin == null)
         {
-            db.AdminUsers.Add(new AdminUser { Name = name, PasswordHash = PasswordHashing.Hash(password), CreatedAt = Now });
+            db.AdminUsers.Add(new AdminUser { Name = name, PasswordHash = PasswordHashing.HashPassword(password), CreatedAt = Now });
         }
         else
         {
-            admin.PasswordHash = PasswordHashing.Hash(password);
+            admin.PasswordHash = PasswordHashing.HashPassword(password);
         }
         db.SaveChanges();
     }
@@ -494,7 +494,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
     {
         using UserDbContext db = createContext();
         AdminUser? admin = db.AdminUsers.AsTracking().FirstOrDefault(a => a.Name == name);
-        if (admin == null || !PasswordHashing.Verify(password, admin.PasswordHash))
+        if (admin == null || !PasswordHashing.VerifyPassword(password, admin.PasswordHash))
         {
             return false;
         }
@@ -506,7 +506,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
 
     // ---- Audit log ----
 
-    public void Audit(string admin, string action, string target, string details = "")
+    public void WriteAuditEntry(string admin, string action, string target, string details = "")
     {
         using UserDbContext db = createContext();
         db.AuditLog.Add(new AuditEntry { At = Now, Admin = admin, Action = action, Target = target, Details = details });

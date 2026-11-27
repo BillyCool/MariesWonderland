@@ -16,7 +16,7 @@ public static class RewardEffectHelper
     public const int Legend = 3;
 
     public static int EffectId(DarkMasterMemoryDatabase masterDb, PossessionType possessionType, int possessionId)
-        => Rarity(masterDb, possessionType, possessionId) switch
+        => RarityOf(masterDb, possessionType, possessionId) switch
         {
             RarityType.NORMAL or RarityType.RARE => Normal,
             RarityType.S_RARE => SRare,
@@ -25,7 +25,7 @@ public static class RewardEffectHelper
         };
 
     /// <summary>The item's rarity, for the possession types that have one (UNKNOWN otherwise).</summary>
-    private static RarityType Rarity(DarkMasterMemoryDatabase masterDb, PossessionType possessionType, int possessionId) => possessionType switch
+    private static RarityType RarityOf(DarkMasterMemoryDatabase masterDb, PossessionType possessionType, int possessionId) => possessionType switch
     {
         PossessionType.COSTUME => CostumeRarity(masterDb, possessionId),
         PossessionType.COSTUME_ENHANCED => CostumeRarity(masterDb,

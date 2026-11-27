@@ -23,7 +23,7 @@ public sealed class AccountRecord
     /// <summary>Free text, e.g. who an invite is for.</summary>
     public string Note { get; set; } = "";
 
-    /// <summary>Hash of the current transfer code (<see cref="TransferCode.Hash"/>); empty when none was issued yet.</summary>
+    /// <summary>Hash of the current transfer code (<see cref="TransferCode.HashTransferCode"/>); empty when none was issued yet.</summary>
     public string TransferCodeHash { get; set; } = "";
     public DateTime? TransferCodeIssuedAt { get; set; }
 

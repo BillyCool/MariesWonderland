@@ -18,9 +18,9 @@ public sealed class OmikujiStoreTests : IDisposable
 
     public OmikujiStoreTests()
     {
-        DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.Options($"Data Source={_db}");
+        DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.OptionsFor($"Data Source={_db}");
         _create = () => new SqliteUserDbContext(options);
-        new EfUserPersistence(_create).Migrate();
+        new EfUserPersistence(_create).MigrateDatabase();
         _store = new OmikujiStore(_create, _table, NullLogger<OmikujiStore>.Instance);
     }
 
@@ -33,19 +33,19 @@ public sealed class OmikujiStoreTests : IDisposable
     [Fact]
     public void Seed_FillsTheTables_AndTheLiveTableReadsThemBack()
     {
-        _store.Seed(OmikujiStore.DefaultSeedPath);
+        _store.SeedFromFile(OmikujiStore.DefaultSeedPath);
 
         Assert.Equal(7, _table.Events.Count);
-        EntitySOmikujiFortune mama = _table.Find(6)!.Fortunes[0];
+        EntitySOmikujiFortune mama = _table.FindEvent(6)!.Fortunes[0];
         Assert.Equal(601, mama.ResultAssetId);
         Assert.Contains(mama.Rewards, r => r.PossessionType == PossessionType.CONSUMABLE_ITEM && r.PossessionId == 1006 && r.Count == 3);
-        Assert.Equal(15, _table.Find(6)!.GuaranteedMamaDraw);
+        Assert.Equal(15, _table.FindEvent(6)!.GuaranteedMamaDraw);
     }
 
     [Fact]
     public void Seed_NeverChangesAnExistingRow()
     {
-        _store.Seed(OmikujiStore.DefaultSeedPath);
+        _store.SeedFromFile(OmikujiStore.DefaultSeedPath);
         using (UserDbContext db = _create())
         {
             db.Omikuji.AsTracking().Single(e => e.OmikujiId == 3).GuaranteedMamaDraw = 2;
@@ -55,9 +55,9 @@ public sealed class OmikujiStoreTests : IDisposable
             db.SaveChanges();
         }
 
-        _store.Seed(OmikujiStore.DefaultSeedPath);
+        _store.SeedFromFile(OmikujiStore.DefaultSeedPath);
 
-        OmikujiEvent newYear = _table.Find(3)!;
+        OmikujiEvent newYear = _table.FindEvent(3)!;
         Assert.Equal(2, newYear.GuaranteedMamaDraw);
         EntitySOmikujiFortune edited = newYear.Fortunes.Single(f => f.ResultAssetId == 305);
         Assert.Equal(99, edited.Weight);

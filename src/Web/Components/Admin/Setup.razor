@@ -10,7 +10,7 @@
     {
         <p>An administrator already exists. <a href="/admin/login">Sign in</a>.</p>
     }
-    else if (!SetupToken.Check(Token))
+    else if (!SetupToken.IsValidToken(Token))
     {
         <p class="error">Open this page with the link the server printed in its log at startup.</p>
     }
@@ -61,7 +61,7 @@
         }
 
         Accounts.SetAdmin(Name.Trim(), Password);
-        Accounts.Audit(Name.Trim(), "admin.setup", Name.Trim());
+        Accounts.WriteAuditEntry(Name.Trim(), "admin.setup", Name.Trim());
         Navigation.NavigateTo("/admin/login", forceLoad: true);
     }
 }

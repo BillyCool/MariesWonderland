@@ -118,7 +118,7 @@ public static class BigHuntRewardHelper
     }
 
     /// <summary>Merges rewards of the same possession into one entry with the summed count, in first-seen order; the client lists each entry as its own tile.</summary>
-    public static List<BigHuntReward> Combine(IEnumerable<BigHuntReward> rewards)
+    public static List<BigHuntReward> CombineSamePossessions(IEnumerable<BigHuntReward> rewards)
     {
         List<BigHuntReward> combined = [];
         foreach (BigHuntReward reward in rewards)

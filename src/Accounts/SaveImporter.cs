@@ -43,7 +43,7 @@ public static class SaveImporter
         return names;
     }
 
-    public static ParsedSave Parse(Stream stream, string fileName, DarkMasterMemoryDatabase masterDb)
+    public static ParsedSave ParseSave(Stream stream, string fileName, DarkMasterMemoryDatabase masterDb)
     {
         using MemoryStream buffer = new();
         stream.CopyTo(buffer);
@@ -72,7 +72,7 @@ public static class SaveImporter
             ReadObject(save, JsonNode.Parse(bytes), warnings);
         }
 
-        return Finish(save, masterDb, warnings);
+        return BuildParsedSave(save, masterDb, warnings);
     }
 
     /// <summary>
@@ -108,7 +108,7 @@ public static class SaveImporter
             using StreamReader reader = new(entry.Open());
             TryReadTable(save, Path.GetFileNameWithoutExtension(entry.Name), JsonNode.Parse(reader.ReadToEnd()), warnings, clientTablesOnly: true);
         }
-        return Finish(save, masterDb, warnings);
+        return BuildParsedSave(save, masterDb, warnings);
     }
 
     /// <summary>A folder of table files (the seed save's format).</summary>
@@ -120,7 +120,7 @@ public static class SaveImporter
         {
             TryReadTable(save, Path.GetFileNameWithoutExtension(file), JsonNode.Parse(File.ReadAllText(file)), warnings);
         }
-        return Finish(save, masterDb, warnings);
+        return BuildParsedSave(save, masterDb, warnings);
     }
 
     private static void ReadObject(DarkUserMemoryDatabase save, JsonNode? node, List<string> warnings)
@@ -187,7 +187,7 @@ public static class SaveImporter
         return true;
     }
 
-    private static ParsedSave Finish(DarkUserMemoryDatabase save, DarkMasterMemoryDatabase masterDb, List<string> warnings)
+    private static ParsedSave BuildParsedSave(DarkUserMemoryDatabase save, DarkMasterMemoryDatabase masterDb, List<string> warnings)
     {
         EntityIUser user = save.EntityIUser.FirstOrDefault()
             ?? throw new InvalidDataException("The save has no user row (IUser table).");
@@ -196,8 +196,8 @@ public static class SaveImporter
             throw new InvalidDataException("The save holds more than one user.");
         }
 
-        int unknownCostumes = save.EntityIUserCostume.Count(c => masterDb.EntityMCostume.Find(c.CostumeId) == null);
-        int unknownWeapons = save.EntityIUserWeapon.Count(w => masterDb.EntityMWeapon.Find(w.WeaponId) == null);
+        int unknownCostumes = save.EntityIUserCostume.Count(c => masterDb.EntityMCostume.FindByKey(c.CostumeId) == null);
+        int unknownWeapons = save.EntityIUserWeapon.Count(w => masterDb.EntityMWeapon.FindByKey(w.WeaponId) == null);
         if (unknownCostumes > 0)
         {
             warnings.Add($"{unknownCostumes} costumes aren't in the master data.");
@@ -226,7 +226,7 @@ public static class SaveImporter
         int walked = save.EntityIUserMission.Where(m => m.MissionId is >= 410001 and <= 410013).Select(m => m.ProgressValue).DefaultIfEmpty(0).Max();
         if (walked > 0)
         {
-            PlayHistoryHelper.Best(save, GamePlayHistoryType.CAGE_WALKED_DISTANCE, walked);
+            PlayHistoryHelper.RaiseBestCounter(save, GamePlayHistoryType.CAGE_WALKED_DISTANCE, walked);
         }
     }
 }

@@ -384,9 +384,9 @@ public class CharacterBoardService(DarkMasterMemoryDatabase masterDb, UserDataSt
     }
 
     /// <summary>Maps a CharacterBoardStatusUpType to its calculation type (ADD or MULTIPLY).</summary>
-    private static StatusCalculationType StatusUpTypeToCalcType(CharacterBoardStatusUpType t)
+    private static StatusCalculationType StatusUpTypeToCalcType(CharacterBoardStatusUpType statusUpType)
     {
-        return t switch
+        return statusUpType switch
         {
             CharacterBoardStatusUpType.AGILITY_MULTIPLY or
             CharacterBoardStatusUpType.ATTACK_MULTIPLY or

@@ -146,7 +146,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
         // Deduct gold cost scaled by number of materials used
         if (totalMaterialCount > 0 && rarityRow != null)
         {
-            int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, rarityRow.EnhancementCostByMaterialNumericalFunctionId, totalMaterialCount);
+            int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, rarityRow.EnhancementCostByMaterialNumericalFunctionId, totalMaterialCount);
             if (isGreatSuccess)
             {
                 goldCost -= EnhanceCampaignHelper.GreatSuccessRefund(goldCost);
@@ -175,10 +175,10 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
         {
             int maxLevel = LevelHelper.CostumeMaxLevel(_masterDb, userDb, costume, costumeMaster);
             (costume.Level, costume.Exp) = LevelHelper.ApplyExp(_masterDb, rarityRow.RequiredExpForLevelUpNumericalParameterMapId, costume.Exp, maxLevel);
-            CostumeLevelBonusHelper.Release(_masterDb, userDb, costume.CostumeId, costume.Level);
+            CostumeLevelBonusHelper.ReleaseReachedTiers(_masterDb, userDb, costume.CostumeId, costume.Level);
         }
 
-        _missions.Record(userDb, MissionClearConditionType.COSTUME_ENHANCE_BY_COUNT, 1, nowMs);
+        _missions.RecordProgress(userDb, MissionClearConditionType.COSTUME_ENHANCE_BY_COUNT, 1, nowMs);
 
         EnhanceResponse response = new() { IsGreatSuccess = isGreatSuccess };
         response.SurplusEnhanceMaterial.Add(surplusMaterials);
@@ -263,7 +263,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
 
             if (rarityRow != null)
             {
-                int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, rarityRow.LimitBreakCostNumericalFunctionId, totalMaterialCount);
+                int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, rarityRow.LimitBreakCostNumericalFunctionId, totalMaterialCount);
                 SubtractGold(userDb, goldCost);
             }
         }
@@ -459,7 +459,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
             return Task.FromResult(new EnhanceActiveSkillResponse());
         }
 
-        int maxLevel = NumericalFunctionHelper.Evaluate(_masterDb, rarityRow.ActiveSkillMaxLevelNumericalFunctionId, 1);
+        int maxLevel = NumericalFunctionHelper.EvaluateFunction(_masterDb, rarityRow.ActiveSkillMaxLevelNumericalFunctionId, 1);
 
         // Cap the requested level increase at the max
         int addCount = request.AddLevelCount;
@@ -493,7 +493,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
                 }
             }
 
-            int goldCost = NumericalFunctionHelper.Evaluate(_masterDb, rarityRow.ActiveSkillEnhancementCostNumericalFunctionId, lvl + 1);
+            int goldCost = NumericalFunctionHelper.EvaluateFunction(_masterDb, rarityRow.ActiveSkillEnhancementCostNumericalFunctionId, lvl + 1);
             SubtractGold(userDb, goldCost);
         }
 
@@ -519,7 +519,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
     /// <summary>The player has seen the costume's level bonus notice up to the level sent.</summary>
     public override Task<RegisterLevelBonusConfirmedResponse> RegisterLevelBonusConfirmed(RegisterLevelBonusConfirmedRequest request, ServerCallContext context)
     {
-        CostumeLevelBonusHelper.Confirm(_store.GetOrCreate(context.GetUserId()), request.CostumeId, request.Level);
+        CostumeLevelBonusHelper.ConfirmSeenTiers(_store.GetOrCreate(context.GetUserId()), request.CostumeId, request.Level);
         return Task.FromResult(new RegisterLevelBonusConfirmedResponse());
     }
 
@@ -532,7 +532,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         if (CostumeKarmaHelper.UnlockSlot(userDb, _masterDb, _gameConfig, request.UserCostumeUuid, request.SlotNumber, nowMs))
         {
-            _missions.Record(userDb, MissionClearConditionType.COSTUME_LOTTERY_EFFECT_SLOT_UNLOCK_COUNT, 1, nowMs);
+            _missions.RecordProgress(userDb, MissionClearConditionType.COSTUME_LOTTERY_EFFECT_SLOT_UNLOCK_COUNT, 1, nowMs);
         }
 
         return Task.FromResult(new UnlockLotteryEffectSlotResponse());
@@ -545,9 +545,9 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
     {
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(context.GetUserId());
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-        if (CostumeKarmaHelper.Draw(userDb, _masterDb, _gameConfig, request.UserCostumeUuid, request.SlotNumber, Random.Shared, nowMs))
+        if (CostumeKarmaHelper.DrawKarmaSlot(userDb, _masterDb, _gameConfig, request.UserCostumeUuid, request.SlotNumber, Random.Shared, nowMs))
         {
-            _missions.Record(userDb, MissionClearConditionType.COSTUME_LOTTERY_EFFECT_DRAW_COUNT, 1, nowMs);
+            _missions.RecordProgress(userDb, MissionClearConditionType.COSTUME_LOTTERY_EFFECT_DRAW_COUNT, 1, nowMs);
         }
 
         return Task.FromResult(new DrawLotteryEffectResponse());
@@ -559,7 +559,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
     public override Task<ConfirmLotteryEffectResponse> ConfirmLotteryEffect(ConfirmLotteryEffectRequest request, ServerCallContext context)
     {
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(context.GetUserId());
-        CostumeKarmaHelper.Confirm(userDb, _masterDb, request.UserCostumeUuid, request.IsAccept);
+        CostumeKarmaHelper.ConfirmPendingResult(userDb, _masterDb, request.UserCostumeUuid, request.IsAccept);
         return Task.FromResult(new ConfirmLotteryEffectResponse());
     }
 

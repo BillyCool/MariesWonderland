@@ -18,9 +18,9 @@ public static class MissionPassHelper
     /// item is owned. The rewards go to the inventory, or to the gift box when <paramref name="toGiftBox"/> is set.
     /// Returns the rewards granted (empty when there was nothing to claim).
     /// </summary>
-    public static List<MissionRewardGrant> Claim(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, int missionPassId, long nowMs, bool toGiftBox = false)
+    public static List<MissionRewardGrant> ClaimPassRewards(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, int missionPassId, long nowMs, bool toGiftBox = false)
     {
-        EntityMMissionPass? pass = masterDb.EntityMMissionPass.Find(missionPassId);
+        EntityMMissionPass? pass = masterDb.EntityMMissionPass.FindByKey(missionPassId);
         EntityIUserMissionPassPoint? progress = userDb.EntityIUserMissionPassPoint.FirstOrDefault(p => p.MissionPassId == missionPassId);
         if (pass == null || progress == null)
         {
@@ -41,11 +41,11 @@ public static class MissionPassHelper
         {
             if (toGiftBox)
             {
-                GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
+                GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
             }
             else
             {
-                PossessionHelper.Apply(userDb, reward.PossessionType, reward.PossessionId, reward.Count, masterDb, nowMs);
+                PossessionHelper.GrantPossession(userDb, reward.PossessionType, reward.PossessionId, reward.Count, masterDb, nowMs);
             }
 
             granted.Add(new MissionRewardGrant(reward.PossessionType, reward.PossessionId, reward.Count));
@@ -75,7 +75,7 @@ public static class MissionPassHelper
             return 0;
         }
 
-        Claim(userDb, masterDb, pass.MissionPassId, nowMs, toGiftBox: true);
+        ClaimPassRewards(userDb, masterDb, pass.MissionPassId, nowMs, toGiftBox: true);
         return pass.MissionPassId;
     }
 

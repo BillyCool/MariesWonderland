@@ -100,7 +100,7 @@ public class GimmickService(UserDataStore store, DarkMasterMemoryDatabase master
             // quest missions (IUserQuestMission), combined through ClearEvaluateConditionId.
             case GimmickType.REPORT:
                 if (masterGimmick.ClearEvaluateConditionId != 0
-                    && EvaluateConditionHelper.Evaluate(masterGimmick.ClearEvaluateConditionId, userDb, _masterDb) == false)
+                    && EvaluateConditionHelper.EvaluateCondition(masterGimmick.ClearEvaluateConditionId, userDb, _masterDb) == false)
                 {
                     break;
                 }
@@ -123,7 +123,7 @@ public class GimmickService(UserDataStore store, DarkMasterMemoryDatabase master
                         o != ornament && o.GimmickId == request.GimmickId && o.GimmickOrnamentIndex == request.GimmickOrnamentIndex && o.ProgressValueBit != 0);
                     if (isNewSpot)
                     {
-                        PlayHistoryHelper.Add(userDb, GamePlayHistoryType.BLACK_BIRDS_SLAIN, 1);
+                        PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.BLACK_BIRDS_SLAIN, 1);
                     }
 
                     ornamentRewards.Add(GrantPlaceholderLoot(userDb, 1, nowMs));
@@ -150,7 +150,7 @@ public class GimmickService(UserDataStore store, DarkMasterMemoryDatabase master
                 {
                     if (!userDb.EntityIUserImportantItem.Any(item => item.ImportantItemId == itemId))
                     {
-                        PossessionHelper.Apply(userDb, PossessionType.IMPORTANT_ITEM, itemId, 1, _masterDb, nowMs);
+                        PossessionHelper.GrantPossession(userDb, PossessionType.IMPORTANT_ITEM, itemId, 1, _masterDb, nowMs);
                         granted = true;
                     }
 
@@ -206,7 +206,7 @@ public class GimmickService(UserDataStore store, DarkMasterMemoryDatabase master
         foreach (EntityMGimmickSequenceSchedule schedule in runningSchedules)
         {
             if (schedule.ReleaseEvaluateConditionId != 0
-                && EvaluateConditionHelper.Evaluate(schedule.ReleaseEvaluateConditionId, userDb, _masterDb) == false)
+                && EvaluateConditionHelper.EvaluateCondition(schedule.ReleaseEvaluateConditionId, userDb, _masterDb) == false)
             {
                 continue;
             }
@@ -270,7 +270,7 @@ public class GimmickService(UserDataStore store, DarkMasterMemoryDatabase master
     private GimmickReward GrantPlaceholderLoot(DarkUserMemoryDatabase userDb, int times, long nowMs)
     {
         (PossessionType possessionType, int possessionId, int count) = CageGimmickHelper.PlaceholderLoot(_gameConfig);
-        PossessionHelper.Apply(userDb, possessionType, possessionId, count * times, _masterDb, nowMs);
+        PossessionHelper.GrantPossession(userDb, possessionType, possessionId, count * times, _masterDb, nowMs);
         return new GimmickReward { PossessionType = (int)possessionType, PossessionId = possessionId, Count = count * times };
     }
 
@@ -315,7 +315,7 @@ public class GimmickService(UserDataStore store, DarkMasterMemoryDatabase master
                 continue;
             }
 
-            PossessionHelper.Apply(userDb, reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
             rewards.Add(new GimmickReward
             {
                 PossessionType = (int)reward.PossessionType,

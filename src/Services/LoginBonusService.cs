@@ -25,20 +25,20 @@ public class LoginBonusService(UserDataStore store, DarkMasterMemoryDatabase mas
         long userId = context.GetUserId();
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-        UserCampaignStatus campaigns = UserCampaignStatus.Of(_masterDb, userDb);
+        UserCampaignStatus campaigns = UserCampaignStatus.ForUser(_masterDb, userDb);
 
         foreach (EntityMLoginBonus bonus in _masterDb.EntityMLoginBonus
             .Where(b => b.StartDatetime <= nowMs && nowMs < b.StampReceiveEndDatetime && IsForUser(b, campaigns, nowMs))
             .OrderBy(b => b.SortOrder)
             .ThenBy(b => b.LoginBonusId))
         {
-            Stamp(userDb, bonus, campaigns, nowMs);
+            StampLoginBonus(userDb, bonus, campaigns, nowMs);
         }
 
         return Task.FromResult(new ReceiveStampResponse());
     }
 
-    private void Stamp(DarkUserMemoryDatabase userDb, EntityMLoginBonus bonus, UserCampaignStatus campaigns, long nowMs)
+    private void StampLoginBonus(DarkUserMemoryDatabase userDb, EntityMLoginBonus bonus, UserCampaignStatus campaigns, long nowMs)
     {
         EntityIUserLoginBonus? loginBonus = userDb.EntityIUserLoginBonus.FirstOrDefault(lb => lb.LoginBonusId == bonus.LoginBonusId);
         if (loginBonus != null && !GameDayHelper.IsBeforeToday(loginBonus.LatestRewardReceiveDatetime, nowMs))
@@ -73,7 +73,7 @@ public class LoginBonusService(UserDataStore store, DarkMasterMemoryDatabase mas
             userDb.EntityIUserLoginBonus.Add(loginBonus);
         }
 
-        GiftBoxHelper.Add(userDb, stamp.RewardPossessionType, stamp.RewardPossessionId, stamp.RewardCount, nowMs);
+        GiftBoxHelper.AddGift(userDb, stamp.RewardPossessionType, stamp.RewardPossessionId, stamp.RewardCount, nowMs);
         loginBonus.CurrentPageNumber = page;
         loginBonus.CurrentStampNumber = stampNumber;
         loginBonus.LatestRewardReceiveDatetime = nowMs;

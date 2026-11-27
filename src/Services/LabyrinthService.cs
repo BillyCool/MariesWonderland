@@ -66,7 +66,7 @@ public class LabyrinthService(UserDataStore store, DarkMasterMemoryDatabase mast
             .Where(r => r.EventQuestLabyrinthRewardGroupId == stage.StageClearRewardGroupId)
             .OrderBy(r => r.SortOrder))
         {
-            GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
+            GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
         }
 
         stageState.IsReceivedStageClearReward = true;
@@ -107,7 +107,7 @@ public class LabyrinthService(UserDataStore store, DarkMasterMemoryDatabase mast
                 .Where(r => r.EventQuestLabyrinthRewardGroupId == tier.EventQuestLabyrinthRewardGroupId)
                 .OrderBy(r => r.SortOrder))
             {
-                GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
+                GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
             }
         }
 

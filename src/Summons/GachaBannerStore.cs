@@ -27,9 +27,9 @@ public enum BannerPart
 /// <summary>
 /// The banner setups and rate presets in the database (<see cref="EntitySGachaBanner"/>, <see cref="EntitySGachaPreset"/>),
 /// seeded from <c>Data/Custom/Gachas.json</c>. Each row keeps the fingerprint of the seed version it was made from
-/// (<c>SeedHash</c>). At startup (<see cref="Seed"/>) a missing row is added, and an unedited row (its own fingerprint is
+/// (<c>SeedHash</c>). At startup (<see cref="SeedFromFile"/>) a missing row is added, and an unedited row (its own fingerprint is
 /// still its <c>SeedHash</c>) follows the seed: it is rewritten when the seed changed and deleted when the seed dropped it.
-/// An edited row is kept; <see cref="SeedIsNewer"/> tells the admin pages the seed has moved on since. <see cref="Reset"/>
+/// An edited row is kept; <see cref="SeedIsNewer"/> tells the admin pages the seed has moved on since. <see cref="ResetBannerToSeed"/>
 /// rewrites a row from the seed file. Every write swaps the live <see cref="GachaBanners"/> table as a whole.
 /// </summary>
 public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBanners banners, ILogger<GachaBannerStore> logger)
@@ -48,12 +48,12 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
     public GachaTable SeedTable => _seed;
 
     /// <summary>Reads the seed, brings the rows in line with it (see the class summary) and loads the live table.</summary>
-    public void Seed(string path)
+    public void SeedFromFile(string path)
     {
         lock (_lock)
         {
             _seedPath = path;
-            _seed = File.Exists(path) ? GachaSeed.Load(path) : GachaTable.Empty;
+            _seed = File.Exists(path) ? GachaSeed.LoadSeedFile(path) : GachaTable.Empty;
             using UserDbContext db = createContext();
             // Banners first: a preset the seed dropped can go once no banner row names it.
             SyncCounts banners = SyncBanners(db);
@@ -61,12 +61,12 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             SyncCounts presets = SyncPresets(db);
             db.SaveChanges();
             logger.LogInformation("Gacha seed {Path}: presets {Presets}; banners {Banners}", path, presets, banners);
-            Load();
+            LoadFromDatabase();
         }
     }
 
     /// <summary>Reads both tables and replaces the live banner setups.</summary>
-    public GachaTable Load()
+    public GachaTable LoadFromDatabase()
     {
         lock (_lock)
         {
@@ -77,19 +77,19 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             Dictionary<string, IReadOnlyList<PhaseSetup>> phasePresets = _seed.PhasePresetsByName.ToDictionary(p => p.Key, p => p.Value);
             List<EntitySGachaBanner> bannerRows = [.. db.GachaBanners];
             List<BannerSetup> setups = [.. bannerRows.Select(row => ToSetup(row, profiles, phasePresets)).OfType<BannerSetup>()];
-            _presetRows = presetRows.ToDictionary(p => p.Key, p => new RowState(p.SeedHash, Fingerprint(p)));
-            _bannerRows = bannerRows.ToDictionary(b => b.GachaId, b => new RowState(b.SeedHash, Fingerprint(b)));
+            _presetRows = presetRows.ToDictionary(p => p.Key, p => new RowState(p.SeedHash, FingerprintOf(p)));
+            _bannerRows = bannerRows.ToDictionary(b => b.GachaId, b => new RowState(b.SeedHash, FingerprintOf(b)));
             GachaTable table = new(setups, profiles, _seed.PhasePresetsByName);
-            banners.Apply(table);
+            banners.ReplaceTable(table);
             return table;
         }
     }
 
     /// <summary>The seed's setup of a banner, null when the seed doesn't have it.</summary>
-    public BannerSetup? SeedOf(int gachaId) => _seed.Find(gachaId);
+    public BannerSetup? SeedOf(int gachaId) => _seed.FindSetup(gachaId);
 
     /// <summary>Whether a banner differs from the seed (or isn't in it).</summary>
-    public bool IsCustomized(BannerSetup setup) => SeedOf(setup.GachaId) is not { } seed || GachaSeed.Canonical(seed) != GachaSeed.Canonical(setup);
+    public bool IsCustomized(BannerSetup setup) => SeedOf(setup.GachaId) is not { } seed || GachaSeed.CanonicalJson(seed) != GachaSeed.CanonicalJson(setup);
 
     /// <summary>Whether a banner was edited here and the seed has changed it since (startup kept the edit; Reset takes the seed's).</summary>
     public bool SeedIsNewer(int gachaId)
@@ -100,7 +100,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         => _presetRows.TryGetValue(key, out RowState? row) && row.Edited && _seed.Profiles.TryGetValue(key, out RateProfile? seed) && SeedHash(seed) != row.SeedHash;
 
     /// <summary>The parts of a banner that differ from the seed's.</summary>
-    public List<BannerPart> Differences(BannerSetup setup)
+    public List<BannerPart> PartsDifferingFromSeed(BannerSetup setup)
     {
         BannerSetup? seed = SeedOf(setup.GachaId);
         if (seed == null)
@@ -108,11 +108,11 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             return [.. Enum.GetValues<BannerPart>()];
         }
 
-        return [.. Enum.GetValues<BannerPart>().Where(part => GachaSeed.Canonical(Take(part, seed, setup with { })) != GachaSeed.Canonical(setup))];
+        return [.. Enum.GetValues<BannerPart>().Where(part => GachaSeed.CanonicalJson(CopyPart(part, seed, setup with { })) != GachaSeed.CanonicalJson(setup))];
     }
 
     /// <summary>Saves a banner (its preset too when the server doesn't have it); the caller has validated it.</summary>
-    public void Save(BannerSetup setup, string by)
+    public void SaveBanner(BannerSetup setup, string editedBy)
     {
         HashSet<string> presets = [.. banners.Current.Profiles.Keys, setup.Profile.Name];
         List<string> errors = [.. GachaSeed.CheckProfile(setup.Profile), .. GachaSeed.CheckBanner(setup), .. GachaSeed.CheckPhaseProfiles(setup, presets)];
@@ -124,48 +124,48 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            Write(db, setup, by);
+            UpsertBannerRow(db, setup, editedBy);
             db.SaveChanges();
-            Load();
+            LoadFromDatabase();
         }
     }
 
     /// <summary>Puts a banner back to the seed (the seed file is read again), or only one part of it. A banner the seed lacks is deleted.</summary>
-    public void Reset(int gachaId, BannerPart? part = null)
+    public void ResetBannerToSeed(int gachaId, BannerPart? part = null)
     {
         lock (_lock)
         {
-            _seed = File.Exists(_seedPath) ? GachaSeed.Load(_seedPath) : GachaTable.Empty;
-            BannerSetup? seed = _seed.Find(gachaId);
-            BannerSetup? current = banners.Current.Find(gachaId);
+            _seed = File.Exists(_seedPath) ? GachaSeed.LoadSeedFile(_seedPath) : GachaTable.Empty;
+            BannerSetup? seed = _seed.FindSetup(gachaId);
+            BannerSetup? current = banners.Current.FindSetup(gachaId);
             if (seed == null)
             {
-                Delete(gachaId);
+                DeleteBanner(gachaId);
                 return;
             }
 
-            BannerSetup result = part is { } only && current != null ? Take(only, seed, current) : seed;
+            BannerSetup result = part is { } only && current != null ? CopyPart(only, seed, current) : seed;
             using UserDbContext db = createContext();
-            Write(db, result, "reset");
+            UpsertBannerRow(db, result, "reset");
             db.SaveChanges();
-            Load();
+            LoadFromDatabase();
         }
     }
 
     /// <summary>Deletes a banner. A seeded one comes back at the next start; disable it instead to keep it out.</summary>
-    public void Delete(int gachaId)
+    public void DeleteBanner(int gachaId)
     {
         lock (_lock)
         {
             using UserDbContext db = createContext();
             db.GachaBanners.RemoveRange(db.GachaBanners.AsTracking().Where(b => b.GachaId == gachaId));
             db.SaveChanges();
-            Load();
+            LoadFromDatabase();
         }
     }
 
     /// <summary>Adds or replaces a rate preset. Every banner that uses it follows.</summary>
-    public void SavePreset(RateProfile profile, string by = "admin")
+    public void SavePreset(RateProfile profile, string editedBy = "admin")
     {
         List<string> errors = GachaSeed.CheckProfile(profile);
         if (errors.Count > 0 || string.IsNullOrWhiteSpace(profile.Name))
@@ -176,9 +176,9 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            WritePreset(db, profile, by);
+            WritePreset(db, profile, editedBy);
             db.SaveChanges();
-            Load();
+            LoadFromDatabase();
         }
     }
 
@@ -187,7 +187,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
     {
         lock (_lock)
         {
-            _seed = File.Exists(_seedPath) ? GachaSeed.Load(_seedPath) : GachaTable.Empty;
+            _seed = File.Exists(_seedPath) ? GachaSeed.LoadSeedFile(_seedPath) : GachaTable.Empty;
             if (_seed.Profiles.TryGetValue(key, out RateProfile? profile))
             {
                 SavePreset(profile, "reset");
@@ -196,7 +196,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
     }
 
     /// <summary>Points banners at a preset.</summary>
-    public void ApplyPreset(string key, IEnumerable<int> gachaIds, string by)
+    public void ApplyPreset(string key, IEnumerable<int> gachaIds, string editedBy)
     {
         if (!banners.Current.Profiles.TryGetValue(key, out RateProfile? profile))
         {
@@ -205,12 +205,12 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
 
         foreach (int gachaId in gachaIds)
         {
-            Save(banners.Current.SetupOf(gachaId) with { Profile = profile }, by);
+            SaveBanner(banners.Current.SetupOf(gachaId) with { Profile = profile }, editedBy);
         }
     }
 
     /// <summary>The <paramref name="part"/> of <paramref name="from"/> put into <paramref name="into"/>.</summary>
-    public static BannerSetup Take(BannerPart part, BannerSetup from, BannerSetup into) => part switch
+    public static BannerSetup CopyPart(BannerPart part, BannerSetup from, BannerSetup into) => part switch
     {
         BannerPart.RATES => into with { Profile = from.Profile, Guarantee = from.Guarantee, BoostOtherSlots = from.BoostOtherSlots },
         BannerPart.FEATURED => into with { Featured = from.Featured, Rules = from.Rules, ExclusiveTiers = from.ExclusiveTiers, UnownedCostumes = from.UnownedCostumes },
@@ -259,7 +259,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             }
             else if (row.SeedHash != seeded.SeedHash)
             {
-                if (Fingerprint(row) == row.SeedHash)
+                if (FingerprintOf(row) == row.SeedHash)
                 {
                     db.Entry(row).CurrentValues.SetValues(seeded);
                     updated++;
@@ -273,7 +273,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         }
 
         HashSet<string> used = [.. db.GachaBanners.Select(b => b.ProfileKey)];
-        foreach (EntitySGachaPreset row in rows.Values.Where(r => r.SeedHash != null && !_seed.Profiles.ContainsKey(r.Key) && Fingerprint(r) == r.SeedHash && !used.Contains(r.Key)))
+        foreach (EntitySGachaPreset row in rows.Values.Where(r => r.SeedHash != null && !_seed.Profiles.ContainsKey(r.Key) && FingerprintOf(r) == r.SeedHash && !used.Contains(r.Key)))
         {
             db.GachaPresets.Remove(row);
             removed++;
@@ -296,7 +296,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             }
             else if (row.SeedHash != seeded.SeedHash)
             {
-                if (Fingerprint(row) == row.SeedHash)
+                if (FingerprintOf(row) == row.SeedHash)
                 {
                     db.Entry(row).CurrentValues.SetValues(seeded);
                     updated++;
@@ -310,7 +310,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         }
 
         HashSet<int> inSeed = [.. _seed.All.Select(b => b.GachaId)];
-        foreach (EntitySGachaBanner row in rows.Values.Where(r => r.SeedHash != null && !inSeed.Contains(r.GachaId) && Fingerprint(r) == r.SeedHash))
+        foreach (EntitySGachaBanner row in rows.Values.Where(r => r.SeedHash != null && !inSeed.Contains(r.GachaId) && FingerprintOf(r) == r.SeedHash))
         {
             db.GachaBanners.Remove(row);
             removed++;
@@ -320,14 +320,14 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
     }
 
     /// <summary>Upserts a banner's row (and its preset's when missing), stamped with the seed's current fingerprint.</summary>
-    private void Write(UserDbContext db, BannerSetup setup, string by)
+    private void UpsertBannerRow(UserDbContext db, BannerSetup setup, string editedBy)
     {
         if (!db.GachaPresets.Any(p => p.Key == setup.Profile.Name))
         {
-            WritePreset(db, setup.Profile, by);
+            WritePreset(db, setup.Profile, editedBy);
         }
 
-        EntitySGachaBanner fresh = ToRow(setup, SeedOf(setup.GachaId) is { } seed ? SeedHash(seed) : null, by);
+        EntitySGachaBanner fresh = ToRow(setup, SeedOf(setup.GachaId) is { } seed ? SeedHash(seed) : null, editedBy);
         EntitySGachaBanner? row = db.GachaBanners.AsTracking().FirstOrDefault(b => b.GachaId == setup.GachaId);
         if (row == null)
         {
@@ -353,7 +353,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
         }
     }
 
-    private static EntitySGachaBanner ToRow(BannerSetup banner, string? seedHash, string by)
+    private static EntitySGachaBanner ToRow(BannerSetup banner, string? seedHash, string editedBy)
     {
         // The body is the seed's banner shape without the key and the columns' fields; phases are always listed.
         BannerDto dto = BannerDto.From(banner, new Dictionary<string, IReadOnlyList<PhaseSetup>>()) with { Title = null, Profile = null, Enabled = null, Listing = null };
@@ -372,7 +372,7 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
             Body = body.ToJsonString(BodyOptions),
             SeedHash = seedHash,
             UpdatedAt = DateTimeOffset.UtcNow,
-            UpdatedBy = by
+            UpdatedBy = editedBy
         };
     }
 
@@ -437,17 +437,17 @@ public sealed class GachaBannerStore(Func<UserDbContext> createContext, GachaBan
     }
 
     /// <summary>The fingerprint of the seed's version of a banner.</summary>
-    private static string SeedHash(BannerSetup seed) => Fingerprint(ToRow(seed, null, ""));
+    private static string SeedHash(BannerSetup seed) => FingerprintOf(ToRow(seed, null, ""));
 
-    private static string SeedHash(RateProfile seed) => Fingerprint(ToRow(seed, null, ""));
+    private static string SeedHash(RateProfile seed) => FingerprintOf(ToRow(seed, null, ""));
 
     /// <summary>A row's fingerprint: everything an edit can change, not who or when.</summary>
-    private static string Fingerprint(EntitySGachaBanner row)
-        => Hash($"{row.Title}\n{row.Enabled}\n{row.ProfileKey}\n{row.ListingAsset}\n{row.StartDatetime}\n{row.EndDatetime}\n{row.SortOrder}\n{row.Body}");
+    private static string FingerprintOf(EntitySGachaBanner row)
+        => Sha256Hex($"{row.Title}\n{row.Enabled}\n{row.ProfileKey}\n{row.ListingAsset}\n{row.StartDatetime}\n{row.EndDatetime}\n{row.SortOrder}\n{row.Body}");
 
-    private static string Fingerprint(EntitySGachaPreset row) => Hash($"{row.Title}\n{row.Body}");
+    private static string FingerprintOf(EntitySGachaPreset row) => Sha256Hex($"{row.Title}\n{row.Body}");
 
-    private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    private static string Sha256Hex(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     #endregion
 }

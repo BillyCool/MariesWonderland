@@ -19,7 +19,7 @@ public partial class GachaTableTests
     [Fact]
     public void RealSeed_HasNoValidationErrors()
     {
-        GachaTable table = GachaSeed.Load(GachaSeed.DefaultPath);
+        GachaTable table = GachaSeed.LoadSeedFile(GachaSeed.DefaultPath);
         SummonItems items = SummonItems.Build(MasterDb);
         GeneralPoolRules pool = GachaTestKit.SeededPool().Current;
         CostumeWeaponPairs.Snapshot pairs = GachaTestKit.SeededPairs().Current;
@@ -30,7 +30,7 @@ public partial class GachaTableTests
 
         Assert.True(errors.Count == 0, string.Join(Environment.NewLine, errors));
         // The weekly summons' duplicate rank odds (a new field) survive the seed.
-        Assert.Equal([2, 2, 2, 2, 1], table.Find(10001)!.DuplicateRankWeights);
+        Assert.Equal([2, 2, 2, 2, 1], table.FindSetup(10001)!.DuplicateRankWeights);
         foreach (BannerSetup banner in table.All)
         {
             // A non-exclusive tier's featured shares fit in it exactly (no rounding slack).
@@ -75,10 +75,10 @@ public partial class GachaTableTests
     {
         // The in-game rates page of banner 45 lists 33 four-star weapons that come without a costume.
         SummonItems items = SummonItems.Build(MasterDb);
-        BannerSetup setup = GachaSeed.Load(GachaSeed.DefaultPath).SetupOf(45);
+        BannerSetup setup = GachaSeed.LoadSeedFile(GachaSeed.DefaultPath).SetupOf(45);
         BannerPools pools = GachaCatalog.BuildPools(items, setup, items.BannerStart[45], GachaTestKit.SeededPool().Current, GachaTestKit.SeededPairs().Current);
 
-        TierPool weapons = pools.Tier(new TierKey(RarityType.SS_RARE, TierKind.WEAPON));
+        TierPool weapons = pools.PoolForTier(new TierKey(RarityType.SS_RARE, TierKind.WEAPON));
         Assert.Equal(33, weapons.Rest.Count + weapons.Featured.Count);
     }
 
@@ -90,7 +90,7 @@ public partial class GachaTableTests
         Assert.All(pairs.Current.CostumeToWeapon, p => Assert.Contains(p.Value, MasterDb.EntityMWeapon.Select(w => w.WeaponId)));
 
         GeneralPoolCatalog catalog = new(new GameText(Options.Create(new ServerOptions()), NullLogger<GameText>.Instance), pairs);
-        List<GeneralPoolItem> listed = catalog.Build(MasterDb);
+        List<GeneralPoolItem> listed = catalog.BuildItems(MasterDb);
         Assert.DoesNotContain(listed, i => i.Type == PossessionType.WEAPON && pairs.Current.IsPaired(i.Id));
         Assert.All(listed.Where(i => i.Type == PossessionType.COSTUME && pairs.Current.WeaponOf(i.Id) > 0), i => Assert.NotNull(i.PairedWeaponName));
     }
@@ -99,7 +99,7 @@ public partial class GachaTableTests
     public void RealSeed_OnlyNamesItemsTheGeneralPoolScreenListsAndSwitchesTheFreebiesOff()
     {
         GeneralPoolCatalog catalog = new(new GameText(Options.Create(new ServerOptions()), NullLogger<GameText>.Instance), GachaTestKit.SeededPairs());
-        HashSet<(PossessionType, int)> listed = [.. catalog.Build(MasterDb).Select(i => (i.Type, i.Id))];
+        HashSet<(PossessionType, int)> listed = [.. catalog.BuildItems(MasterDb).Select(i => (i.Type, i.Id))];
         GeneralPoolRules pool = GachaTestKit.SeededPool().Current;
 
         Assert.All(pool.OffCostumes, id => Assert.Contains((PossessionType.COSTUME, id), listed));
@@ -113,7 +113,7 @@ public partial class GachaTableTests
     [Fact]
     public void RealSeed_TheSummonListIsTheRecordsAlone_EachOnce_AndMamasPromotionsAddNoBanner()
     {
-        GachaTable table = GachaSeed.Load(GachaSeed.DefaultPath);
+        GachaTable table = GachaSeed.LoadSeedFile(GachaSeed.DefaultPath);
         GachaCatalog catalog = GachaCatalog.Build(SummonItems.Build(MasterDb), BoxSummonTable.Empty, table, GachaTestKit.SeededPool().Current, GachaTestKit.SeededPairs().Current);
 
         // One entry per enabled record: a banner master data promotes twice (49, 58...) is listed once, and a promoted id we
@@ -125,7 +125,7 @@ public partial class GachaTableTests
         Assert.DoesNotContain(listed, e => e.GachaId == 54 || e.BannerAssetName == "step_up_500001");
 
         // Black Friday Multi-Step is recorded under the summon id master data promotes it with (9000016), with its own steps.
-        GachaEntry entry = catalog.Find(9000016)!;
+        GachaEntry entry = catalog.FindEntry(9000016)!;
         Assert.Equal(GachaModeType.STEPUP, entry.ModeType);
         Assert.Equal("step_up_501001", entry.BannerAssetName);
         Assert.Equal(5, entry.MaxStepNumber);
@@ -135,24 +135,24 @@ public partial class GachaTableTests
 
         // Only step 4 holds its last slot to a 4-star costume, and it is one of the three featured.
         Assert.Equal([RarityType.S_RARE, RarityType.S_RARE, RarityType.S_RARE, RarityType.SS_RARE, RarityType.S_RARE], entry.PricePhases.Select(p => (RarityType)p.FixedRarityMin));
-        Assert.Equal(3, table.Find(9000016)!.Featured.Count);
+        Assert.Equal(3, table.FindSetup(9000016)!.Featured.Count);
     }
 
     [Fact]
     public void RealSeed_TheRatesOfAStepAreThatStepsOwn_LikeItsDraw()
     {
-        GachaTable table = GachaSeed.Load(GachaSeed.DefaultPath);
+        GachaTable table = GachaSeed.LoadSeedFile(GachaSeed.DefaultPath);
         GachaCatalog catalog = GachaCatalog.Build(SummonItems.Build(MasterDb), BoxSummonTable.Empty, table, GachaTestKit.SeededPool().Current, GachaTestKit.SeededPairs().Current);
-        GachaEntry blackFriday = catalog.Find(9000016)!;
-        HashSet<int> featured = [.. table.Find(9000016)!.Featured.Where(f => f.PossessionType == PossessionType.COSTUME).Select(f => f.PossessionId)];
+        GachaEntry blackFriday = catalog.FindEntry(9000016)!;
+        HashSet<int> featured = [.. table.FindSetup(9000016)!.Featured.Where(f => f.PossessionType == PossessionType.COSTUME).Select(f => f.PossessionId)];
 
         // Step 4 holds its last slot to one of the three featured costumes: they share the whole slot, nothing else can come up.
-        (_, List<GachaCatalog.ItemRate> step4) = catalog.Rates(9000016, blackFriday.PricePhases[3]);
+        (_, List<GachaCatalog.ItemRate> step4) = catalog.BannerRates(9000016, blackFriday.PricePhases[3]);
         Assert.Equal(1.0, step4.Sum(r => r.LastSlot), 9);
         Assert.Equal(featured.Order(), step4.Where(r => r.LastSlot > 0).Select(r => r.PossessionId).Order());
 
         // Step 1 holds its last slot to 3-star or better from the whole pool, as the banner-wide rates did.
-        (List<GachaCatalog.TierRate> step1Tiers, List<GachaCatalog.ItemRate> step1) = catalog.Rates(9000016, blackFriday.PricePhases[0]);
+        (List<GachaCatalog.TierRate> step1Tiers, List<GachaCatalog.ItemRate> step1) = catalog.BannerRates(9000016, blackFriday.PricePhases[0]);
         Assert.Equal(1.0, step1.Sum(r => r.LastSlot), 9);
         Assert.Equal(0, step1Tiers.Where(t => t.Tier.Rarity < RarityType.S_RARE).Sum(t => t.LastSlot), 9);
         Assert.Contains(step1, r => r.LastSlot > 0 && !featured.Contains(r.PossessionId));
@@ -161,21 +161,21 @@ public partial class GachaTableTests
     [Fact]
     public void RealSeed_BannersWithoutAMasterBannerRowAreListedFromTheirOwnListing()
     {
-        GachaTable table = GachaSeed.Load(GachaSeed.DefaultPath);
+        GachaTable table = GachaSeed.LoadSeedFile(GachaSeed.DefaultPath);
         SummonItems items = SummonItems.Build(MasterDb);
         GachaCatalog catalog = GachaCatalog.Build(items, BoxSummonTable.Empty, table, GachaTestKit.SeededPool().Current, GachaTestKit.SeededPairs().Current);
 
         // Every banner with a listing is shown with its own banner image and dates (open where it has none), master banner row or not.
         foreach (BannerSetup banner in table.All.Where(b => b.Listing != null))
         {
-            GachaEntry entry = catalog.Find(banner.GachaId)!;
+            GachaEntry entry = catalog.FindEntry(banner.GachaId)!;
             Assert.Equal(banner.Listing!.Asset, entry.BannerAssetName);
             Assert.Equal(banner.Listing.Start == 0 ? BannerListing.OpenStart : banner.Listing.Start, entry.StartDatetime);
             Assert.Equal(banner.Listing.End == 0 ? BannerListing.OpenEnd : banner.Listing.End, entry.EndDatetime);
         }
 
         // The selective weapons banner features far more than the summon screen is sent (at most MaxSlides), and the check warns about it.
-        Assert.True(catalog.Slides(60003).Count > GachaCatalog.MaxSlides);
+        Assert.True(catalog.SlidesFor(60003).Count > GachaCatalog.MaxSlides);
         Assert.Contains(catalog.Problems, p => p.GachaId == 60003 && !p.IsError && p.Message.Contains("shows the first 20"));
     }
 }

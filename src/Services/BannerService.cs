@@ -38,12 +38,12 @@ public class BannerService(UserDataStore store, DarkMasterMemoryDatabase masterD
         // Mama's banner shows the summons master data promotes (m_mom_banner's summon rows) while the promotion runs, with
         // the promotion's own art and order; only a summon the summon list has (and is running) is shown, so a tap always
         // lands on a banner. Not every banner was promoted.
-        GachaCatalog catalog = _catalogs.Get(_masterDb, _boxSummons);
+        GachaCatalog catalog = _catalogs.GetCatalog(_masterDb, _boxSummons);
         List<GachaBanner> termLimited = [.. _masterDb.EntityMMomBanner
             .Select((row, index) => (Row: row, Index: index))
             .Where(p => p.Row.DestinationDomainType == DomainType.GACHA
                 && (_devMode.IsAllBannersEnabled || (p.Row.StartDatetime <= nowMs && nowMs < p.Row.EndDatetime)))
-            .Select(p => (p.Row, p.Index, Entry: catalog.Find(p.Row.DestinationDomainId)))
+            .Select(p => (p.Row, p.Index, Entry: catalog.FindEntry(p.Row.DestinationDomainId)))
             .Where(p => p.Entry is { } entry && entry.GachaId == p.Row.DestinationDomainId && entry.LabelType != GachaLabelType.CHAPTER
                 && (entry.BoxSummon != null || _devMode.IsAllBannersEnabled || (entry.StartDatetime <= nowMs && nowMs < entry.EndDatetime))
                 && !GachaService.IsHiddenWithoutTickets(entry, userDb, _devMode.IsFreeGachaEnabled))

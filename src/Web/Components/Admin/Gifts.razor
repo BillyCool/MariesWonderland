@@ -27,9 +27,9 @@
             return;
         }
 
-        if (await Confirm("Gift to everyone", $"Send {s.Count} × this item to every account?"))
+        if (await ConfirmWithDialog("Gift to everyone", $"Send {s.Count} × this item to every account?"))
         {
-            Run(() =>
+            RunWithFeedback(() =>
             {
                 int sent = UserAdmin.SendGiftToAll(s.Type, s.Id, s.Count, AdminName);
                 Snackbar.Add($"Sent to {sent} accounts.", Severity.Success);

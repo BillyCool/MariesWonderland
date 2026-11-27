@@ -501,13 +501,13 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
             }
         }
 
-        QuestFinishResult result = _questEngine.Finish(userDb, quest, _questCampaignHelper.GetMainQuestTarget(questId), isWin, nowMs, isReplay: wasReplayFlow, battles: BattlesOfRun(userDb, userId, questId));
+        QuestFinishResult result = _questEngine.FinishQuest(userDb, quest, _questCampaignHelper.GetMainQuestTarget(questId), isWin, nowMs, isReplay: wasReplayFlow, battles: BattlesOfRun(userDb, userId, questId));
 
         if (isWin)
         {
             foreach (QuestReward replayReward in replayFlowFirstClearRewards)
             {
-                PossessionHelper.Apply(userDb, (PossessionType)replayReward.PossessionType, replayReward.PossessionId, replayReward.Count, _masterDb, nowMs);
+                PossessionHelper.GrantPossession(userDb, (PossessionType)replayReward.PossessionType, replayReward.PossessionId, replayReward.Count, _masterDb, nowMs);
             }
 
             bool isPlayableMainQuest = QuestEngine.IsPlayable(quest);
@@ -606,7 +606,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
             .Where(g => g.QuestSceneId == questSceneId && !g.IsDebug)];
 
         foreach (EntityMUserQuestSceneGrantPossession grant in grants)
-            PossessionHelper.Apply(userDb, grant.PossessionType, grant.PossessionId, grant.Count, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, grant.PossessionType, grant.PossessionId, grant.Count, _masterDb, nowMs);
     }
 
     /// <summary>Initializes an extra quest: creates quest/mission records and returns battle drop rewards.</summary>
@@ -690,7 +690,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         {
             _missions.RecordQuestBattleLoss(userDb, request.IsRetired, request.IsAnnihilated, nowMs);
         }
-        QuestFinishResult result = _questEngine.Finish(userDb, quest, _questCampaignHelper.GetExtraQuestTarget(questId), isWin, nowMs, battles: BattlesOfRun(userDb, userId, questId));
+        QuestFinishResult result = _questEngine.FinishQuest(userDb, quest, _questCampaignHelper.GetExtraQuestTarget(questId), isWin, nowMs, battles: BattlesOfRun(userDb, userId, questId));
 
         // Reset extra quest progress (always)
         EntityIUserExtraQuestProgressStatus? extraProgress = userDb.EntityIUserExtraQuestProgressStatus
@@ -804,7 +804,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         EntityMQuest? quest = _questEngine.FindQuest(questId);
         if (quest == null) return Task.FromResult(new FinishEventQuestResponse());
 
-        QuestFinishResult result = _questEngine.Finish(userDb, quest, ResolveEventQuestCampaignTarget(userDb, userId, questId), isWin, nowMs, battles: BattlesOfRun(userDb, userId, questId));
+        QuestFinishResult result = _questEngine.FinishQuest(userDb, quest, ResolveEventQuestCampaignTarget(userDb, userId, questId), isWin, nowMs, battles: BattlesOfRun(userDb, userId, questId));
 
         // Reset event quest progress (always)
         EntityIUserEventQuestProgressStatus? progressStatus = userDb.EntityIUserEventQuestProgressStatus
@@ -1006,7 +1006,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
                 .Where(r => r.EventQuestTowerRewardGroupId == tier.EventQuestTowerRewardGroupId)
                 .OrderBy(r => r.SortOrder))
             {
-                GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
+                GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
             }
 
             highestClaimedCount = Math.Max(highestClaimedCount, tier.QuestMissionClearCount);
@@ -1180,7 +1180,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
             .Where(r => r.EventQuestDailyGroupCompleteRewardId == group.EventQuestDailyGroupCompleteRewardId)
             .OrderBy(r => r.SortOrder))
         {
-            GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
+            GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
         }
 
         received.LastRewardReceiveEventQuestDailyGroupId = group.EventQuestDailyGroupId;

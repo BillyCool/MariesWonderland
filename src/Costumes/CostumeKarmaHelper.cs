@@ -48,7 +48,7 @@ public static class CostumeKarmaHelper
     /// slot takes the result; a filled one keeps its effect and the result becomes the costume's pending result,
     /// replacing any earlier one. Returns whether a roll happened.
     /// </summary>
-    public static bool Draw(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, GameConfig config, string userCostumeUuid, int slotNumber, Random random, long nowMs)
+    public static bool DrawKarmaSlot(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, GameConfig config, string userCostumeUuid, int slotNumber, Random random, long nowMs)
     {
         EntityMCostumeLotteryEffect? slot = FindReleasedSlot(userDb, masterDb, userCostumeUuid, slotNumber, nowMs);
         EntityIUserCostumeLotteryEffect? userSlot = FindUserSlot(userDb, userCostumeUuid, slotNumber);
@@ -97,7 +97,7 @@ public static class CostumeKarmaHelper
     }
 
     /// <summary>Keeps (<paramref name="isAccept"/>) or declines the costume's pending result, then clears it. Returns whether there was one.</summary>
-    public static bool Confirm(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, string userCostumeUuid, bool isAccept)
+    public static bool ConfirmPendingResult(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, string userCostumeUuid, bool isAccept)
     {
         EntityIUserCostumeLotteryEffectPending? pending = FindPending(userDb, userCostumeUuid);
         if (pending == null)
@@ -144,7 +144,7 @@ public static class CostumeKarmaHelper
 
             if (result.CostumeLotteryEffectType == CostumeLotteryEffectType.ABILITY)
             {
-                EntityMCostumeLotteryEffectTargetAbility? ability = masterDb.EntityMCostumeLotteryEffectTargetAbility.Find(result.CostumeLotteryEffectTargetId);
+                EntityMCostumeLotteryEffectTargetAbility? ability = masterDb.EntityMCostumeLotteryEffectTargetAbility.FindByKey(result.CostumeLotteryEffectTargetId);
                 if (ability != null)
                 {
                     abilities[userSlot.SlotNumber] = ability;
@@ -210,8 +210,8 @@ public static class CostumeKarmaHelper
     /// <summary>The odds row a slot's result points at, or null when the costume, slot or result isn't in master data.</summary>
     public static EntityMCostumeLotteryEffectOddsGroup? FindResult(DarkMasterMemoryDatabase masterDb, int costumeId, int slotNumber, int oddsNumber)
     {
-        EntityMCostumeLotteryEffect? slot = masterDb.EntityMCostumeLotteryEffect.Find(costumeId, slotNumber);
-        return slot == null ? null : masterDb.EntityMCostumeLotteryEffectOddsGroup.Find(slot.CostumeLotteryEffectOddsGroupId, oddsNumber);
+        EntityMCostumeLotteryEffect? slot = masterDb.EntityMCostumeLotteryEffect.FindByKey(costumeId, slotNumber);
+        return slot == null ? null : masterDb.EntityMCostumeLotteryEffectOddsGroup.FindByKey(slot.CostumeLotteryEffectOddsGroupId, oddsNumber);
     }
 
     /// <summary>Position of a stat in the stat row's columns (HP, attack, defense, agility, crit rate, crit damage), or -1.</summary>
@@ -285,13 +285,13 @@ public static class CostumeKarmaHelper
     private static EntityMCostumeLotteryEffect? FindReleasedSlot(DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, string userCostumeUuid, int slotNumber, long nowMs)
     {
         EntityIUserCostume? costume = FindCostume(userDb, userCostumeUuid);
-        EntityMCostumeLotteryEffect? slot = costume == null ? null : masterDb.EntityMCostumeLotteryEffect.Find(costume.CostumeId, slotNumber);
+        EntityMCostumeLotteryEffect? slot = costume == null ? null : masterDb.EntityMCostumeLotteryEffect.FindByKey(costume.CostumeId, slotNumber);
         if (slot == null)
         {
             return null;
         }
 
-        EntityMCostumeLotteryEffectReleaseSchedule? release = masterDb.EntityMCostumeLotteryEffectReleaseSchedule.Find(slot.CostumeLotteryEffectReleaseScheduleId);
+        EntityMCostumeLotteryEffectReleaseSchedule? release = masterDb.EntityMCostumeLotteryEffectReleaseSchedule.FindByKey(slot.CostumeLotteryEffectReleaseScheduleId);
         return release == null || release.ReleaseDatetime <= nowMs ? slot : null;
     }
 

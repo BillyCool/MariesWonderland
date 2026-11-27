@@ -71,28 +71,28 @@ public sealed class MasterDraft(MasterDataHolder holder)
     }
 
     /// <summary>The rows as the draft has them: the edited copy, or the live rows when the table is untouched.</summary>
-    public IReadOnlyList<object> Rows(MasterTable table)
+    public IReadOnlyList<object> RowsOf(MasterTable table)
     {
         lock (_lock)
         {
             return _tables.TryGetValue(table.Name, out List<object>? rows)
                 ? [.. rows]
-                : [.. table.Rows(holder.Current.Database).Cast<object>()];
+                : [.. table.RowsIn(holder.Current.Database).Cast<object>()];
         }
     }
 
     /// <summary>The draft's row with this key, or null.</summary>
-    public object? Find(MasterTable table, string key) => Rows(table).FirstOrDefault(r => table.KeyOf(r) == key);
+    public object? FindRow(MasterTable table, string key) => RowsOf(table).FirstOrDefault(r => table.KeyOf(r) == key);
 
     /// <summary>
     /// Replaces the row with key <paramref name="originalKey"/> (a copy of <paramref name="row"/> goes in). Fails when
     /// the row's key changed to one another row already has.
     /// </summary>
-    public void Update(MasterTable table, string originalKey, object row)
+    public void UpdateRow(MasterTable table, string originalKey, object row)
     {
         lock (_lock)
         {
-            List<object> rows = Editable(table);
+            List<object> rows = EditableRowsOf(table);
             int index = rows.FindIndex(r => table.KeyOf(r) == originalKey);
             if (index < 0)
             {
@@ -104,19 +104,19 @@ public sealed class MasterDraft(MasterDataHolder holder)
             {
                 throw new InvalidOperationException($"{table.Name} already has a row {newKey}.");
             }
-            rows[index] = table.Copy(row);
+            rows[index] = table.CopyRow(row);
         }
         Changed?.Invoke();
     }
 
     /// <summary>Adds rows; fails (adding none) if any key is taken.</summary>
-    public void Add(MasterTable table, IEnumerable<object> newRows)
+    public void AddRows(MasterTable table, IEnumerable<object> newRows)
     {
         lock (_lock)
         {
-            List<object> rows = Editable(table);
+            List<object> rows = EditableRowsOf(table);
             HashSet<string> keys = [.. rows.Select(table.KeyOf)];
-            List<object> copies = [.. newRows.Select(table.Copy)];
+            List<object> copies = [.. newRows.Select(table.CopyRow)];
             foreach (object row in copies)
             {
                 if (!keys.Add(table.KeyOf(row)))
@@ -129,28 +129,28 @@ public sealed class MasterDraft(MasterDataHolder holder)
         Changed?.Invoke();
     }
 
-    public void Delete(MasterTable table, IEnumerable<string> keys)
+    public void DeleteRows(MasterTable table, IEnumerable<string> keys)
     {
         HashSet<string> remove = [.. keys];
         lock (_lock)
         {
-            Editable(table).RemoveAll(r => remove.Contains(table.KeyOf(r)));
+            EditableRowsOf(table).RemoveAll(r => remove.Contains(table.KeyOf(r)));
         }
         Changed?.Invoke();
     }
 
     /// <summary>Changes every row matching <paramref name="match"/> in place (on copies).</summary>
-    public int Modify(MasterTable table, Func<object, bool> match, Action<object> change)
+    public int ModifyMatchingRows(MasterTable table, Func<object, bool> match, Action<object> change)
     {
         int count = 0;
         lock (_lock)
         {
-            List<object> rows = Editable(table);
+            List<object> rows = EditableRowsOf(table);
             for (int i = 0; i < rows.Count; i++)
             {
                 if (match(rows[i]))
                 {
-                    object copy = table.Copy(rows[i]);
+                    object copy = table.CopyRow(rows[i]);
                     change(copy);
                     rows[i] = copy;
                     count++;
@@ -162,7 +162,7 @@ public sealed class MasterDraft(MasterDataHolder holder)
     }
 
     /// <summary>Puts one table back to the live data.</summary>
-    public void Revert(MasterTable table)
+    public void RevertTable(MasterTable table)
     {
         lock (_lock)
         {
@@ -175,7 +175,7 @@ public sealed class MasterDraft(MasterDataHolder holder)
         Changed?.Invoke();
     }
 
-    public void Discard()
+    public void DiscardAllEdits()
     {
         lock (_lock)
         {
@@ -186,16 +186,16 @@ public sealed class MasterDraft(MasterDataHolder holder)
     }
 
     /// <summary>The draft's tables, for publishing: name → rows sorted by primary key.</summary>
-    public IReadOnlyDictionary<MasterTable, IList> Snapshot()
+    public IReadOnlyDictionary<MasterTable, IList> TablesToPublish()
     {
         lock (_lock)
         {
-            return _tables.ToDictionary(t => MasterTables.Find(t.Key)!, t => (IList)SortByKey(MasterTables.Find(t.Key)!, t.Value));
+            return _tables.ToDictionary(t => MasterTables.FindByName(t.Key)!, t => (IList)SortByKey(MasterTables.FindByName(t.Key)!, t.Value));
         }
     }
 
     /// <summary>Every row the draft adds, removes or changes, compared with the data it started from.</summary>
-    public IReadOnlyList<MasterRowChange> Changes()
+    public IReadOnlyList<MasterRowChange> RowChanges()
     {
         lock (_lock)
         {
@@ -207,15 +207,15 @@ public sealed class MasterDraft(MasterDataHolder holder)
             List<MasterRowChange> changes = [];
             foreach ((string name, List<object> rows) in _tables)
             {
-                MasterTable table = MasterTables.Find(name)!;
-                changes.AddRange(Compare(table, table.Rows(_base).Cast<object>(), rows));
+                MasterTable table = MasterTables.FindByName(name)!;
+                changes.AddRange(CompareRows(table, table.RowsIn(_base).Cast<object>(), rows));
             }
             return changes;
         }
     }
 
     /// <summary>The row changes between two versions of a table.</summary>
-    public static IEnumerable<MasterRowChange> Compare(MasterTable table, IEnumerable<object> before, IEnumerable<object> after)
+    public static IEnumerable<MasterRowChange> CompareRows(MasterTable table, IEnumerable<object> before, IEnumerable<object> after)
     {
         Dictionary<string, object> old = [];
         foreach (object row in before)
@@ -227,14 +227,14 @@ public sealed class MasterDraft(MasterDataHolder holder)
         {
             string key = table.KeyOf(row);
             seen.Add(key);
-            string json = Json(table, row);
+            string json = RowJson(table, row);
             if (!old.TryGetValue(key, out object? previous))
             {
                 yield return new MasterRowChange(table.Name, key, MasterChangeKind.Added, null, json);
             }
             else
             {
-                string previousJson = Json(table, previous);
+                string previousJson = RowJson(table, previous);
                 if (previousJson != json)
                 {
                     yield return new MasterRowChange(table.Name, key, MasterChangeKind.Modified, previousJson, json);
@@ -245,7 +245,7 @@ public sealed class MasterDraft(MasterDataHolder holder)
         {
             if (!seen.Contains(key))
             {
-                yield return new MasterRowChange(table.Name, key, MasterChangeKind.Removed, Json(table, row), null);
+                yield return new MasterRowChange(table.Name, key, MasterChangeKind.Removed, RowJson(table, row), null);
             }
         }
     }
@@ -260,8 +260,8 @@ public sealed class MasterDraft(MasterDataHolder holder)
         {
             foreach (IGrouping<string, MasterRowChange> group in changes.GroupBy(c => c.Table))
             {
-                MasterTable table = MasterTables.Find(group.Key) ?? throw new InvalidOperationException($"Unknown table {group.Key}.");
-                List<object> rows = Editable(table);
+                MasterTable table = MasterTables.FindByName(group.Key) ?? throw new InvalidOperationException($"Unknown table {group.Key}.");
+                List<object> rows = EditableRowsOf(table);
                 foreach (MasterRowChange change in group)
                 {
                     rows.RemoveAll(r => table.KeyOf(r) == change.Key);
@@ -275,14 +275,14 @@ public sealed class MasterDraft(MasterDataHolder holder)
         Changed?.Invoke();
     }
 
-    public static string Json(MasterTable table, object row) => JsonSerializer.Serialize(row, table.RowType);
+    public static string RowJson(MasterTable table, object row) => JsonSerializer.Serialize(row, table.RowType);
 
-    private List<object> Editable(MasterTable table)
+    private List<object> EditableRowsOf(MasterTable table)
     {
         _base ??= holder.Current.Database;
         if (!_tables.TryGetValue(table.Name, out List<object>? rows))
         {
-            rows = [.. table.Rows(_base).Cast<object>()];
+            rows = [.. table.RowsIn(_base).Cast<object>()];
             _tables[table.Name] = rows;
         }
         return rows;
@@ -299,7 +299,7 @@ public sealed class MasterDraft(MasterDataHolder holder)
         IOrderedEnumerable<object>? ordered = null;
         foreach (MasterColumn column in table.KeyColumns)
         {
-            Func<object, object?> key = r => column.Get(r) is Enum e ? Convert.ToInt64(e) : column.Get(r);
+            Func<object, object?> key = r => column.GetValue(r) is Enum e ? Convert.ToInt64(e) : column.GetValue(r);
             ordered = ordered == null ? rows.OrderBy(key, Comparer<object?>.Default) : ordered.ThenBy(key, Comparer<object?>.Default);
         }
         return [.. ordered!];

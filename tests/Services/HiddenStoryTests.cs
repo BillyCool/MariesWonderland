@@ -27,9 +27,9 @@ public class HiddenStoryTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
 
     private GimmickType? SequenceType(int gimmickSequenceId)
     {
-        EntityMGimmickSequence? sequence = MasterDb.EntityMGimmickSequence.Find(gimmickSequenceId);
+        EntityMGimmickSequence? sequence = MasterDb.EntityMGimmickSequence.FindByKey(gimmickSequenceId);
         int? gimmickId = MasterDb.EntityMGimmickGroup.Where(g => g.GimmickGroupId == sequence?.GimmickGroupId).OrderBy(g => g.GroupIndex).Select(g => (int?)g.GimmickId).FirstOrDefault();
-        return gimmickId == null ? null : MasterDb.EntityMGimmick.Find(gimmickId.Value)?.GimmickType;
+        return gimmickId == null ? null : MasterDb.EntityMGimmick.FindByKey(gimmickId.Value)?.GimmickType;
     }
 
     [Fact]
@@ -39,14 +39,14 @@ public class HiddenStoryTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
         Assert.NotEmpty(save.EntityIUserGimmickSequence);
 
         // Every report the save cleared passes its prerequisites.
-        List<EntityIUserGimmick> clearedReports = [.. save.EntityIUserGimmick.Where(g => g.IsGimmickCleared && MasterDb.EntityMGimmick.Find(g.GimmickId)?.GimmickType == GimmickType.REPORT)];
+        List<EntityIUserGimmick> clearedReports = [.. save.EntityIUserGimmick.Where(g => g.IsGimmickCleared && MasterDb.EntityMGimmick.FindByKey(g.GimmickId)?.GimmickType == GimmickType.REPORT)];
         Assert.NotEmpty(clearedReports);
-        Assert.All(clearedReports, g => Assert.True(EvaluateConditionHelper.Evaluate(MasterDb.EntityMGimmick.Find(g.GimmickId)!.ClearEvaluateConditionId, save, MasterDb), $"gimmick {g.GimmickId}"));
+        Assert.All(clearedReports, g => Assert.True(EvaluateConditionHelper.EvaluateCondition(MasterDb.EntityMGimmick.FindByKey(g.GimmickId)!.ClearEvaluateConditionId, save, MasterDb), $"gimmick {g.GimmickId}"));
 
         // The save holds exactly the report schedules whose release quest it cleared.
         HashSet<int> heldSchedules = [.. save.EntityIUserGimmickSequence.Select(s => s.GimmickSequenceScheduleId)];
         List<EntityMGimmickSequenceSchedule> reportSchedules = [.. MasterDb.EntityMGimmickSequenceSchedule.Where(s => SequenceType(s.FirstGimmickSequenceId) == GimmickType.REPORT)];
-        Assert.All(reportSchedules, s => Assert.Equal(heldSchedules.Contains(s.GimmickSequenceScheduleId), EvaluateConditionHelper.Evaluate(s.ReleaseEvaluateConditionId, save, MasterDb)));
+        Assert.All(reportSchedules, s => Assert.Equal(heldSchedules.Contains(s.GimmickSequenceScheduleId), EvaluateConditionHelper.EvaluateCondition(s.ReleaseEvaluateConditionId, save, MasterDb)));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class HiddenStoryTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
             .Where(s => s.ReleaseEvaluateConditionId != 0 && SequenceType(s.FirstGimmickSequenceId) == GimmickType.REPORT)
             .OrderBy(s => s.GimmickSequenceScheduleId).First();
         int releaseQuestId = (int)MasterDb.EntityMEvaluateConditionValueGroup
-            .Single(v => v.EvaluateConditionValueGroupId == MasterDb.EntityMEvaluateCondition.Find(schedule.ReleaseEvaluateConditionId)!.EvaluateConditionValueGroupId).Value;
+            .Single(v => v.EvaluateConditionValueGroupId == MasterDb.EntityMEvaluateCondition.FindByKey(schedule.ReleaseEvaluateConditionId)!.EvaluateConditionValueGroupId).Value;
         DarkUserMemoryDatabase userDb = CreateUserDb();
         GimmickServiceImpl service = new(CreateStore(UserId, userDb), MasterDb, GameConfig, new MissionTracker(MasterDb, new MissionCatalog(MasterDb, MissionFilterTable.Empty)), new FakeTimeProvider(Now));
 
@@ -72,7 +72,7 @@ public class HiddenStoryTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     public async Task Report_ClearsOnlyOnceItsMissionIsCleared()
     {
         // Gimmick 91011006 clears with account mission 500042.
-        EntityMGimmick report = MasterDb.EntityMGimmick.Find(91011006)!;
+        EntityMGimmick report = MasterDb.EntityMGimmick.FindByKey(91011006)!;
         int groupId = MasterDb.EntityMGimmickGroup.First(g => g.GimmickId == report.GimmickId).GimmickGroupId;
         EntityMGimmickSequence sequence = MasterDb.EntityMGimmickSequence.First(s => s.GimmickGroupId == groupId);
         DarkUserMemoryDatabase userDb = CreateUserDb();
@@ -107,7 +107,7 @@ public class HiddenStoryTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
     public void LostArchives_WaitForOneOfTheSunAndTheMoonIIIArchives()
     {
         // Archive gimmick 101001001 (chapter 2) has release condition 6001: any of the four archives of chapters 18/26.
-        EntityMGimmick archive = MasterDb.EntityMGimmick.Find(101001001)!;
+        EntityMGimmick archive = MasterDb.EntityMGimmick.FindByKey(101001001)!;
         Assert.Equal(6001, archive.ReleaseEvaluateConditionId);
         int sequenceId = MasterDb.EntityMGimmickSequence.First(s => MasterDb.EntityMGimmickGroup.Any(g => g.GimmickGroupId == s.GimmickGroupId && g.GimmickId == archive.GimmickId)).GimmickSequenceId;
         int scheduleId = MasterDb.EntityMGimmickSequenceSchedule.First(s => s.FirstGimmickSequenceId == sequenceId).GimmickSequenceScheduleId;

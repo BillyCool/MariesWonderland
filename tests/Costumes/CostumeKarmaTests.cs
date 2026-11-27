@@ -104,7 +104,7 @@ public class CostumeKarmaTests(MasterDatabaseFixture fixture) : ServiceTestBase(
         Assert.Equal(1, Slot(userDb, 2).OddsNumber);
         Assert.Empty(userDb.EntityIUserCostumeLotteryEffectPending);
 
-        EntityMCostumeLotteryEffectTargetAbility ability = MasterDb.EntityMCostumeLotteryEffectTargetAbility.Find(
+        EntityMCostumeLotteryEffectTargetAbility ability = MasterDb.EntityMCostumeLotteryEffectTargetAbility.FindByKey(
             CostumeKarmaHelper.FindResult(MasterDb, CostumeId, 2, 1)!.CostumeLotteryEffectTargetId)!;
         EntityIUserCostumeLotteryEffectAbility abilityRow = Assert.Single(userDb.EntityIUserCostumeLotteryEffectAbility);
         Assert.Equal((2, ability.AbilityId, 3), (abilityRow.SlotNumber, abilityRow.AbilityId, abilityRow.AbilityLevel));
@@ -133,20 +133,20 @@ public class CostumeKarmaTests(MasterDatabaseFixture fixture) : ServiceTestBase(
         Assert.Equal((1, 15), (pending.SlotNumber, pending.OddsNumber));
 
         // Declined: the old effect stays.
-        Assert.True(CostumeKarmaHelper.Confirm(userDb, MasterDb, Uuid, isAccept: false));
+        Assert.True(CostumeKarmaHelper.ConfirmPendingResult(userDb, MasterDb, Uuid, isAccept: false));
         Assert.Empty(userDb.EntityIUserCostumeLotteryEffectPending);
         Assert.Equal(1, Slot(userDb, 1).OddsNumber);
         Assert.Equal(150, StatRow(userDb, StatusCalculationType.ADD).Agility);
 
         // Kept: the slot takes it and the flat agility row goes, since no slot gives a flat stat any more.
         Assert.True(Draw(userDb, 1, new FixedRandom(int.MaxValue)));
-        Assert.True(CostumeKarmaHelper.Confirm(userDb, MasterDb, Uuid, isAccept: true));
+        Assert.True(CostumeKarmaHelper.ConfirmPendingResult(userDb, MasterDb, Uuid, isAccept: true));
         Assert.Equal(15, Slot(userDb, 1).OddsNumber);
         Assert.Empty(userDb.EntityIUserCostumeLotteryEffectPending);
         EntityIUserCostumeLotteryEffectStatusUp only = Assert.Single(userDb.EntityIUserCostumeLotteryEffectStatusUp);
         Assert.Equal((StatusCalculationType.MULTIPLY, 100, 0), (only.StatusCalculationType, only.Hp, only.Agility));
 
-        Assert.False(CostumeKarmaHelper.Confirm(userDb, MasterDb, Uuid, isAccept: true));
+        Assert.False(CostumeKarmaHelper.ConfirmPendingResult(userDb, MasterDb, Uuid, isAccept: true));
     }
 
     [Fact]
@@ -169,12 +169,12 @@ public class CostumeKarmaTests(MasterDatabaseFixture fixture) : ServiceTestBase(
     {
         // "Karma 1 time" and "Karma Flux 1 time" belong to an event group with a term; run inside it.
         EntityMMission unlockMission = MasterDb.EntityMMission.Single(m => m.MissionId == 37201);
-        EntityMMissionTerm term = MasterDb.EntityMMissionTerm.Find(unlockMission.MissionTermId)!;
+        EntityMMissionTerm term = MasterDb.EntityMMissionTerm.FindByKey(unlockMission.MissionTermId)!;
         FakeTimeProvider time = new(DateTimeOffset.FromUnixTimeMilliseconds(term.StartDatetime + 1000));
 
         DarkUserMemoryDatabase userDb = CreateKarmaUser(stones: 10, gold: 1_000_000, draws: 1);
         MissionTracker missions = new(MasterDb, new MissionCatalog(MasterDb, MissionFilterTable.Load(MissionFilterTable.DefaultPath)));
-        missions.Refresh(userDb, time.GetUtcNow().ToUnixTimeMilliseconds());
+        missions.RefreshMissions(userDb, time.GetUtcNow().ToUnixTimeMilliseconds());
         CostumeServiceImpl service = new(MasterDb, CreateStore(UserId, userDb), GameConfig, new EnhanceCampaignHelper(MasterDb), missions, time);
 
         await service.UnlockLotteryEffectSlot(new UnlockLotteryEffectSlotRequest { UserCostumeUuid = Uuid, SlotNumber = 1 }, ContextFor(UserId));
@@ -192,11 +192,11 @@ public class CostumeKarmaTests(MasterDatabaseFixture fixture) : ServiceTestBase(
         => CostumeKarmaHelper.UnlockSlot(userDb, MasterDb, GameConfig, Uuid, slotNumber, NowMs);
 
     private bool Draw(DarkUserMemoryDatabase userDb, int slotNumber, Random random)
-        => CostumeKarmaHelper.Draw(userDb, MasterDb, GameConfig, Uuid, slotNumber, random, NowMs);
+        => CostumeKarmaHelper.DrawKarmaSlot(userDb, MasterDb, GameConfig, Uuid, slotNumber, random, NowMs);
 
     private List<EntityMCostumeLotteryEffectMaterialGroup> DrawCosts()
     {
-        int groupId = MasterDb.EntityMCostumeLotteryEffect.Find(CostumeId, 1)!.CostumeLotteryEffectDrawMaterialGroupId;
+        int groupId = MasterDb.EntityMCostumeLotteryEffect.FindByKey(CostumeId, 1)!.CostumeLotteryEffectDrawMaterialGroupId;
         return [.. MasterDb.EntityMCostumeLotteryEffectMaterialGroup.Where(g => g.CostumeLotteryEffectMaterialGroupId == groupId)];
     }
 
@@ -227,6 +227,6 @@ public class CostumeKarmaTests(MasterDatabaseFixture fixture) : ServiceTestBase(
     private int Gold(DarkUserMemoryDatabase userDb)
         => userDb.EntityIUserConsumableItem.Single(c => c.ConsumableItemId == GameConfig.ConsumableItemIdForGold).Count;
 
-    private static string StatKey(EntityIUserCostumeLotteryEffectStatusUp r)
-        => $"{r.UserCostumeUuid}/{r.StatusCalculationType}/{r.Hp}/{r.Attack}/{r.Vitality}/{r.Agility}/{r.CriticalRatio}/{r.CriticalAttack}";
+    private static string StatKey(EntityIUserCostumeLotteryEffectStatusUp statusUp)
+        => $"{statusUp.UserCostumeUuid}/{statusUp.StatusCalculationType}/{statusUp.Hp}/{statusUp.Attack}/{statusUp.Vitality}/{statusUp.Agility}/{statusUp.CriticalRatio}/{statusUp.CriticalAttack}";
 }

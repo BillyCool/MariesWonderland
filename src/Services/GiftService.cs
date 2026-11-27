@@ -51,7 +51,7 @@ public class GiftService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
                 continue;
             }
 
-            PossessionHelper.Apply(userDb, (PossessionType)gift.PossessionType, gift.PossessionId, gift.Count, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, (PossessionType)gift.PossessionType, gift.PossessionId, gift.Count, _masterDb, nowMs);
             gift.ReceivedDatetime = nowMs;
             response.ReceivedGiftUuid.Add(uuid);
         }
@@ -70,7 +70,7 @@ public class GiftService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 
-        List<EntitySUserGift> listed = [.. Listable(userDb, userId, nowMs)
+        List<EntitySUserGift> listed = [.. ListableGifts(userDb, userId, nowMs)
             .Where(g => MatchesKind(g, request.RewardKindType) && MatchesExpiration(g, (GiftExpirationFilterType)request.ExpirationType))];
         listed.Sort((a, b) =>
         {
@@ -112,7 +112,7 @@ public class GiftService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
     }
 
     /// <summary>The unclaimed gifts that can still be claimed: not received and not past their expiry date.</summary>
-    public static IEnumerable<EntitySUserGift> Listable(DarkUserMemoryDatabase userDb, long userId, long nowMs)
+    public static IEnumerable<EntitySUserGift> ListableGifts(DarkUserMemoryDatabase userDb, long userId, long nowMs)
         => userDb.EntitySUserGift.Where(g => g.UserId == userId && g.ReceivedDatetime == 0 && !IsExpired(g, nowMs));
 
     private static bool IsExpired(EntitySUserGift gift, long nowMs) => gift.ExpirationDatetime > 0 && gift.ExpirationDatetime <= nowMs;

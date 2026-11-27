@@ -54,7 +54,7 @@ public class PvpServiceTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
             UserId = userId, UserDeckCharacterUuid = "slot1", UserCostumeUuid = "costume", MainUserWeaponUuid = "weapon", Power = 3000,
         });
         userDb.EntityIUserDeck.Add(new EntityIUserDeck { UserId = userId, DeckType = DeckType.PVP, UserDeckNumber = 1, UserDeckCharacterUuid01 = "slot1", Power = 3000 });
-        _store.Set(userId, userDb);
+        _store.ReplaceUser(userId, userDb);
         return userDb;
     }
 
@@ -270,7 +270,7 @@ public class PvpServiceTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         await decks.SetPvpDefenseDeck(new SetPvpDefenseDeckRequest { UserDeckNumber = 9 }, ContextFor(Alice));
 
         Assert.Equal(2, alice.EntityIUserPvpDefenseDeck[0].UserDeckNumber);
-        Assert.Equal(7777, _store.Arena.Standing(SeasonId, Alice, NowMs)!.Defense.DeckPower);
+        Assert.Equal(7777, _store.Arena.FindStanding(SeasonId, Alice, NowMs)!.Defense.DeckPower);
     }
 
     [Fact]
@@ -290,7 +290,7 @@ public class PvpServiceTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
     public void Bots_FillTheLadder_AndRebuildTheSameDeck()
     {
         ArenaSeason season = new(SeasonId, NowMs, NowMs + 1);
-        List<ArenaEntry> bots = ArenaBots.Create(MasterDb, season);
+        List<ArenaEntry> bots = ArenaBots.CreateSeasonBots(MasterDb, season);
 
         Assert.Equal(1601, bots.Count);
         Assert.Equal((50_000, 18_000), (bots[0].Points, bots[^1].Points));
@@ -298,9 +298,9 @@ public class PvpServiceTests(MasterDatabaseFixture fixture) : ServiceTestBase(fi
         Assert.InRange(bots[^1].DefenseDeckPower, 13_000, 17_000);
         Assert.True(bots[0].DefenseDeckPower > bots[800].DefenseDeckPower && bots[800].DefenseDeckPower > bots[^1].DefenseDeckPower);
 
-        ArenaBotDeck deck = ArenaBots.Deck(MasterDb, bots[400].PlayerId, bots[400].BotSeed);
+        ArenaBotDeck deck = ArenaBots.BotDeck(MasterDb, bots[400].PlayerId, bots[400].BotSeed);
         Assert.Equal(bots[400].DefenseDeckPower, deck.Power);
         Assert.Equal(bots[400].DefenseCostumeIds, deck.Characters.Select(c => c.CostumeId));
-        Assert.Equal(3, deck.Characters.Select(c => MasterDb.EntityMCostume.Find(c.CostumeId)!.CharacterId).Distinct().Count());
+        Assert.Equal(3, deck.Characters.Select(c => MasterDb.EntityMCostume.FindByKey(c.CostumeId)!.CharacterId).Distinct().Count());
     }
 }

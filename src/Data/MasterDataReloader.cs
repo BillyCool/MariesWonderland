@@ -38,7 +38,7 @@ public sealed class MasterDataReloader(MasterDataHolder holder, string filePath,
                 }
                 while (changes.Reader.TryRead(out _));
 
-                Reload();
+                ReloadMasterData();
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -46,12 +46,12 @@ public sealed class MasterDataReloader(MasterDataHolder holder, string filePath,
         }
     }
 
-    private void Reload()
+    private void ReloadMasterData()
     {
         try
         {
             MasterDataSnapshot snapshot = MasterDataSnapshot.Load(filePath, baseVersion, stampFileTime: true);
-            holder.Replace(snapshot);
+            holder.ReplaceSnapshot(snapshot);
             logger.LogInformation("Master data reloaded; client version is now {Version}", snapshot.Version);
         }
         catch (Exception ex)

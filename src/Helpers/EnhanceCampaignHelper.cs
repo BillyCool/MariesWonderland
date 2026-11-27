@@ -58,15 +58,15 @@ public sealed class EnhanceCampaignHelper
     {
         // The series is on the memoir's group (m_parts_group), not the memoir itself.
         int seriesId = _masterDb.EntityMPartsGroup.FirstOrDefault(g => g.PartsGroupId == parts.PartsGroupId)?.PartsSeriesId ?? 0;
-        bool Matches(EntityMEnhanceCampaignTargetGroup t) => t.EnhanceCampaignTargetType switch
+        bool MatchesParts(EntityMEnhanceCampaignTargetGroup targetGroup) => targetGroup.EnhanceCampaignTargetType switch
         {
             EnhanceCampaignTargetType.PARTS_ALL => true,
-            EnhanceCampaignTargetType.PARTS_SERIES_ID => t.EnhanceCampaignTargetValue == seriesId,
-            EnhanceCampaignTargetType.PARTS_ID => t.EnhanceCampaignTargetValue == parts.PartsId,
+            EnhanceCampaignTargetType.PARTS_SERIES_ID => targetGroup.EnhanceCampaignTargetValue == seriesId,
+            EnhanceCampaignTargetType.PARTS_ID => targetGroup.EnhanceCampaignTargetValue == parts.PartsId,
             _ => false
         };
 
-        return RatePermil(ratePermil, userDb, nowMs, Matches);
+        return RatePermil(ratePermil, userDb, nowMs, MatchesParts);
     }
 
     private bool RollGreatSuccess(DarkUserMemoryDatabase userDb, long nowMs, Func<EntityMEnhanceCampaignTargetGroup, bool> matches)
@@ -78,7 +78,7 @@ public sealed class EnhanceCampaignHelper
     /// </summary>
     private int RatePermil(int basePermil, DarkUserMemoryDatabase userDb, long nowMs, Func<EntityMEnhanceCampaignTargetGroup, bool> matches)
     {
-        UserCampaignStatus status = UserCampaignStatus.Of(_masterDb, userDb);
+        UserCampaignStatus status = UserCampaignStatus.ForUser(_masterDb, userDb);
         int? best = null;
         foreach (EnhanceCampaignRow row in _campaigns)
         {
@@ -90,7 +90,7 @@ public sealed class EnhanceCampaignHelper
                 _ => null
             };
 
-            if (rate is null || !status.Covers(campaign.TargetUserStatusType, campaign.StartDatetime, campaign.EndDatetime, nowMs) || !row.Targets.Any(matches))
+            if (rate is null || !status.CoversCampaign(campaign.TargetUserStatusType, campaign.StartDatetime, campaign.EndDatetime, nowMs) || !row.Targets.Any(matches))
             {
                 continue;
             }
@@ -101,21 +101,21 @@ public sealed class EnhanceCampaignHelper
         return Math.Min(1000, best ?? basePermil);
     }
 
-    private static bool MatchesCostume(EntityMEnhanceCampaignTargetGroup t, EntityMCostume costume) => t.EnhanceCampaignTargetType switch
+    private static bool MatchesCostume(EntityMEnhanceCampaignTargetGroup targetGroup, EntityMCostume costume) => targetGroup.EnhanceCampaignTargetType switch
     {
         EnhanceCampaignTargetType.COSTUME_ALL => true,
-        EnhanceCampaignTargetType.COSTUME_CHARACTER_ID => t.EnhanceCampaignTargetValue == costume.CharacterId,
-        EnhanceCampaignTargetType.COSTUME_SKILLFUL_WEAPON_TYPE_ID => t.EnhanceCampaignTargetValue == (int)costume.SkillfulWeaponType,
-        EnhanceCampaignTargetType.COSTUME_ID => t.EnhanceCampaignTargetValue == costume.CostumeId,
+        EnhanceCampaignTargetType.COSTUME_CHARACTER_ID => targetGroup.EnhanceCampaignTargetValue == costume.CharacterId,
+        EnhanceCampaignTargetType.COSTUME_SKILLFUL_WEAPON_TYPE_ID => targetGroup.EnhanceCampaignTargetValue == (int)costume.SkillfulWeaponType,
+        EnhanceCampaignTargetType.COSTUME_ID => targetGroup.EnhanceCampaignTargetValue == costume.CostumeId,
         _ => false
     };
 
-    private static bool MatchesWeapon(EntityMEnhanceCampaignTargetGroup t, EntityMWeapon weapon) => t.EnhanceCampaignTargetType switch
+    private static bool MatchesWeapon(EntityMEnhanceCampaignTargetGroup targetGroup, EntityMWeapon weapon) => targetGroup.EnhanceCampaignTargetType switch
     {
         EnhanceCampaignTargetType.WEAPON_ALL => true,
-        EnhanceCampaignTargetType.WEAPON_TYPE_ID => t.EnhanceCampaignTargetValue == (int)weapon.WeaponType,
-        EnhanceCampaignTargetType.WEAPON_ATTRIBUTE_TYPE_ID => t.EnhanceCampaignTargetValue == (int)weapon.AttributeType,
-        EnhanceCampaignTargetType.WEAPON_ID => t.EnhanceCampaignTargetValue == weapon.WeaponId,
+        EnhanceCampaignTargetType.WEAPON_TYPE_ID => targetGroup.EnhanceCampaignTargetValue == (int)weapon.WeaponType,
+        EnhanceCampaignTargetType.WEAPON_ATTRIBUTE_TYPE_ID => targetGroup.EnhanceCampaignTargetValue == (int)weapon.AttributeType,
+        EnhanceCampaignTargetType.WEAPON_ID => targetGroup.EnhanceCampaignTargetValue == weapon.WeaponId,
         _ => false
     };
 

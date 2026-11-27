@@ -70,7 +70,7 @@ public static class LevelHelper
             return 0;
         }
 
-        int maxLevel = NumericalFunctionHelper.Evaluate(masterDb, rarity.MaxLevelNumericalFunctionId, costume.LimitBreakCount);
+        int maxLevel = NumericalFunctionHelper.EvaluateFunction(masterDb, rarity.MaxLevelNumericalFunctionId, costume.LimitBreakCount);
 
         int rebirthCount = userDb.EntityIUserCharacterRebirth.FirstOrDefault(r => r.CharacterId == costumeMaster.CharacterId)?.RebirthCount ?? 0;
         EntityMCharacterRebirth? rebirth = masterDb.EntityMCharacterRebirth.FirstOrDefault(r => r.CharacterId == costumeMaster.CharacterId);
@@ -90,7 +90,7 @@ public static class LevelHelper
     public static int WeaponBaseMaxLevel(DarkMasterMemoryDatabase masterDb, EntityMWeapon weaponMaster)
     {
         EntityMWeaponSpecificEnhance? enhance = WeaponHelper.ResolveEnhance(masterDb, weaponMaster);
-        return enhance == null ? 0 : NumericalFunctionHelper.Evaluate(masterDb, enhance.MaxLevelNumericalFunctionId, 0);
+        return enhance == null ? 0 : NumericalFunctionHelper.EvaluateFunction(masterDb, enhance.MaxLevelNumericalFunctionId, 0);
     }
 
     /// <summary>
@@ -105,7 +105,7 @@ public static class LevelHelper
             return 0;
         }
 
-        int maxLevel = NumericalFunctionHelper.Evaluate(masterDb, enhance.MaxLevelNumericalFunctionId, weapon.LimitBreakCount);
+        int maxLevel = NumericalFunctionHelper.EvaluateFunction(masterDb, enhance.MaxLevelNumericalFunctionId, weapon.LimitBreakCount);
         if (userDb.EntityIUserWeaponAwaken.Any(a => a.UserWeaponUuid == weapon.UserWeaponUuid))
         {
             maxLevel += masterDb.EntityMWeaponAwaken.FirstOrDefault(a => a.WeaponId == weapon.WeaponId)?.LevelLimitUp ?? 0;

@@ -51,7 +51,7 @@ public class RequestJournalInterceptor(ILogger<RequestJournalInterceptor> logger
         try
         {
             DateTimeOffset now = timeProvider.GetUtcNow();
-            string entry = Format(now, context.GetRequestId(), ShortMethod(context.Method), changes);
+            string entry = FormatEntry(now, context.GetRequestId(), ShortMethod(context.Method), changes);
             lock (WriteLock)
             {
                 System.IO.Directory.CreateDirectory(Directory);
@@ -67,7 +67,7 @@ public class RequestJournalInterceptor(ILogger<RequestJournalInterceptor> logger
     }
 
     /// <summary>One journal entry: a header line, then each changed table and its rows.</summary>
-    public static string Format(DateTimeOffset time, string requestId, string method, UserChanges changes)
+    public static string FormatEntry(DateTimeOffset time, string requestId, string method, UserChanges changes)
     {
         StringBuilder sb = new();
         sb.Append($"{time:yyyy-MM-dd HH:mm:ss.fff} #{requestId} {method} user {changes.UserId}\n");
@@ -91,11 +91,11 @@ public class RequestJournalInterceptor(ILogger<RequestJournalInterceptor> logger
                 JsonObject? newRow = newJson == null ? null : JsonNode.Parse(newJson)!.AsObject();
                 if (oldRow == null)
                 {
-                    sb.Append($"    + {Print(WithoutUserId(newRow!))}\n");
+                    sb.Append($"    + {PrintJson(WithoutUserId(newRow!))}\n");
                 }
                 else if (newRow == null)
                 {
-                    sb.Append($"    - {Print(WithoutUserId(oldRow))}\n");
+                    sb.Append($"    - {PrintJson(WithoutUserId(oldRow))}\n");
                 }
                 else
                 {
@@ -122,7 +122,7 @@ public class RequestJournalInterceptor(ILogger<RequestJournalInterceptor> logger
             JsonNode? newValue = newRow[name];
             if (name != "userId" && !JsonNode.DeepEquals(oldValue, newValue))
             {
-                fields.Add($"{name} {Print(oldValue)} → {Print(newValue)}");
+                fields.Add($"{name} {PrintJson(oldValue)} → {PrintJson(newValue)}");
             }
         }
 
@@ -132,7 +132,7 @@ public class RequestJournalInterceptor(ILogger<RequestJournalInterceptor> logger
             return changed;
         }
 
-        string key = string.Join(", ", keyNames.Select(k => $"{k}={Print(newRow[k])}"));
+        string key = string.Join(", ", keyNames.Select(k => $"{k}={PrintJson(newRow[k])}"));
         return $"{key}: {changed}";
     }
 
@@ -142,7 +142,7 @@ public class RequestJournalInterceptor(ILogger<RequestJournalInterceptor> logger
         return row;
     }
 
-    private static string Print(JsonNode? node) => node?.ToJsonString(PrintOptions) ?? "null";
+    private static string PrintJson(JsonNode? node) => node?.ToJsonString(PrintOptions) ?? "null";
 
     /// <summary>"/apb.api.costume.CostumeService/Enhance" → "CostumeService/Enhance".</summary>
     public static string ShortMethod(string method)

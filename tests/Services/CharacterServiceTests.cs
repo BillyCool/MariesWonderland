@@ -163,7 +163,7 @@ public class CharacterServiceTests
     private static CharacterServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new CharacterServiceImpl(
             masterDb,
             store,

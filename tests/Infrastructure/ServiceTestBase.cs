@@ -29,7 +29,7 @@ public abstract class ServiceTestBase
     protected static UserDataStore CreateStore(long userId, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(userId, userDb);
+        store.ReplaceUser(userId, userDb);
         return store;
     }
 

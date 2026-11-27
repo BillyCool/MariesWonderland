@@ -41,7 +41,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     /// Brings the user's missions up to date: restarts daily missions on a new game day, creates rows for missions
     /// that became available, re-reads state conditions and evaluates the "clear all dailies" missions.
     /// </summary>
-    public void Refresh(DarkUserMemoryDatabase userDb, long nowMs)
+    public void RefreshMissions(DarkUserMemoryDatabase userDb, long nowMs)
     {
         Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
         foreach (MissionDefinition mission in _catalog.All)
@@ -60,11 +60,11 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     /// Adds <paramref name="amount"/> to every available counter mission of <paramref name="conditionType"/> whose
     /// filter accepts the event, then settles any missions that cleared.
     /// </summary>
-    public void Record(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int amount, Func<MissionFilter?, bool> matches, long nowMs)
+    public void RecordProgress(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int amount, Func<MissionFilter?, bool> matches, long nowMs)
     {
         if (HistoryCounters.TryGetValue(conditionType, out GamePlayHistoryType historyType))
         {
-            PlayHistoryHelper.Add(userDb, historyType, amount);
+            PlayHistoryHelper.AddToCounter(userDb, historyType, amount);
         }
 
         Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
@@ -148,13 +148,13 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     {
         if (walkedMeters > 0)
         {
-            Record(userDb, MissionClearConditionType.TOWER_WALKED_DISTANCE, walkedMeters, nowMs);
-            PlayHistoryHelper.Add(userDb, GamePlayHistoryType.CAGE_WALKED_DISTANCE, walkedMeters);
+            RecordProgress(userDb, MissionClearConditionType.TOWER_WALKED_DISTANCE, walkedMeters, nowMs);
+            PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.CAGE_WALKED_DISTANCE, walkedMeters);
         }
 
         if (mamaTaps > 0)
         {
-            Record(userDb, MissionClearConditionType.MAMA_TAP_BY_COUNT, mamaTaps, nowMs);
+            RecordProgress(userDb, MissionClearConditionType.MAMA_TAP_BY_COUNT, mamaTaps, nowMs);
         }
     }
 
@@ -163,12 +163,12 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     {
         if (isRetired)
         {
-            Record(userDb, MissionClearConditionType.QUEST_BATTLE_RETIRED_COUNT, 1, nowMs);
+            RecordProgress(userDb, MissionClearConditionType.QUEST_BATTLE_RETIRED_COUNT, 1, nowMs);
         }
         else if (isAnnihilated)
         {
-            PlayHistoryHelper.Add(userDb, GamePlayHistoryType.PARTY_ELIMINATED, 1);
-            Record(userDb, MissionClearConditionType.QUEST_BATTLE_ANNIHILATED_COUNT, 1, nowMs);
+            PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.PARTY_ELIMINATED, 1);
+            RecordProgress(userDb, MissionClearConditionType.QUEST_BATTLE_ANNIHILATED_COUNT, 1, nowMs);
         }
     }
 
@@ -183,48 +183,48 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
         foreach (EntityIUserMission row in userDb.EntityIUserMission)
         {
             if (isNewDay && row.MissionProgressStatusType == MissionProgressStatusType.IN_PROGRESS && row.ProgressValue > 0
-                && _catalog.Find(row.MissionId)?.ConditionType == MissionClearConditionType.TITLE_TRANSITION_BY_COUNT)
+                && _catalog.FindMission(row.MissionId)?.ConditionType == MissionClearConditionType.TITLE_TRANSITION_BY_COUNT)
             {
                 row.ProgressValue = 0;
             }
         }
 
-        Record(userDb, MissionClearConditionType.TITLE_TRANSITION_BY_COUNT, 1, nowMs);
+        RecordProgress(userDb, MissionClearConditionType.TITLE_TRANSITION_BY_COUNT, 1, nowMs);
     }
 
     /// <summary>An unfiltered counter event: counts for missions without a filter (or with an empty one) only.</summary>
-    public void Record(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int amount, long nowMs)
-        => Record(userDb, conditionType, amount, filter => filter == null || filter.IsEmpty, nowMs);
+    public void RecordProgress(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int amount, long nowMs)
+        => RecordProgress(userDb, conditionType, amount, filter => filter == null || filter.IsEmpty, nowMs);
 
     /// <summary>An event on one weapon: counts for unfiltered missions and those naming the weapon.</summary>
     public void RecordWeapon(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int weaponId, int amount, long nowMs)
-        => Record(userDb, conditionType, amount, filter => filter == null || filter.MatchesWeapon(weaponId), nowMs);
+        => RecordProgress(userDb, conditionType, amount, filter => filter == null || filter.MatchesWeapon(weaponId), nowMs);
 
     /// <summary>An event on one costume: counts for unfiltered missions and those naming the costume.</summary>
     public void RecordCostume(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int costumeId, int amount, long nowMs)
-        => Record(userDb, conditionType, amount, filter => filter == null || filter.MatchesCostume(costumeId), nowMs);
+        => RecordProgress(userDb, conditionType, amount, filter => filter == null || filter.MatchesCostume(costumeId), nowMs);
 
     /// <summary>An event in one exploration: counts for unfiltered missions and those naming the exploration.</summary>
     public void RecordExplore(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int exploreId, int amount, long nowMs)
-        => Record(userDb, conditionType, amount, filter => filter == null || filter.MatchesExplore(exploreId), nowMs);
+        => RecordProgress(userDb, conditionType, amount, filter => filter == null || filter.MatchesExplore(exploreId), nowMs);
 
     /// <summary>Panels newly unlocked on one Mythic Slab board group: counts for unfiltered missions and those naming the group.</summary>
     public void RecordBoardPanels(DarkUserMemoryDatabase userDb, int characterBoardGroupId, int panels, long nowMs)
-        => Record(userDb, MissionClearConditionType.CHARACTER_BOARD_PANEL_RELEASE_BY_COUNT, panels, filter => filter == null || filter.MatchesBoardGroup(characterBoardGroupId), nowMs);
+        => RecordProgress(userDb, MissionClearConditionType.CHARACTER_BOARD_PANEL_RELEASE_BY_COUNT, panels, filter => filter == null || filter.MatchesBoardGroup(characterBoardGroupId), nowMs);
 
     /// <summary>Items drawn from a summon: counts for unfiltered missions and those naming this kind of summon.</summary>
     public void RecordGachaDraw(DarkUserMemoryDatabase userDb, GachaLabelType? labelType, IReadOnlyCollection<int> gachaIds, bool isDailyFreeDraw, int draws, long nowMs, int priceItemId = 0)
     {
         if (labelType == GachaLabelType.CHAPTER)
         {
-            PlayHistoryHelper.Add(userDb, GamePlayHistoryType.CHAPTER_SUMMONS_PERFORMED, draws);
+            PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.CHAPTER_SUMMONS_PERFORMED, draws);
         }
         else if (labelType == GachaLabelType.EVENT)
         {
-            PlayHistoryHelper.Add(userDb, GamePlayHistoryType.EVENT_SUMMONS_PERFORMED, draws);
+            PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.EVENT_SUMMONS_PERFORMED, draws);
         }
 
-        Record(userDb, MissionClearConditionType.GACHA_DRAW_BY_COUNT, draws, filter => filter == null || filter.MatchesGacha(labelType, gachaIds, isDailyFreeDraw, priceItemId), nowMs);
+        RecordProgress(userDb, MissionClearConditionType.GACHA_DRAW_BY_COUNT, draws, filter => filter == null || filter.MatchesGacha(labelType, gachaIds, isDailyFreeDraw, priceItemId), nowMs);
     }
 
     /// <summary>Items bought in one shop (each item counts, so 5 of one item is 5): counts for unfiltered missions and those naming the shop type.</summary>
@@ -232,19 +232,19 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     {
         if (shopType == ShopType.ITEM_SHOP)
         {
-            PlayHistoryHelper.Add(userDb, GamePlayHistoryType.ITEM_SHOP_PURCHASES, quantity);
+            PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.ITEM_SHOP_PURCHASES, quantity);
         }
         else if (shopType == ShopType.EXCHANGE_SHOP)
         {
-            PlayHistoryHelper.Add(userDb, GamePlayHistoryType.EXCHANGE_TRADES, quantity);
+            PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.EXCHANGE_TRADES, quantity);
         }
 
-        Record(userDb, MissionClearConditionType.SHOP_BUY_BY_COUNT, quantity, filter => filter == null || filter.MatchesShop(shopType), nowMs);
+        RecordProgress(userDb, MissionClearConditionType.SHOP_BUY_BY_COUNT, quantity, filter => filter == null || filter.MatchesShop(shopType), nowMs);
     }
 
     /// <summary>A profile comment was set: counts for missions asking for any comment or for this exact one.</summary>
     public void RecordProfileMessage(DarkUserMemoryDatabase userDb, string message, long nowMs)
-        => Record(userDb, MissionClearConditionType.USER_MESSAGE_MATCH_WORD, 1, filter => filter == null || filter.MatchesMessage(message), nowMs);
+        => RecordProgress(userDb, MissionClearConditionType.USER_MESSAGE_MATCH_WORD, 1, filter => filter == null || filter.MatchesMessage(message), nowMs);
 
     /// <summary>
     /// Counts <paramref name="times"/> clears of a quest for the quest-clear missions it matches. A skipped clear
@@ -253,10 +253,10 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     public void RecordQuestClear(DarkUserMemoryDatabase userDb, MissionQuestEvent quest, int times, bool isSkipped, long nowMs)
     {
         List<TutorialType> playedTutorials = [.. userDb.EntityIUserTutorialProgress.Select(t => t.TutorialType)];
-        Record(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, times, filter => filter == null || filter.MatchesQuest(quest, playedTutorials), nowMs);
+        RecordProgress(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT, times, filter => filter == null || filter.MatchesQuest(quest, playedTutorials), nowMs);
         if (!isSkipped)
         {
-            Record(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT_WITHOUT_SKIP, times, filter => filter == null || filter.MatchesQuest(quest, playedTutorials), nowMs);
+            RecordProgress(userDb, MissionClearConditionType.QUEST_CLEAR_BY_COUNT_WITHOUT_SKIP, times, filter => filter == null || filter.MatchesQuest(quest, playedTutorials), nowMs);
         }
     }
 
@@ -294,7 +294,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
         foreach (int missionId in missionIds.Distinct())
         {
             EntityIUserMission? row = userDb.EntityIUserMission.FirstOrDefault(r => r.MissionId == missionId);
-            MissionDefinition? mission = _catalog.Find(missionId);
+            MissionDefinition? mission = _catalog.FindMission(missionId);
             if (row == null || mission == null || row.MissionProgressStatusType != MissionProgressStatusType.CLEAR)
             {
                 continue;
@@ -310,7 +310,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
                     continue;
                 }
 
-                GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
+                GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs);
                 received.Add(grant);
             }
 
@@ -364,7 +364,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
         long dayStart = GameDayHelper.StartOfDay(nowMs);
         foreach (EntityIUserMission row in rows.Values)
         {
-            MissionDefinition? mission = _catalog.Find(row.MissionId);
+            MissionDefinition? mission = _catalog.FindMission(row.MissionId);
             if (mission is { IsDaily: true } && row.StartDatetime < dayStart && mission.IsInTerm(nowMs))
             {
                 row.StartDatetime = nowMs;
@@ -398,7 +398,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
 
         row.MissionProgressStatusType = MissionProgressStatusType.CLEAR;
         row.ClearDatetime = nowMs;
-        PlayHistoryHelper.Add(userDb, GamePlayHistoryType.MISSIONS_COMPLETED, 1);
+        PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.MISSIONS_COMPLETED, 1);
 
         foreach (MissionDefinition counter in _catalog.ByConditionType(MissionClearConditionType.MISSION_CLEAR_BY_COUNT))
         {
@@ -422,7 +422,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     {
         foreach (EntityIUserMission row in rows.Values.ToList())
         {
-            MissionDefinition? mission = _catalog.Find(row.MissionId);
+            MissionDefinition? mission = _catalog.FindMission(row.MissionId);
             if (mission == null || mission.IsFilterUnmapped || IsReceived(row) || !mission.IsInTerm(nowMs))
             {
                 continue;
@@ -473,7 +473,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
             MissionClearConditionType.SET_FAVORITE_CHARACTER => userDb.EntityIUserProfile.Any(p => p.FavoriteCostumeId != 0) ? 1 : 0,
             // Hidden stories collected: the report important items owned (report sequences grant them).
             MissionClearConditionType.REPORT_COUNT => userDb.EntityIUserImportantItem
-                .Count(i => _masterDb.EntityMImportantItem.Find(i.ImportantItemId)?.ReportId > 0),
+                .Count(i => _masterDb.EntityMImportantItem.FindByKey(i.ImportantItemId)?.ReportId > 0),
             MissionClearConditionType.LIBRARY_ELEMENT_COUNT => LibraryElementCount(userDb),
             MissionClearConditionType.COSTUME_ABILITY_MAX_LEVEL => userDb.EntityIUserCostume.Select(CostumeAbilityMaxLevel).DefaultIfEmpty(0).Max(),
             _ => null
@@ -501,7 +501,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     /// <summary>A costume's highest ability level: each ability slot levels up with the costume's limit breaks.</summary>
     private int CostumeAbilityMaxLevel(EntityIUserCostume userCostume)
     {
-        int abilityGroupId = _masterDb.EntityMCostume.Find(userCostume.CostumeId)?.CostumeAbilityGroupId ?? 0;
+        int abilityGroupId = _masterDb.EntityMCostume.FindByKey(userCostume.CostumeId)?.CostumeAbilityGroupId ?? 0;
         HashSet<int> levelGroupIds = [.. _masterDb.EntityMCostumeAbilityGroup
             .Where(g => g.CostumeAbilityGroupId == abilityGroupId)
             .Select(g => g.CostumeAbilityLevelGroupId)];

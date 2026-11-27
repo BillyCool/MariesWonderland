@@ -24,7 +24,7 @@ public sealed class GeneralPool
     public GeneralPoolRules Current => _rules;
 
     /// <summary>Replaces the rules.</summary>
-    public void Apply(IEnumerable<int> offCostumes, IEnumerable<int> offWeapons, DateTimeOffset? refreshFrom, int refreshEveryMonths)
+    public void ReplaceRules(IEnumerable<int> offCostumes, IEnumerable<int> offWeapons, DateTimeOffset? refreshFrom, int refreshEveryMonths)
         => _rules = new GeneralPoolRules(offCostumes.ToHashSet(), offWeapons.ToHashSet(), refreshFrom, refreshEveryMonths, _rules.Version + 1);
 }
 

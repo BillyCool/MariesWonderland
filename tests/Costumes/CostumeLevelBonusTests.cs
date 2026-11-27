@@ -31,10 +31,10 @@ public class CostumeLevelBonusTests
         DarkMasterMemoryDatabase masterDb = Master();
         DarkUserMemoryDatabase userDb = new() { UserId = 1 };
 
-        CostumeLevelBonusHelper.Release(masterDb, userDb, CostumeA, 1, confirmed: true);
-        CostumeLevelBonusHelper.Release(masterDb, userDb, CostumeA, 52);
-        CostumeLevelBonusHelper.Release(masterDb, userDb, CostumeA, 54);
-        CostumeLevelBonusHelper.Release(masterDb, userDb, CostumeB, 60);
+        CostumeLevelBonusHelper.ReleaseReachedTiers(masterDb, userDb, CostumeA, 1, confirmed: true);
+        CostumeLevelBonusHelper.ReleaseReachedTiers(masterDb, userDb, CostumeA, 52);
+        CostumeLevelBonusHelper.ReleaseReachedTiers(masterDb, userDb, CostumeA, 54);
+        CostumeLevelBonusHelper.ReleaseReachedTiers(masterDb, userDb, CostumeB, 60);
 
         EntityIUserCharacterCostumeLevelBonus add = Assert.Single(userDb.EntityIUserCharacterCostumeLevelBonus, r => r.StatusCalculationType == StatusCalculationType.ADD);
         Assert.Equal((1400, 40, 80), (add.Hp, add.Attack, add.Vitality));
@@ -51,9 +51,9 @@ public class CostumeLevelBonusTests
     {
         DarkMasterMemoryDatabase masterDb = Master();
         DarkUserMemoryDatabase userDb = new() { UserId = 1 };
-        CostumeLevelBonusHelper.Release(masterDb, userDb, CostumeA, 55);
+        CostumeLevelBonusHelper.ReleaseReachedTiers(masterDb, userDb, CostumeA, 55);
 
-        CostumeLevelBonusHelper.Confirm(userDb, CostumeA, 90);
+        CostumeLevelBonusHelper.ConfirmSeenTiers(userDb, CostumeA, 90);
 
         Assert.Equal(55, Assert.Single(userDb.EntityIUserCostumeLevelBonusReleaseStatus).ConfirmedBonusLevel);
     }

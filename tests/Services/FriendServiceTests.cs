@@ -39,7 +39,7 @@ public class FriendServiceTests(MasterDatabaseFixture fixture) : ServiceTestBase
         userDb.EntityIUserStatus.Add(new EntityIUserStatus { UserId = userId, Level = level, StaminaMilliValue = 10_000, StaminaUpdateDatetime = NowMs });
         userDb.EntityIUserLogin.Add(new EntityIUserLogin { UserId = userId, LastLoginDatetime = lastLoginMs ?? NowMs });
         userDb.EntityIUserDeckTypeNote.Add(new EntityIUserDeckTypeNote { UserId = userId, DeckType = Models.Type.DeckType.QUEST, MaxDeckPower = 1234 });
-        _store.Set(userId, userDb);
+        _store.ReplaceUser(userId, userDb);
         return userDb;
     }
 

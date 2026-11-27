@@ -25,9 +25,9 @@ public sealed class GeneralPoolEntry
 }
 
 /// <summary>
-/// The general pool in the database. The seed (<c>Data/Custom/GeneralPoolSeed.json</c>) is fixed: <see cref="Seed"/>
+/// The general pool in the database. The seed (<c>Data/Custom/GeneralPoolSeed.json</c>) is fixed: <see cref="SeedFromFile"/>
 /// inserts the seeded rows that are missing and never changes a row, so whatever an administrator set stays. Whether an
-/// item differs from its default is worked out against the seed (<see cref="IsCustomized"/>); <see cref="Reset"/> puts
+/// item differs from its default is worked out against the seed (<see cref="IsCustomized"/>); <see cref="ResetToSeed"/> puts
 /// items back to the seed. Every change reloads the live <see cref="GeneralPool"/>.
 /// </summary>
 public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralPool pool, ILogger<GeneralPoolStore> logger)
@@ -54,7 +54,7 @@ public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralP
     public GeneralPool Pool => pool;
 
     /// <summary>Reads the seed, inserts its missing rows and reloads the live pool. A missing file seeds nothing.</summary>
-    public void Seed(string path)
+    public void SeedFromFile(string path)
     {
         lock (_lock)
         {
@@ -71,19 +71,19 @@ public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralP
 
             db.SaveChanges();
             logger.LogInformation("General pool seed {Path}: {Added} rows added", path, added);
-            Reload();
+            ReloadFromDatabase();
         }
     }
 
     /// <summary>Reads the table and the refresh settings and replaces the live pool's rules.</summary>
-    public void Reload()
+    public void ReloadFromDatabase()
     {
         lock (_lock)
         {
             using UserDbContext db = createContext();
             List<GeneralPoolEntry> off = [.. db.GeneralPoolEntries.Where(e => !e.InPool)];
             (DateTimeOffset? from, int months) = ReadRefresh(db);
-            pool.Apply(
+            pool.ReplaceRules(
                 off.Where(e => e.PossessionType == (int)PossessionType.COSTUME).Select(e => e.PossessionId),
                 off.Where(e => e.PossessionType == (int)PossessionType.WEAPON).Select(e => e.PossessionId),
                 from,
@@ -92,7 +92,7 @@ public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralP
     }
 
     /// <summary>Every row, for the admin screen.</summary>
-    public List<GeneralPoolEntry> Entries()
+    public List<GeneralPoolEntry> ListEntries()
     {
         using UserDbContext db = createContext();
         return [.. db.GeneralPoolEntries.OrderBy(e => e.PossessionType).ThenBy(e => e.PossessionId)];
@@ -116,7 +116,7 @@ public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralP
     }
 
     /// <summary>Switches one costume or weapon in or out of the pool. A row back at the default of an unseeded item is deleted.</summary>
-    public void Set(PossessionType type, int id, bool inPool, string? note = null)
+    public void SetInPool(PossessionType type, int id, bool inPool, string? note = null)
     {
         lock (_lock)
         {
@@ -137,12 +137,12 @@ public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralP
             }
 
             db.SaveChanges();
-            Reload();
+            ReloadFromDatabase();
         }
     }
 
     /// <summary>Puts one item back to the seed, or every item when <paramref name="type"/> is null (the seed file is read again).</summary>
-    public void Reset(PossessionType? type = null, int id = 0)
+    public void ResetToSeed(PossessionType? type = null, int id = 0)
     {
         lock (_lock)
         {
@@ -156,7 +156,7 @@ public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralP
             }
 
             db.SaveChanges();
-            Reload();
+            ReloadFromDatabase();
         }
     }
 
@@ -166,14 +166,14 @@ public sealed class GeneralPoolStore(Func<UserDbContext> createContext, GeneralP
         lock (_lock)
         {
             using UserDbContext db = createContext();
-            Upsert(db, RefreshMonthsKey, Math.Max(0, months).ToString(CultureInfo.InvariantCulture));
-            Upsert(db, RefreshFromKey, from.ToString("o", CultureInfo.InvariantCulture));
+            UpsertSetting(db, RefreshMonthsKey, Math.Max(0, months).ToString(CultureInfo.InvariantCulture));
+            UpsertSetting(db, RefreshFromKey, from.ToString("o", CultureInfo.InvariantCulture));
             db.SaveChanges();
-            Reload();
+            ReloadFromDatabase();
         }
     }
 
-    private static void Upsert(UserDbContext db, string key, string value)
+    private static void UpsertSetting(UserDbContext db, string key, string value)
     {
         ServerSetting? row = db.ServerSettings.AsTracking().FirstOrDefault(s => s.Key == key);
         if (row == null)

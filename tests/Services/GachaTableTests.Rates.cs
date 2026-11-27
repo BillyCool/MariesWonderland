@@ -29,7 +29,7 @@ public partial class GachaTableTests
     [InlineData(0.999, RarityType.RARE, TierKind.WEAPON)]
     public void Standard_RollsTheRegularOdds(double unit, RarityType rarity, TierKind kind)
     {
-        RateTier tier = GachaTable.Standard.Roll(unit);
+        RateTier tier = GachaTable.Standard.RollTier(unit);
 
         Assert.Equal((rarity, kind), (tier.Rarity, tier.Kind));
     }
@@ -44,7 +44,7 @@ public partial class GachaTableTests
     public void Standard_LastSlot_GivesTheFreedOddsToTheThreeStarTiers(double unit, RarityType rarity, TierKind kind)
     {
         // The real banners' last slot: 4-star stays 2% + 3%, 3-star becomes 31.67% costumes and 63.33% weapons.
-        RateTier tier = GachaTable.Standard.Roll(unit, RarityType.S_RARE);
+        RateTier tier = GachaTable.Standard.RollTier(unit, RarityType.S_RARE);
 
         Assert.Equal((rarity, kind), (tier.Rarity, tier.Kind));
     }
@@ -55,10 +55,10 @@ public partial class GachaTableTests
     [InlineData(0.999)]
     public void LastSlotHeldToAKind_AlwaysGivesThatKindAtTheMinimumRarityOrHigher(double unit)
     {
-        GachaTable table = GachaSeed.Parse("""{ "profiles": { "sure": { "tiers": [ { "rarity": "SS_RARE", "kind": "COSTUME", "weight": 2 }, { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 3 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 95 } ] } }, "banners": [ { "gachaId": 7, "profile": "sure", "guarantee": { "rarity": "SS_RARE", "kind": "COSTUME" } } ] }""");
+        GachaTable table = GachaSeed.ParseSeedJson("""{ "profiles": { "sure": { "tiers": [ { "rarity": "SS_RARE", "kind": "COSTUME", "weight": 2 }, { "rarity": "SS_RARE", "kind": "WEAPON", "weight": 3 }, { "rarity": "RARE", "kind": "WEAPON", "weight": 95 } ] } }, "banners": [ { "gachaId": 7, "profile": "sure", "guarantee": { "rarity": "SS_RARE", "kind": "COSTUME" } } ] }""");
 
-        RateProfile profile = table.Find(7)!.Profile;
-        RateTier tier = profile.Roll(unit, RarityType.SS_RARE, table.Find(7)!.Guarantee.Kind);
+        RateProfile profile = table.FindSetup(7)!.Profile;
+        RateTier tier = profile.RollTier(unit, RarityType.SS_RARE, table.FindSetup(7)!.Guarantee.Kind);
 
         Assert.Equal((RarityType.SS_RARE, TierKind.COSTUME), (tier.Rarity, tier.Kind));
     }
@@ -71,9 +71,9 @@ public partial class GachaTableTests
         AddWeapon(masterDb, 203, RarityType.SS_RARE, termId: 1);
         AddCostume(masterDb, 701, 801, shopItemId: 1);
         AddCostume(masterDb, 711, 811, shopItemId: 2, RarityType.S_RARE);
-        GachaCatalog catalog = GachaTestKit.Catalogs(masterDb, new GachaTable([new BannerSetup { GachaId = PremiumBannerId, Featured = [new(PossessionType.COSTUME, 701, 0.5)] }])).Get(masterDb, BoxSummonTable.Empty);
+        GachaCatalog catalog = GachaTestKit.CreateCatalogs(masterDb, new GachaTable([new BannerSetup { GachaId = PremiumBannerId, Featured = [new(PossessionType.COSTUME, 701, 0.5)] }])).GetCatalog(masterDb, BoxSummonTable.Empty);
 
-        (List<GachaCatalog.TierRate> tiers, List<GachaCatalog.ItemRate> rates) = catalog.Rates(PremiumBannerId);
+        (List<GachaCatalog.TierRate> tiers, List<GachaCatalog.ItemRate> rates) = catalog.BannerRates(PremiumBannerId);
 
         Assert.Equal(1.0, rates.Sum(r => r.PerSummon), 9);
         Assert.Equal(1.0, rates.Sum(r => r.LastSlot), 9);

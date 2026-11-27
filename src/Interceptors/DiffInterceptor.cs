@@ -44,7 +44,7 @@ public class DiffInterceptor(UserDataStore store, ILogger<DiffInterceptor> logge
 
         // A user the handler creates counts as all new.
         bool wasLoaded = store.TryGet(userId, out DarkUserMemoryDatabase? beforeDb);
-        Dictionary<string, TableSnapshot> before = wasLoaded ? UserDataDiffBuilder.Snapshot(beforeDb!) : [];
+        Dictionary<string, TableSnapshot> before = wasLoaded ? UserDataDiffBuilder.SnapshotTables(beforeDb!) : [];
 
         TResponse response;
         try
@@ -64,7 +64,7 @@ public class DiffInterceptor(UserDataStore store, ILogger<DiffInterceptor> logge
             return response;
         }
 
-        Dictionary<string, TableSnapshot> after = UserDataDiffBuilder.Snapshot(userDb);
+        Dictionary<string, TableSnapshot> after = UserDataDiffBuilder.SnapshotTables(userDb);
 
         try
         {
@@ -105,13 +105,13 @@ public class DiffInterceptor(UserDataStore store, ILogger<DiffInterceptor> logge
         {
             if (!wasLoaded)
             {
-                store.Forget(userId);
+                store.ForgetUser(userId);
                 return;
             }
 
             if (store.TryGet(userId, out DarkUserMemoryDatabase userDb))
             {
-                int restored = UserDataDiffBuilder.Restore(userDb, before);
+                int restored = UserDataDiffBuilder.RestoreTables(userDb, before);
                 if (restored > 0)
                 {
                     logger.LogInformation("Undid {Count} changed table(s) of user {UserId} after a failed call", restored, userId);
@@ -122,7 +122,7 @@ public class DiffInterceptor(UserDataStore store, ILogger<DiffInterceptor> logge
         {
             // Last resort: drop the user so nothing half-changed is served or saved.
             logger.LogError(ex, "Undoing a failed call for user {UserId} failed; dropping them from memory", userId);
-            store.Forget(userId);
+            store.ForgetUser(userId);
         }
     }
 }

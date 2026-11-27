@@ -25,20 +25,20 @@ public class UserDataDiffBuilderTests
     public void Delta_Unchanged_IsEmpty()
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a", "b");
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
-        Assert.Empty(UserDataDiffBuilder.Delta(before, db));
+        Assert.Empty(UserDataDiffBuilder.ClientDelta(before, db));
     }
 
     [Fact]
     public void Delta_RowRemoved_ReportsOnlyKeyFieldsOfDeletedRow()
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a", "b");
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
         db.EntityIUserWeapon.RemoveAll(w => w.UserWeaponUuid == "a");
 
-        DiffData diff = UserDataDiffBuilder.Delta(before, db)["IUserWeapon"];
+        DiffData diff = UserDataDiffBuilder.ClientDelta(before, db)["IUserWeapon"];
         JsonElement deleted = Assert.Single(ParseRows(diff.DeleteKeysJson));
         Assert.Equal(["userId", "userWeaponUuid"], deleted.EnumerateObject().Select(p => p.Name));
         Assert.Equal("a", deleted.GetProperty("userWeaponUuid").GetString());
@@ -49,11 +49,11 @@ public class UserDataDiffBuilderTests
     public void Delta_LastRowRemoved_ReportsDeleteForEmptiedTable()
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a");
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
         db.EntityIUserWeapon.Clear();
 
-        DiffData diff = UserDataDiffBuilder.Delta(before, db)["IUserWeapon"];
+        DiffData diff = UserDataDiffBuilder.ClientDelta(before, db)["IUserWeapon"];
         Assert.Single(ParseRows(diff.DeleteKeysJson));
         Assert.Equal("[]", diff.UpdateRecordsJson);
     }
@@ -62,12 +62,12 @@ public class UserDataDiffBuilderTests
     public void Delta_RowUpdatedOrAdded_SendsOnlyThoseRows()
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a", "b", "c");
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
         db.EntityIUserWeapon[0].Level = 5;
         db.EntityIUserWeapon.Add(new EntityIUserWeapon { UserId = UserId, UserWeaponUuid = "d", WeaponId = 200 });
 
-        DiffData diff = UserDataDiffBuilder.Delta(before, db)["IUserWeapon"];
+        DiffData diff = UserDataDiffBuilder.ClientDelta(before, db)["IUserWeapon"];
         Assert.Equal(["a", "d"], ParseRows(diff.UpdateRecordsJson).Select(row => row.GetProperty("userWeaponUuid").GetString()));
         Assert.Equal(5, ParseRows(diff.UpdateRecordsJson)[0].GetProperty("level").GetInt32());
         Assert.Equal("[]", diff.DeleteKeysJson);
@@ -77,22 +77,22 @@ public class UserDataDiffBuilderTests
     public void Delta_RowRemoved_DoesNotResendRemainingRows()
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a", "b");
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
         db.EntityIUserWeapon.RemoveAll(w => w.UserWeaponUuid == "a");
 
-        Assert.Equal("[]", UserDataDiffBuilder.Delta(before, db)["IUserWeapon"].UpdateRecordsJson);
+        Assert.Equal("[]", UserDataDiffBuilder.ClientDelta(before, db)["IUserWeapon"].UpdateRecordsJson);
     }
 
     [Fact]
     public void Delta_RowsOnlyReordered_IsEmpty()
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a", "b");
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
         db.EntityIUserWeapon.Reverse();
 
-        Assert.Empty(UserDataDiffBuilder.Delta(before, db));
+        Assert.Empty(UserDataDiffBuilder.ClientDelta(before, db));
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class UserDataDiffBuilderTests
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a", "b");
         db.EntityIUserStatus.Add(new EntityIUserStatus { UserId = UserId, Level = 1 });
 
-        Dictionary<string, DiffData> diff = UserDataDiffBuilder.Delta([], db);
+        Dictionary<string, DiffData> diff = UserDataDiffBuilder.ClientDelta([], db);
 
         Assert.Equal(2, ParseRows(diff["IUserWeapon"].UpdateRecordsJson).Count);
         Assert.Single(ParseRows(diff["IUserStatus"].UpdateRecordsJson));
@@ -112,12 +112,12 @@ public class UserDataDiffBuilderTests
     public void Delta_RowReplacedUnderSameKey_IsUpdateNotDelete()
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a");
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
         db.EntityIUserWeapon.Clear();
         db.EntityIUserWeapon.Add(new EntityIUserWeapon { UserId = UserId, UserWeaponUuid = "a", WeaponId = 100, Level = 9 });
 
-        DiffData diff = UserDataDiffBuilder.Delta(before, db)["IUserWeapon"];
+        DiffData diff = UserDataDiffBuilder.ClientDelta(before, db)["IUserWeapon"];
         Assert.Equal("[]", diff.DeleteKeysJson);
         Assert.Equal(9, Assert.Single(ParseRows(diff.UpdateRecordsJson)).GetProperty("level").GetInt32());
     }
@@ -127,10 +127,10 @@ public class UserDataDiffBuilderTests
     {
         DarkUserMemoryDatabase db = CreateDbWithWeapons("a");
         db.EntityIUserStatus.Add(new EntityIUserStatus { UserId = UserId, Level = 1 });
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
 
         db.EntityIUserStatus[0].Level = 2;
 
-        Assert.Equal(["IUserStatus"], UserDataDiffBuilder.Delta(before, db).Keys);
+        Assert.Equal(["IUserStatus"], UserDataDiffBuilder.ClientDelta(before, db).Keys);
     }
 }

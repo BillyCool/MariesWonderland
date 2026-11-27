@@ -8,7 +8,7 @@ namespace MariesWonderland.Helpers;
 public static class GiftBoxHelper
 {
     /// <summary>Adds an unclaimed gift that expires after the usual period. <paramref name="descriptionGiftTextId"/> is the gift text (<c>m_gift_text</c>) shown under it; <paramref name="giftUuid"/> a fixed id for gifts that must not repeat (a random one by default).</summary>
-    public static void Add(DarkUserMemoryDatabase userDb, PossessionType possessionType, int possessionId, int count, long nowMs, int descriptionGiftTextId = 0, string? giftUuid = null)
+    public static void AddGift(DarkUserMemoryDatabase userDb, PossessionType possessionType, int possessionId, int count, long nowMs, int descriptionGiftTextId = 0, string? giftUuid = null)
     {
         userDb.EntitySUserGift.Add(new EntitySUserGift
         {

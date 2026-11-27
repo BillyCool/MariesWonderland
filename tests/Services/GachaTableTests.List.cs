@@ -114,19 +114,19 @@ public partial class GachaTableTests
         ]);
         DarkUserMemoryDatabase userDb = new() { UserId = UserId };
         GachaServiceImpl service = CreateService(masterDb, userDb, new DevModeOptions { AllBanners = true }, gachas);
-        async Task<List<int>> Listed() => [.. (await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId))).Gacha.Select(g => g.GachaId)];
+        async Task<List<int>> ListedGachaIds() => [.. (await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId))).Gacha.Select(g => g.GachaId)];
 
         // No ticket: the ticket-only banner isn't listed.
-        Assert.Equal([daily, plain], await Listed());
+        Assert.Equal([daily, plain], await ListedGachaIds());
 
         // The daily used up: it drops below the banner that can still be drawn.
         await service.Draw(new DrawRequest { GachaId = daily, GachaPricePhaseId = daily * 10 + 1 }, FakeServerCallContext.For(UserId));
-        Assert.Equal([plain, daily], await Listed());
+        Assert.Equal([plain, daily], await ListedGachaIds());
 
         // A ticket brings the ticket-only banner back, ahead of the one on cooldown; with the ticket used up it goes again.
         userDb.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = UserId, ConsumableItemId = 9100, Count = 1 });
-        Assert.Equal([plain, ticketOnly, daily], await Listed());
+        Assert.Equal([plain, ticketOnly, daily], await ListedGachaIds());
         userDb.EntityIUserConsumableItem.Single(c => c.ConsumableItemId == 9100).Count = 0;
-        Assert.Equal([plain, daily], await Listed());
+        Assert.Equal([plain, daily], await ListedGachaIds());
     }
 }

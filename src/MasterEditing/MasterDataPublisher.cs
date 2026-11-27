@@ -42,7 +42,7 @@ public sealed class MasterDataPublisher(
         if (accounts.GetSetting(StampedSettingKey) == "true" && !holder.Current.Version.Contains('_') && File.Exists(FilePath))
         {
             string version = $"{BaseVersion}_{new DateTimeOffset(File.GetLastWriteTimeUtc(FilePath)).ToUnixTimeMilliseconds()}";
-            holder.Replace(holder.Current.WithVersion(version));
+            holder.ReplaceSnapshot(holder.Current.WithVersion(version));
             logger.LogInformation("Master data was edited in the admin tool; advertising version {Version}", version);
         }
     }
@@ -57,16 +57,16 @@ public sealed class MasterDataPublisher(
                 throw new InvalidOperationException("The live master data changed after this draft was started. Discard the draft and make the edits again.");
             }
 
-            IReadOnlyList<MasterRowChange> changes = draft.Changes();
-            IReadOnlyDictionary<MasterTable, IList> tables = draft.Snapshot();
+            IReadOnlyList<MasterRowChange> changes = draft.RowChanges();
+            IReadOnlyDictionary<MasterTable, IList> tables = draft.TablesToPublish();
             if (tables.Count == 0)
             {
                 throw new InvalidOperationException("Nothing to publish.");
             }
 
             MasterDataFile file = MasterDataFile.Read(FilePath);
-            Dictionary<string, byte[]> replaced = tables.ToDictionary(t => t.Key.FileName, t => MasterDataFile.Serialize(t.Key, t.Value));
-            byte[] bytes = file.Write(replaced);
+            Dictionary<string, byte[]> replaced = tables.ToDictionary(t => t.Key.FileName, t => MasterDataFile.SerializeRows(t.Key, t.Value));
+            byte[] bytes = file.WriteWithReplacedTables(replaced);
 
             // Check the new file loads before it replaces the served one.
             string temp = FilePath + ".publishing";
@@ -83,7 +83,7 @@ public sealed class MasterDataPublisher(
             File.Move(temp, FilePath, overwrite: true);
 
             MasterDataSnapshot snapshot = MasterDataSnapshot.Load(FilePath, BaseVersion, stampFileTime: true);
-            holder.Replace(snapshot);
+            holder.ReplaceSnapshot(snapshot);
             accounts.SetSetting(StampedSettingKey, "true");
             WriteMirror(tables);
 
@@ -100,15 +100,15 @@ public sealed class MasterDataPublisher(
                 db.SaveChanges();
             }
 
-            accounts.Audit(admin, "master.publish", string.Join(", ", tables.Keys.Select(t => t.FileName)), $"{changes.Count} row changes, version {snapshot.Version}: {summary}");
+            accounts.WriteAuditEntry(admin, "master.publish", string.Join(", ", tables.Keys.Select(t => t.FileName)), $"{changes.Count} row changes, version {snapshot.Version}: {summary}");
             logger.LogInformation("Master data published by {Admin}: {Count} row changes in {Tables}; version {Version}",
                 admin, changes.Count, string.Join(", ", tables.Keys.Select(t => t.FileName)), snapshot.Version);
-            draft.Discard();
+            draft.DiscardAllEdits();
             return snapshot.Version;
         }
     }
 
-    public IReadOnlyList<MasterDataEdit> History(int count = 100)
+    public IReadOnlyList<MasterDataEdit> RecentEdits(int count = 100)
     {
         using UserDbContext db = createContext();
         return [.. db.MasterDataEdits.AsNoTracking().OrderByDescending(e => e.Id).Take(count)];

@@ -59,18 +59,18 @@ else
     protected override void OnInitialized()
     {
         MasterDraft.Changed += OnDraftChanged;
-        _changes = MasterDraft.Changes();
+        _changes = MasterDraft.RowChanges();
     }
 
     private void OnDraftChanged() => InvokeAsync(() =>
     {
-        _changes = MasterDraft.Changes();
+        _changes = MasterDraft.RowChanges();
         StateHasChanged();
     });
 
     private async Task Publish()
     {
-        if (!await Confirm("Publish", $"Publish {_changes.Count} {(_changes.Count == 1 ? "change" : "changes")} to every player now?", "Publish"))
+        if (!await ConfirmWithDialog("Publish", $"Publish {_changes.Count} {(_changes.Count == 1 ? "change" : "changes")} to every player now?", "Publish"))
         {
             return;
         }
@@ -91,19 +91,19 @@ else
         finally
         {
             _publishing = false;
-            _changes = MasterDraft.Changes();
+            _changes = MasterDraft.RowChanges();
         }
     }
 
     private async Task Discard()
     {
-        if (await Confirm("Discard", "Throw away every unpublished edit?", "Discard"))
+        if (await ConfirmWithDialog("Discard", "Throw away every unpublished edit?", "Discard"))
         {
-            MasterDraft.Discard();
+            MasterDraft.DiscardAllEdits();
         }
     }
 
-    private void Revert(string table) => MasterDraft.Revert(MasterTables.Find(table)!);
+    private void Revert(string table) => MasterDraft.RevertTable(MasterTables.FindByName(table)!);
 
     public void Dispose() => MasterDraft.Changed -= OnDraftChanged;
 }

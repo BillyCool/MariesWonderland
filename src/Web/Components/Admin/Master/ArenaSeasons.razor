@@ -54,14 +54,14 @@
     private string _start = "";
     private IReadOnlyList<PlannedSeason> _plan = [];
 
-    private MasterTable Seasons => MasterTables.Get<EntityMPvpSeason>();
-    private MasterTable Maintenance => MasterTables.Get<EntityMMaintenance>();
+    private MasterTable Seasons => MasterTables.ForType<EntityMPvpSeason>();
+    private MasterTable Maintenance => MasterTables.ForType<EntityMMaintenance>();
 
     protected override void OnInitialized() => Load();
 
     private void Load()
     {
-        _seasons = [.. Draft.Rows(Seasons).Cast<EntityMPvpSeason>()];
+        _seasons = [.. Draft.RowsOf(Seasons).Cast<EntityMPvpSeason>()];
         _last = _seasons.MaxBy(s => s.SeasonEndDatetime);
         long now = Time.GetUtcNow().ToUnixTimeMilliseconds();
         _current = _seasons.FirstOrDefault(s => !s.IsInvalid && s.SeasonStartDatetime <= now && s.SeasonEndDatetime > now);
@@ -69,7 +69,7 @@
 
     private void Preview()
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
             long? start = null;
             if (!string.IsNullOrWhiteSpace(_start))
@@ -78,16 +78,16 @@
                     System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal);
                 start = new DateTimeOffset(at, TimeSpan.Zero).ToUnixTimeMilliseconds();
             }
-            _plan = ArenaSeasonPlanner.Plan(_seasons, [.. Draft.Rows(Maintenance).Cast<EntityMMaintenance>()], _count, _days, start);
+            _plan = ArenaSeasonPlanner.PlanSeasons(_seasons, [.. Draft.RowsOf(Maintenance).Cast<EntityMMaintenance>()], _count, _days, start);
         });
     }
 
     private void Add()
     {
-        Run(() =>
+        RunWithFeedback(() =>
         {
-            Draft.Add(Seasons, _plan.Select(p => (object)p.Season));
-            Draft.Add(Maintenance, _plan.Select(p => (object)p.Maintenance));
+            Draft.AddRows(Seasons, _plan.Select(p => (object)p.Season));
+            Draft.AddRows(Maintenance, _plan.Select(p => (object)p.Maintenance));
             _plan = [];
             Load();
         }, "Seasons added to the draft.");

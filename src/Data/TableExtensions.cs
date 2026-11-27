@@ -20,7 +20,7 @@ public static class TableExtensions
     private static readonly ConditionalWeakTable<object, Lazy<object>> ReadOnlyIndexes = [];
 
     /// <summary>Returns the row with the given primary key, or null if there is none.</summary>
-    public static T? Find<T>(this List<T> table, params object[] keyValues) where T : class
+    public static T? FindByKey<T>(this List<T> table, params object[] keyValues) where T : class
     {
         object key = EntityKey<T>.From(keyValues);
 
@@ -40,7 +40,7 @@ public static class TableExtensions
     }
 
     /// <summary>
-    /// Marks every table of <paramref name="masterDb"/> as read-only so <see cref="Find{T}"/> can
+    /// Marks every table of <paramref name="masterDb"/> as read-only so <see cref="FindByKey{T}"/> can
     /// index it. Call once after loading; the tables must not be modified afterwards.
     /// </summary>
     public static void MarkReadOnly(DarkMasterMemoryDatabase masterDb)

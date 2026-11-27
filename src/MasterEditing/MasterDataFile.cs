@@ -32,7 +32,7 @@ public sealed class MasterDataFile
 
     public static MasterDataFile Parse(byte[] encrypted)
     {
-        byte[] plain = Crypt(encrypted, encrypt: false);
+        byte[] plain = ApplyAesCipher(encrypted, encrypt: false);
         MessagePackReader reader = new(plain);
         int count = reader.ReadMapHeader();
         List<(string, int, int)> header = new(count);
@@ -55,7 +55,7 @@ public sealed class MasterDataFile
     }
 
     /// <summary>Serializes typed rows the way the file stores them.</summary>
-    public static byte[] Serialize(MasterTable table, IList rows)
+    public static byte[] SerializeRows(MasterTable table, IList rows)
     {
         Array array = Array.CreateInstance(table.RowType, rows.Count);
         rows.CopyTo(array, 0);
@@ -63,7 +63,7 @@ public sealed class MasterDataFile
     }
 
     /// <summary>The whole file, encrypted, with the given tables replaced (by file name, e.g. <c>m_pvp_season</c>).</summary>
-    public byte[] Write(IReadOnlyDictionary<string, byte[]> replaced)
+    public byte[] WriteWithReplacedTables(IReadOnlyDictionary<string, byte[]> replaced)
     {
         foreach (string name in replaced.Keys)
         {
@@ -95,10 +95,10 @@ public sealed class MasterDataFile
         writer.Flush();
 
         byte[] plain = [.. headerBuffer.WrittenSpan, .. body.ToArray()];
-        return Crypt(plain, encrypt: true);
+        return ApplyAesCipher(plain, encrypt: true);
     }
 
-    private static byte[] Crypt(byte[] data, bool encrypt)
+    private static byte[] ApplyAesCipher(byte[] data, bool encrypt)
     {
         using Aes aes = Aes.Create();
         aes.Mode = CipherMode.CBC;

@@ -64,11 +64,11 @@ public static class Program
         // Bring the user database up to date before anything reads it (the store loads shared prize claims and friends).
         ServerOptions serverOptions = app.Services.GetRequiredService<IOptions<ServerOptions>>().Value;
         EfUserPersistence userPersistence = app.Services.GetRequiredService<EfUserPersistence>();
-        userPersistence.Migrate();
-        app.Services.GetRequiredService<CostumeWeaponPairStore>().Seed(CostumeWeaponPairStore.DefaultSeedPath);
-        app.Services.GetRequiredService<GeneralPoolStore>().Seed(GeneralPoolStore.DefaultSeedPath);
-        app.Services.GetRequiredService<GachaBannerStore>().Seed(GachaSeed.DefaultPath);
-        app.Services.GetRequiredService<OmikujiStore>().Seed(OmikujiStore.DefaultSeedPath);
+        userPersistence.MigrateDatabase();
+        app.Services.GetRequiredService<CostumeWeaponPairStore>().SeedFromFile(CostumeWeaponPairStore.DefaultSeedPath);
+        app.Services.GetRequiredService<GeneralPoolStore>().SeedFromFile(GeneralPoolStore.DefaultSeedPath);
+        app.Services.GetRequiredService<GachaBannerStore>().SeedFromFile(GachaSeed.DefaultPath);
+        app.Services.GetRequiredService<OmikujiStore>().SeedFromFile(OmikujiStore.DefaultSeedPath);
         UserDataStore userDataStore = app.Services.GetRequiredService<UserDataStore>();
         app.Logger.LogInformation("User database: {Path}", DataOptions.ResolvePath(serverOptions.Data.SqliteDatabase));
 
@@ -76,7 +76,7 @@ public static class Program
         string userSnapshotPath = DataOptions.ResolvePath(serverOptions.Data.UserDatabase);
         if (userPersistence.UserIds().Count == 0 && File.Exists(userSnapshotPath))
         {
-            int importedUsers = userDataStore.Load(userSnapshotPath);
+            int importedUsers = userDataStore.LoadUsersFromFile(userSnapshotPath);
             app.Logger.LogInformation("Imported {Count} users from {Path} into the user database", importedUsers, userSnapshotPath);
         }
 

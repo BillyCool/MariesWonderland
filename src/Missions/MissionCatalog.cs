@@ -74,7 +74,7 @@ public sealed class MissionCatalog
 
     public IEnumerable<MissionDefinition> All => _byId.Values;
 
-    public MissionDefinition? Find(int missionId) => _byId.GetValueOrDefault(missionId);
+    public MissionDefinition? FindMission(int missionId) => _byId.GetValueOrDefault(missionId);
 
     public IEnumerable<MissionDefinition> ByConditionType(MissionClearConditionType conditionType) => _byConditionType[conditionType];
 

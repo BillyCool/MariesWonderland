@@ -124,7 +124,7 @@ public static class FateBoardHelper
             .Where(r => r.EventQuestLabyrinthRewardGroupId == rewardGroupByHeadQuest[head.QuestId])
             .OrderBy(r => r.SortOrder))
         {
-            GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs, SeasonRewardGiftTextId);
+            GiftBoxHelper.AddGift(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs, SeasonRewardGiftTextId);
             result.SeasonReward.Add(new LabyrinthReward { PossessionType = (int)reward.PossessionType, PossessionId = reward.PossessionId, Count = reward.Count });
         }
 

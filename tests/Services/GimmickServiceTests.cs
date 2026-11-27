@@ -442,7 +442,7 @@ public class GimmickServiceTests
     private static GimmickServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new GimmickServiceImpl(store, masterDb, Config, TestServices.Missions(masterDb), TimeProvider.System);
     }
 

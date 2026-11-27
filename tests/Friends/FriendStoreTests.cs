@@ -61,11 +61,11 @@ public class FriendStoreTests
         Befriend(store, 1, 3);
         Befriend(store, 4, 2);
 
-        Assert.Equal(FriendOutcome.Ok, store.Cheer(1, 2, Now, Small));
-        Assert.Equal(FriendOutcome.CheerSendDayLimit, store.Cheer(1, 3, Now, Small));
+        Assert.Equal(FriendOutcome.Ok, store.CheerFriend(1, 2, Now, Small));
+        Assert.Equal(FriendOutcome.CheerSendDayLimit, store.CheerFriend(1, 3, Now, Small));
         Assert.Empty(store.CheerAll(1, Now, Small));
 
-        Assert.Equal(FriendOutcome.Ok, store.Cheer(4, 2, Now, Small));
+        Assert.Equal(FriendOutcome.Ok, store.CheerFriend(4, 2, Now, Small));
         Assert.Equal(FriendOutcome.Ok, store.ReceiveCheer(2, 1, Now, Small));
         Assert.Equal(FriendOutcome.CheerReceiveDayLimit, store.ReceiveCheer(2, 4, Now, Small));
     }
@@ -75,7 +75,7 @@ public class FriendStoreTests
     {
         FriendStore store = new();
 
-        Assert.Equal(FriendOutcome.NotFriend, store.Cheer(1, 2, Now, Small));
+        Assert.Equal(FriendOutcome.NotFriend, store.CheerFriend(1, 2, Now, Small));
         Assert.Equal(FriendOutcome.NotFriend, store.ReceiveCheer(1, 2, Now, Small));
     }
 }

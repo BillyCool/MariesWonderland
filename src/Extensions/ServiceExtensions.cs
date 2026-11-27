@@ -57,7 +57,7 @@ public static class ServiceExtensions
         }
 
         string sqlitePath = DataOptions.ResolvePath(options.Data.SqliteDatabase);
-        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> sqliteOptions = SqliteUserDbContext.Options($"Data Source={sqlitePath}");
+        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> sqliteOptions = SqliteUserDbContext.OptionsFor($"Data Source={sqlitePath}");
         Func<UserDbContext> createContext = () => new SqliteUserDbContext(sqliteOptions);
         services.AddSingleton(createContext);
         services.AddSingleton(new EfUserPersistence(createContext));

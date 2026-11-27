@@ -36,7 +36,7 @@ public sealed class EfUserPersistence(Func<UserDbContext> createContext) : IUser
     /// Creates the database or brings its schema up to date. On SQLite it also turns on write-ahead logging (kept in
     /// the file), so reads don't wait for a write and parallel users' writes block each other less.
     /// </summary>
-    public void Migrate()
+    public void MigrateDatabase()
     {
         using UserDbContext db = createContext();
         db.Database.Migrate();
@@ -96,7 +96,7 @@ public sealed class EfUserPersistence(Func<UserDbContext> createContext) : IUser
         }
 
         // The whole user as one change set against nothing: every row (first of a repeated key) is added.
-        UserChangeSet all = UserDataDiffBuilder.Changes([], UserDataDiffBuilder.Snapshot(userDb));
+        UserChangeSet all = UserDataDiffBuilder.BuildChangeSet([], UserDataDiffBuilder.SnapshotTables(userDb));
         foreach (TableChange change in all.Tables)
         {
             foreach (object row in change.Added)
@@ -160,7 +160,7 @@ public sealed class EfUserPersistence(Func<UserDbContext> createContext) : IUser
         db.SaveChanges();
     }
 
-    public IReadOnlyDictionary<string, long> Devices()
+    public IReadOnlyDictionary<string, long> AllDevices()
     {
         using UserDbContext db = createContext();
         return db.Devices.AsNoTracking().ToDictionary(d => d.Uuid, d => d.UserId);
@@ -206,7 +206,7 @@ public sealed class EfUserPersistence(Func<UserDbContext> createContext) : IUser
         db.SaveChanges();
     }
 
-    public IReadOnlyList<UserSession> Sessions()
+    public IReadOnlyList<UserSession> AllSessions()
     {
         using UserDbContext db = createContext();
         return [.. db.Sessions.AsNoTracking().AsEnumerable()

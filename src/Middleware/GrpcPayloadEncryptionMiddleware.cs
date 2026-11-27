@@ -35,7 +35,7 @@ public class GrpcPayloadEncryptionMiddleware(RequestDelegate next, ILogger<GrpcP
         catch (Exception exception) when (exception is CryptographicException or InvalidDataException)
         {
             logger.LogWarning(exception, "Rejected {Path}: the request isn't a validly encrypted gRPC message", context.Request.Path);
-            Reject(context.Response);
+            RejectWithTrailersOnly(context.Response);
             return;
         }
 
@@ -48,7 +48,7 @@ public class GrpcPayloadEncryptionMiddleware(RequestDelegate next, ILogger<GrpcP
         try
         {
             await next(context);
-            encrypting.Transfer();
+            encrypting.EncryptPendingFrames();
         }
         finally
         {
@@ -62,7 +62,7 @@ public class GrpcPayloadEncryptionMiddleware(RequestDelegate next, ILogger<GrpcP
             && !contentType.StartsWith("application/grpc-web", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Answers with a trailers-only gRPC response, which is how a call fails without a message.</summary>
-    private static void Reject(HttpResponse response)
+    private static void RejectWithTrailersOnly(HttpResponse response)
     {
         response.StatusCode = StatusCodes.Status200OK;
         response.ContentType = "application/grpc";

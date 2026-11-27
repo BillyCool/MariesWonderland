@@ -75,7 +75,7 @@ public sealed class FriendStore
 
         foreach (FriendLink link in state.Links)
         {
-            Link(link.UserId, link.FriendUserId);
+            AddToFriendSets(link.UserId, link.FriendUserId);
         }
         foreach (FriendRequest request in state.Requests)
         {
@@ -154,7 +154,7 @@ public sealed class FriendStore
     }
 
     /// <summary>Today's cheers between the user and one friend.</summary>
-    public CheerStatus Cheers(long userId, long friendUserId, long nowMs)
+    public CheerStatus CheersBetween(long userId, long friendUserId, long nowMs)
     {
         lock (_lock)
         {
@@ -182,7 +182,7 @@ public sealed class FriendStore
     /// again while one is pending does nothing.
     /// </summary>
     public FriendOutcome SendRequest(long fromUserId, long toUserId, long nowMs, FriendLimits limits)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             if (fromUserId == toUserId)
             {
@@ -230,7 +230,7 @@ public sealed class FriendStore
 
     /// <summary>Accepts a pending request from <paramref name="fromUserId"/>.</summary>
     public FriendOutcome AcceptRequest(long userId, long fromUserId, long nowMs, FriendLimits limits)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             if (!_requests.TryGetValue((fromUserId, userId), out FriendRequest? request) || !IsPending(request, nowMs))
             {
@@ -238,7 +238,7 @@ public sealed class FriendStore
             }
             if (AreFriendsLocked(userId, fromUserId))
             {
-                Resolve(request, changes);
+                MarkResolved(request, changes);
                 return FriendOutcome.Ok;
             }
             if (FriendCountLocked(userId) >= limits.MaxFriends)
@@ -256,13 +256,13 @@ public sealed class FriendStore
 
     /// <summary>Declines the pending requests from these users; ones that aren't pending are skipped.</summary>
     public void DeclineRequests(long userId, IEnumerable<long> fromUserIds, long nowMs)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             foreach (long fromUserId in fromUserIds)
             {
                 if (_requests.TryGetValue((fromUserId, userId), out FriendRequest? request) && IsPending(request, nowMs))
                 {
-                    Resolve(request, changes);
+                    MarkResolved(request, changes);
                 }
             }
             return FriendOutcome.Ok;
@@ -270,7 +270,7 @@ public sealed class FriendStore
 
     /// <summary>Ends a friendship. Today's cheers stay, so removing and re-adding a friend doesn't allow a second one.</summary>
     public FriendOutcome RemoveFriend(long userId, long friendUserId, long nowMs)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             if (!AreFriendsLocked(userId, friendUserId))
             {
@@ -279,7 +279,7 @@ public sealed class FriendStore
 
             _friends[userId].Remove(friendUserId);
             _friends[friendUserId].Remove(userId);
-            (long low, long high) = Order(userId, friendUserId);
+            (long low, long high) = OrderedPair(userId, friendUserId);
             changes.RemovedLinks.Add(new FriendLink { UserId = low, FriendUserId = high });
             return FriendOutcome.Ok;
         });
@@ -287,8 +287,8 @@ public sealed class FriendStore
     // ---- Cheers ----
 
     /// <summary>Cheers one friend, once per friend per day.</summary>
-    public FriendOutcome Cheer(long fromUserId, long toUserId, long nowMs, FriendLimits limits)
-        => Write(nowMs, changes =>
+    public FriendOutcome CheerFriend(long fromUserId, long toUserId, long nowMs, FriendLimits limits)
+        => WriteChange(nowMs, changes =>
         {
             if (!AreFriendsLocked(fromUserId, toUserId))
             {
@@ -313,7 +313,7 @@ public sealed class FriendStore
     public IReadOnlyList<long> CheerAll(long fromUserId, long nowMs, FriendLimits limits)
     {
         List<long> cheered = [];
-        Write(nowMs, changes =>
+        WriteChange(nowMs, changes =>
         {
             long today = GameDayHelper.StartOfDay(nowMs);
             int room = limits.MaxCheersSent - SentCountLocked(fromUserId, today);
@@ -338,7 +338,7 @@ public sealed class FriendStore
 
     /// <summary>Takes a friend's cheer from today.</summary>
     public FriendOutcome ReceiveCheer(long userId, long fromUserId, long nowMs, FriendLimits limits)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             if (!AreFriendsLocked(userId, fromUserId))
             {
@@ -364,7 +364,7 @@ public sealed class FriendStore
     public IReadOnlyList<long> ReceiveAll(long userId, long nowMs, FriendLimits limits)
     {
         List<long> received = [];
-        Write(nowMs, changes =>
+        WriteChange(nowMs, changes =>
         {
             long today = GameDayHelper.StartOfDay(nowMs);
             int room = limits.MaxCheersReceived - ReceivedCountLocked(userId, today);
@@ -391,12 +391,12 @@ public sealed class FriendStore
     // ---- Internals (callers hold the lock) ----
 
     /// <summary>Runs one change under the lock, after dropping rows that ran out, and saves what it changed.</summary>
-    private FriendOutcome Write(long nowMs, Func<FriendChanges, FriendOutcome> change)
+    private FriendOutcome WriteChange(long nowMs, Func<FriendChanges, FriendOutcome> change)
     {
         lock (_lock)
         {
             FriendChanges changes = new();
-            Prune(nowMs, changes);
+            DropOldCheersAndRequests(nowMs, changes);
             FriendOutcome outcome = change(changes);
             if (!changes.IsEmpty)
             {
@@ -407,7 +407,7 @@ public sealed class FriendStore
     }
 
     /// <summary>Once per game day: drops older cheers, and older requests that are answered or expired.</summary>
-    private void Prune(long nowMs, FriendChanges changes)
+    private void DropOldCheersAndRequests(long nowMs, FriendChanges changes)
     {
         long today = GameDayHelper.StartOfDay(nowMs);
         if (_prunedDay == today)
@@ -430,15 +430,15 @@ public sealed class FriendStore
 
     private void MakeFriends(long userId, long otherUserId, long nowMs, FriendChanges changes)
     {
-        Link(userId, otherUserId);
-        (long low, long high) = Order(userId, otherUserId);
+        AddToFriendSets(userId, otherUserId);
+        (long low, long high) = OrderedPair(userId, otherUserId);
         changes.SavedLinks.Add(new FriendLink { UserId = low, FriendUserId = high, CreatedAt = nowMs });
 
         foreach ((long From, long To) key in new[] { (userId, otherUserId), (otherUserId, userId) })
         {
             if (_requests.TryGetValue(key, out FriendRequest? request) && !request.Resolved)
             {
-                Resolve(request, changes);
+                MarkResolved(request, changes);
             }
         }
     }
@@ -454,19 +454,19 @@ public sealed class FriendStore
         changes.SavedCheers.Add(cheer);
     }
 
-    private static void Resolve(FriendRequest request, FriendChanges changes)
+    private static void MarkResolved(FriendRequest request, FriendChanges changes)
     {
         request.Resolved = true;
         changes.SavedRequests.Add(request);
     }
 
-    private void Link(long userId, long otherUserId)
+    private void AddToFriendSets(long userId, long otherUserId)
     {
-        Friends(userId).Add(otherUserId);
-        Friends(otherUserId).Add(userId);
+        FriendSetOf(userId).Add(otherUserId);
+        FriendSetOf(otherUserId).Add(userId);
     }
 
-    private HashSet<long> Friends(long userId)
+    private HashSet<long> FriendSetOf(long userId)
     {
         if (!_friends.TryGetValue(userId, out HashSet<long>? friends))
         {
@@ -494,5 +494,5 @@ public sealed class FriendStore
     private static bool IsPending(FriendRequest request, long nowMs)
         => !request.Resolved && request.SentAt > nowMs - (long)RequestLifetime.TotalMilliseconds;
 
-    private static (long Low, long High) Order(long a, long b) => a < b ? (a, b) : (b, a);
+    private static (long Low, long High) OrderedPair(long a, long b) => a < b ? (a, b) : (b, a);
 }

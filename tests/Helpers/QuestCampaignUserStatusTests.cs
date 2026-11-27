@@ -98,10 +98,10 @@ public class QuestCampaignUserStatusTests
         userDb.EntityIUserBeginnerCampaign.Add(new EntityIUserBeginnerCampaign { UserId = 5, BeginnerCampaignId = 1, CampaignRegisterDatetime = Since });
         userDb.EntityIUserComebackCampaign.Add(new EntityIUserComebackCampaign { UserId = 5, ComebackCampaignId = 2, ComebackDatetime = Since });
 
-        UserCampaignStatus status = UserCampaignStatus.Of(masterDb, userDb);
+        UserCampaignStatus status = UserCampaignStatus.ForUser(masterDb, userDb);
 
         Assert.Equal(new UserCampaignStatus(Since, Since + 7 * DayMs, Since, Since + 14 * DayMs), status);
-        Assert.Equal(UserCampaignStatus.None, UserCampaignStatus.Of(masterDb, new DarkUserMemoryDatabase()));
-        Assert.False(status.Covers(TargetUserStatusType.COMEBACK_GRADE, Start, End, Since));
+        Assert.Equal(UserCampaignStatus.None, UserCampaignStatus.ForUser(masterDb, new DarkUserMemoryDatabase()));
+        Assert.False(status.CoversCampaign(TargetUserStatusType.COMEBACK_GRADE, Start, End, Since));
     }
 }

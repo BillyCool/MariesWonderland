@@ -16,8 +16,8 @@ public class TableExtensionsTests(MasterDatabaseFixture fixture)
             new EntityMQuestScene { QuestSceneId = 2, QuestId = 20 }
         ];
 
-        Assert.Equal(20, table.Find(2)?.QuestId);
-        Assert.Null(table.Find(3));
+        Assert.Equal(20, table.FindByKey(2)?.QuestId);
+        Assert.Null(table.FindByKey(3));
     }
 
     [Fact]
@@ -29,8 +29,8 @@ public class TableExtensionsTests(MasterDatabaseFixture fixture)
             new EntityIUserCostume { UserId = 1, UserCostumeUuid = "b", CostumeId = 200 }
         ];
 
-        Assert.Equal(200, table.Find(1L, "b")?.CostumeId);
-        Assert.Null(table.Find(2L, "b"));
+        Assert.Equal(200, table.FindByKey(1L, "b")?.CostumeId);
+        Assert.Null(table.FindByKey(2L, "b"));
     }
 
     [Fact]
@@ -42,8 +42,8 @@ public class TableExtensionsTests(MasterDatabaseFixture fixture)
         ];
 
         // int literal for the long UserId, enum passed as its type
-        Assert.NotNull(table.Find(1, DeckType.QUEST, 3));
-        Assert.Null(table.Find(1, DeckType.QUEST, 4));
+        Assert.NotNull(table.FindByKey(1, DeckType.QUEST, 3));
+        Assert.Null(table.FindByKey(1, DeckType.QUEST, 4));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class TableExtensionsTests(MasterDatabaseFixture fixture)
     {
         List<EntityIUserCostume> table = [];
 
-        Assert.Throws<ArgumentException>(() => table.Find(1L));
+        Assert.Throws<ArgumentException>(() => table.FindByKey(1L));
     }
 
     [Fact]
@@ -69,9 +69,9 @@ public class TableExtensionsTests(MasterDatabaseFixture fixture)
 
         TableExtensions.MarkReadOnly(masterDb);
 
-        Assert.Equal(10, masterDb.EntityMCostumeLotteryEffectOddsGroup.Find(1, 1)?.Weight);
-        Assert.Equal(20, masterDb.EntityMCostumeLotteryEffectOddsGroup.Find(1, 2)?.Weight);
-        Assert.Null(masterDb.EntityMCostumeLotteryEffectOddsGroup.Find(2, 1));
+        Assert.Equal(10, masterDb.EntityMCostumeLotteryEffectOddsGroup.FindByKey(1, 1)?.Weight);
+        Assert.Equal(20, masterDb.EntityMCostumeLotteryEffectOddsGroup.FindByKey(1, 2)?.Weight);
+        Assert.Null(masterDb.EntityMCostumeLotteryEffectOddsGroup.FindByKey(2, 1));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class TableExtensionsTests(MasterDatabaseFixture fixture)
         foreach (EntityMQuestScene scene in masterDb.EntityMQuestScene.Take(500))
         {
             EntityMQuestScene expected = masterDb.EntityMQuestScene.First(s => s.QuestSceneId == scene.QuestSceneId);
-            Assert.Same(expected, masterDb.EntityMQuestScene.Find(scene.QuestSceneId));
+            Assert.Same(expected, masterDb.EntityMQuestScene.FindByKey(scene.QuestSceneId));
         }
     }
 }

@@ -20,7 +20,7 @@ public sealed partial class SavePoints(UserDataStore store, string directory)
     /// <paramref name="userId"/>, the only user on the server is saved. Returns the user saved.
     /// </summary>
     /// <exception cref="ArgumentException">Bad name, no such user, or no user given while there are several.</exception>
-    public long Save(string? name, long? userId)
+    public long SaveUser(string? name, long? userId)
     {
         string path = PathOf(name);
         long user = userId ?? OnlyUser();
@@ -33,7 +33,7 @@ public sealed partial class SavePoints(UserDataStore store, string directory)
 
     /// <summary>Puts back the user saved under <paramref name="name"/>. Returns that user.</summary>
     /// <exception cref="ArgumentException">Bad name or no such save point.</exception>
-    public long Load(string? name)
+    public long RestoreSavePoint(string? name)
     {
         string path = PathOf(name);
         if (!File.Exists(path))
@@ -45,7 +45,7 @@ public sealed partial class SavePoints(UserDataStore store, string directory)
     }
 
     /// <summary>The save points, newest first.</summary>
-    public IReadOnlyList<SavePointInfo> List()
+    public IReadOnlyList<SavePointInfo> ListSavePoints()
     {
         if (!System.IO.Directory.Exists(Directory))
         {

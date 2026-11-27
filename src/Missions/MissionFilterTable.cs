@@ -179,11 +179,11 @@ public sealed class MissionFilterTable
     public int Count => _byOptionGroupId.Count + _byMissionId.Count;
 
     /// <summary>The filter of an option group; null when the option group isn't mapped.</summary>
-    public MissionFilter? Find(int optionGroupId) => _byOptionGroupId.GetValueOrDefault(optionGroupId);
+    public MissionFilter? FindFilter(int optionGroupId) => _byOptionGroupId.GetValueOrDefault(optionGroupId);
 
     /// <summary>A mission's filter: its own entry if it has one, else its option group's; null when neither is mapped.</summary>
     public MissionFilter? FindForMission(int missionId, int optionGroupId)
-        => _byMissionId.GetValueOrDefault(missionId) ?? (optionGroupId == 0 ? null : Find(optionGroupId));
+        => _byMissionId.GetValueOrDefault(missionId) ?? (optionGroupId == 0 ? null : FindFilter(optionGroupId));
 
     /// <summary>True when the mission has its own entry.</summary>
     public bool HasMissionEntry(int missionId) => _byMissionId.ContainsKey(missionId);

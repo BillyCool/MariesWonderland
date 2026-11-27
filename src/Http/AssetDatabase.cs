@@ -50,7 +50,7 @@ public sealed class AssetDatabase
         => _basePath.Length > 0 && IsRevision(revision) ? Path.Combine(_basePath, revision, "list.bin") : null;
 
     /// <summary>Loads the catalogue now, so the first asset request doesn't wait for it. Returns its entry count.</summary>
-    public int Prewarm()
+    public int PrewarmCatalogue()
     {
         int count = _index.Value.Count;
         _ = _aliases.Value;
@@ -62,7 +62,7 @@ public sealed class AssetDatabase
     /// it, best first. Null for an unknown object or a type other than <c>assetbundle</c> or <c>resources</c>.
     /// The caller serves the first file whose size and MD5 match the entry.
     /// </summary>
-    public AssetLookup? Find(string assetType, string objectId)
+    public AssetLookup? FindAsset(string assetType, string objectId)
     {
         if (assetType is not ("assetbundle" or "resources") || !_index.Value.TryGetValue(objectId, out ListBinEntry? entry))
         {
@@ -103,7 +103,7 @@ public sealed class AssetDatabase
     }
 
     // Each UTF-8 byte read as a Latin-1 character: how some extraction tools wrote non-ASCII file names.
-    private static string Utf8ToMojibake(string s) => new([.. Encoding.UTF8.GetBytes(s).Select(b => (char)b)]);
+    private static string Utf8ToMojibake(string text) => new([.. Encoding.UTF8.GetBytes(text).Select(b => (char)b)]);
 
     private Dictionary<string, ListBinEntry> LoadIndex()
     {

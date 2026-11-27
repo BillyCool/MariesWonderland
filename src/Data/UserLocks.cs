@@ -15,21 +15,21 @@ public sealed class UserLocks
     /// <summary>Waits for the user's lock; dispose the result to release it.</summary>
     public async Task<IDisposable> AcquireAsync(long userId, CancellationToken cancellationToken = default)
     {
-        SemaphoreSlim gate = Gate(userId);
+        SemaphoreSlim gate = SemaphoreFor(userId);
         await gate.WaitAsync(cancellationToken);
-        return new Releaser(gate);
+        return new SemaphoreReleaser(gate);
     }
 
     /// <summary>Waits up to <paramref name="timeout"/> for the user's lock; null when it wasn't free in time.</summary>
     public IDisposable? TryAcquire(long userId, TimeSpan timeout)
     {
-        SemaphoreSlim gate = Gate(userId);
-        return gate.Wait(timeout) ? new Releaser(gate) : null;
+        SemaphoreSlim gate = SemaphoreFor(userId);
+        return gate.Wait(timeout) ? new SemaphoreReleaser(gate) : null;
     }
 
-    private SemaphoreSlim Gate(long userId) => _locks.GetOrAdd(userId, static _ => new SemaphoreSlim(1, 1));
+    private SemaphoreSlim SemaphoreFor(long userId) => _locks.GetOrAdd(userId, static _ => new SemaphoreSlim(1, 1));
 
-    private sealed class Releaser(SemaphoreSlim gate) : IDisposable
+    private sealed class SemaphoreReleaser(SemaphoreSlim gate) : IDisposable
     {
         private int _released;
 

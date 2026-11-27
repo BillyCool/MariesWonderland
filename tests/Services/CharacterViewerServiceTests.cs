@@ -139,7 +139,7 @@ public class CharacterViewerServiceTests
     private static CharacterViewerServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new CharacterViewerServiceImpl(store, masterDb, TimeProvider.System);
     }
 

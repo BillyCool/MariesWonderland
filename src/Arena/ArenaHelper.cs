@@ -21,7 +21,7 @@ public static class ArenaHelper
     public static ArenaSeason ToArenaSeason(EntityMPvpSeason season) => new(season.PvpSeasonId, season.SeasonStartDatetime, season.SeasonEndDatetime);
 
     /// <summary>The grade for <paramref name="points"/>: the last one whose required points it reaches.</summary>
-    public static EntityMPvpGradeGroup? Grade(DarkMasterMemoryDatabase masterDb, int gradeGroupId, int points)
+    public static EntityMPvpGradeGroup? GradeForPoints(DarkMasterMemoryDatabase masterDb, int gradeGroupId, int points)
         => masterDb.EntityMPvpGradeGroup
             .Where(g => g.PvpGradeGroupId == gradeGroupId && g.NecessaryPvpPoint <= points)
             .OrderBy(g => g.NecessaryPvpPoint)
@@ -38,14 +38,14 @@ public static class ArenaHelper
     /// what others see of their defense deck, ends a win streak left over from an earlier season and copies their
     /// weekly results into their own rows.
     /// </summary>
-    public static ArenaStanding Enter(UserDataStore store, DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb, EntityMPvpSeason season, long nowMs)
+    public static ArenaStanding EnterSeason(UserDataStore store, DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb, EntityMPvpSeason season, long nowMs)
     {
         ArenaSeason arenaSeason = ToArenaSeason(season);
         long playerId = userDb.EntityIUser.FirstOrDefault()?.PlayerId ?? 0;
-        ArenaDefense defense = ArenaDecks.Summary(userDb, masterDb, DeckType.PVP, ArenaDecks.DefenseDeckNumber(userDb));
-        ArenaStanding standing = store.Arena.Enter(
+        ArenaDefense defense = ArenaDecks.DefenseSummary(userDb, masterDb, DeckType.PVP, ArenaDecks.DefenseDeckNumber(userDb));
+        ArenaStanding standing = store.Arena.EnterSeason(
             arenaSeason, userDb.UserId, playerId, ArenaPoints.InitialPoints(MaxDeckPower(userDb)), defense, nowMs,
-            () => ArenaBots.Create(masterDb, arenaSeason), out _);
+            () => ArenaBots.CreateSeasonBots(masterDb, arenaSeason), out _);
 
         // The client adds the streak buff without checking dates, so a streak from an earlier season has to end here.
         EntityIUserPvpStatus status = userDb.EntityIUserPvpStatus.GetOrCreate(userDb.UserId);
@@ -62,7 +62,7 @@ public static class ArenaHelper
     /// <summary>Copies the player's weekly results (frozen ones and the week running) into their <c>EntityIUserPvpWeeklyResult</c> rows.</summary>
     public static void SyncWeeks(UserDataStore store, DarkUserMemoryDatabase userDb, long nowMs)
     {
-        foreach (ArenaWeek week in store.Arena.Weeks(userDb.UserId, nowMs))
+        foreach (ArenaWeek week in store.Arena.WeeklyResults(userDb.UserId, nowMs))
         {
             EntityIUserPvpWeeklyResult? row = userDb.EntityIUserPvpWeeklyResult.FirstOrDefault(r => r.PvpWeeklyVersion == week.WeekStart);
             if (row == null)

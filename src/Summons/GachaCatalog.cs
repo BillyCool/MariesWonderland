@@ -86,13 +86,13 @@ public sealed class BannerPools
     /// <summary><see cref="GuaranteeSource.RULES"/>: the costumes the banner's rules add (featured or not, at their weights).</summary>
     public TierPool? GuaranteedRulesOnly { get; init; }
 
-    public TierPool Tier(TierKey key) => Tiers.GetValueOrDefault(key, TierPool.Empty);
+    public TierPool PoolForTier(TierKey key) => Tiers.GetValueOrDefault(key, TierPool.Empty);
 
     /// <summary>
     /// The pool a guaranteed slot draws from when it isn't the rolled tier's; null = the rolled tier like any other summon
     /// (also when the banner has no costume to hold the slot to). The draw and the rates both use it.
     /// </summary>
-    public TierPool? Held(SlotGuarantee? guarantee)
+    public TierPool? GuaranteedSlotPool(SlotGuarantee? guarantee)
     {
         if (guarantee is not { Kind: TierKind.COSTUME, From: not GuaranteeSource.ANY })
         {
@@ -152,12 +152,12 @@ public sealed class GachaCatalog
 
     public List<GachaProblem> Problems { get; } = [];
 
-    public GachaEntry? Find(int gachaId) => _byId.GetValueOrDefault(gachaId);
+    public GachaEntry? FindEntry(int gachaId) => _byId.GetValueOrDefault(gachaId);
 
     /// <summary>The built pools of a premium or step-up banner.</summary>
-    public BannerPools? Pools(int gachaId, AttributeType? weaponAttribute = null, bool featuredOnly = false)
+    public BannerPools? PoolsFor(int gachaId, AttributeType? weaponAttribute = null, bool featuredOnly = false)
     {
-        if (Find(gachaId) is not { BoxSummon: null } entry)
+        if (FindEntry(gachaId) is not { BoxSummon: null } entry)
         {
             return null;
         }
@@ -185,7 +185,7 @@ public sealed class GachaCatalog
         return built;
     }
 
-    public IReadOnlyList<PromotionSlide> Slides(int gachaId) => _slides.GetValueOrDefault(gachaId) ?? [];
+    public IReadOnlyList<PromotionSlide> SlidesFor(int gachaId) => _slides.GetValueOrDefault(gachaId) ?? [];
 
     public BannerSetup SetupOf(int gachaId) => Setups.SetupOf(gachaId);
 
@@ -201,7 +201,7 @@ public sealed class GachaCatalog
 
         foreach (BannerSetup setup in setups.All)
         {
-            catalog.Problems.AddRange(Validate(items, setup, pool, pairs, setups.Profiles));
+            catalog.Problems.AddRange(ValidateBanner(items, setup, pool, pairs, setups.Profiles));
         }
 
         catalog.Problems.AddRange(GachaSeed.CheckIds(setups.All, boxes.All.Select(b => b.GachaId)).Select(e => new GachaProblem(e.GachaId, true, e.Message)));
@@ -220,7 +220,7 @@ public sealed class GachaCatalog
 
         // The summon list is our banner records alone, each listed once from its own listing (image, dates, place). Master
         // data's m_mom_banner rows only drive Mama's banner (BannerService), never the summon list.
-        foreach (BannerSetup setup in setups.All.Where(s => s.Listing != null && s.Enabled && boxes.Find(s.GachaId) == null).OrderBy(s => s.GachaId))
+        foreach (BannerSetup setup in setups.All.Where(s => s.Listing != null && s.Enabled && boxes.FindBox(s.GachaId) == null).OrderBy(s => s.GachaId))
         {
             BannerListing listing = setup.Listing!;
             entries.Add(new GachaEntry
@@ -417,7 +417,7 @@ public sealed class GachaCatalog
         Dictionary<(PossessionType, int), double> featured, IReadOnlySet<TierKey> exclusive)
     {
         long cutoff = pool.CutoffFor(poolAsOf);
-        bool Available(long released) => cutoff <= 0 || released <= cutoff;
+        bool IsAvailableByCutoff(long released) => cutoff <= 0 || released <= cutoff;
         bool IsFeatured(PossessionType type, int id) => featured.ContainsKey((type, id));
 
         Func<int, bool>? weaponQualifies = null;
@@ -440,7 +440,7 @@ public sealed class GachaCatalog
         List<PoolItem> candidates = [];
         foreach (SummonCostume c in items.PoolCostumes)
         {
-            if (!Available(c.Released))
+            if (!IsAvailableByCutoff(c.Released))
             {
                 continue;
             }
@@ -457,7 +457,7 @@ public sealed class GachaCatalog
 
         foreach (SummonWeapon w in items.PoolWeapons)
         {
-            if (!Available(w.Released) || IsFeatured(PossessionType.WEAPON, w.Id))
+            if (!IsAvailableByCutoff(w.Released) || IsFeatured(PossessionType.WEAPON, w.Id))
             {
                 continue;
             }
@@ -537,11 +537,11 @@ public sealed class GachaCatalog
     /// Every problem of a banner's setup: the structural ones (<see cref="GachaSeed.CheckBanner"/>) and those against master
     /// data, the general pool and the pairing (items exist, tiers fill, shares fit, pairs).
     /// </summary>
-    public static List<GachaProblem> Validate(SummonItems items, BannerSetup setup, GeneralPoolRules pool, CostumeWeaponPairs.Snapshot pairs, IReadOnlyDictionary<string, RateProfile>? profiles = null)
+    public static List<GachaProblem> ValidateBanner(SummonItems items, BannerSetup setup, GeneralPoolRules pool, CostumeWeaponPairs.Snapshot pairs, IReadOnlyDictionary<string, RateProfile>? profiles = null)
     {
         List<GachaProblem> problems = [.. GachaSeed.CheckProfile(setup.Profile).Concat(GachaSeed.CheckBanner(setup)).Select(m => new GachaProblem(setup.GachaId, true, m))];
-        void Error(string message) => problems.Add(new GachaProblem(setup.GachaId, true, message));
-        void Warn(string message) => problems.Add(new GachaProblem(setup.GachaId, false, message));
+        void AddError(string message) => problems.Add(new GachaProblem(setup.GachaId, true, message));
+        void AddWarning(string message) => problems.Add(new GachaProblem(setup.GachaId, false, message));
 
         long start;
         if (setup.Listing != null)
@@ -550,7 +550,7 @@ public sealed class GachaCatalog
         }
         else if (!items.BannerStart.TryGetValue(setup.GachaId, out start))
         {
-            Warn("no banner row in master data has this gacha id, and the banner has no listing.");
+            AddWarning("no banner row in master data has this gacha id, and the banner has no listing.");
         }
 
         foreach (FeaturedItem item in setup.Featured)
@@ -558,40 +558,40 @@ public sealed class GachaCatalog
             RarityType? rarity = items.RarityOf(item.PossessionType, item.PossessionId);
             if (rarity == null)
             {
-                Error($"featured {item.PossessionType} {item.PossessionId} doesn't exist.");
+                AddError($"featured {item.PossessionType} {item.PossessionId} doesn't exist.");
             }
             else if (rarity < RarityType.S_RARE)
             {
-                Error($"featured {item.PossessionType} {item.PossessionId} is below 3-star.");
+                AddError($"featured {item.PossessionType} {item.PossessionId} is below 3-star.");
             }
 
             if (item.PossessionType == PossessionType.WEAPON && pairs.IsPaired(item.PossessionId))
             {
-                Error($"featured weapon {item.PossessionId} comes with costume {pairs.WeaponToCostume[item.PossessionId]}: feature the costume instead.");
+                AddError($"featured weapon {item.PossessionId} comes with costume {pairs.WeaponToCostume[item.PossessionId]}: feature the costume instead.");
             }
 
             if (item.PossessionType == PossessionType.COSTUME && pairs.WeaponOf(item.PossessionId) == 0)
             {
-                Warn($"featured costume {item.PossessionId} has no paired weapon.");
+                AddWarning($"featured costume {item.PossessionId} has no paired weapon.");
             }
         }
 
         int slides = setup.Featured.Count(f => f.PromotionOrder > 0);
         if (slides > MaxSlides)
         {
-            Warn($"{slides} featured items have a slide and the summon screen shows the first {MaxSlides}; give the others promotion order 0 (shown only in the rates) or order the ones to show first.");
+            AddWarning($"{slides} featured items have a slide and the summon screen shows the first {MaxSlides}; give the others promotion order 0 (shown only in the rates) or order the ones to show first.");
         }
 
         foreach (FeaturedRule rule in setup.Rules)
         {
             if (ResolveRule(items, rule, start).Count == 0)
             {
-                Error($"a featured rule ({FormatRule(rule)}) matches no costume released by the banner's start.");
+                AddError($"a featured rule ({FormatRule(rule)}) matches no costume released by the banner's start.");
             }
 
             foreach (int id in rule.Includes.Where(id => !items.PoolCostumes.Any(c => c.Id == id && c.Rarity == rule.Rarity)))
             {
-                Error($"a featured rule includes costume {id}, which isn't a summonable costume of its rarity.");
+                AddError($"a featured rule includes costume {id}, which isn't a summonable costume of its rarity.");
             }
         }
 
@@ -604,45 +604,45 @@ public sealed class GachaCatalog
             double total = tier.Sum(s => s.Value);
             if (!exclusive.Contains(tier.Key) && total > 1 + 1e-9)
             {
-                Error($"the featured shares of the {tier.Key} tier add up to {total:0.######}, more than the whole tier (make the tier exclusive if only these items can come up).");
+                AddError($"the featured shares of the {tier.Key} tier add up to {total:0.######}, more than the whole tier (make the tier exclusive if only these items can come up).");
             }
         }
 
         BannerPools pools = BuildPools(items, setup, start, pool, pairs);
         foreach (TierKey key in exclusive)
         {
-            if (pools.Tier(key).Featured.Count == 0)
+            if (pools.PoolForTier(key).Featured.Count == 0)
             {
-                Error($"the exclusive {key} tier has no featured item.");
+                AddError($"the exclusive {key} tier has no featured item.");
             }
         }
 
         foreach (RateTier tier in setup.Profile.Tiers.Where(t => t.Weight > 0))
         {
-            if (pools.Tier(tier.Key).IsEmpty)
+            if (pools.PoolForTier(tier.Key).IsEmpty)
             {
-                bool fallsBack = tier.Kind == TierKind.COSTUME && !pools.Tier(new TierKey(tier.Rarity, TierKind.WEAPON)).IsEmpty;
+                bool fallsBack = tier.Kind == TierKind.COSTUME && !pools.PoolForTier(new TierKey(tier.Rarity, TierKind.WEAPON)).IsEmpty;
                 if (fallsBack)
                 {
-                    Warn($"the {tier.Key} tier is empty after the banner's filters; its summons give a {tier.Rarity} weapon instead.");
+                    AddWarning($"the {tier.Key} tier is empty after the banner's filters; its summons give a {tier.Rarity} weapon instead.");
                 }
                 else
                 {
-                    Error($"the {tier.Key} tier has no item: its summons fall back to a 2-star weapon (and are refused when there is none).");
+                    AddError($"the {tier.Key} tier has no item: its summons fall back to a 2-star weapon (and are refused when there is none).");
                 }
             }
         }
 
         if (setup.SharesMedalOf is { } shared && !items.MedalByGachaId.ContainsKey(shared))
         {
-            Error($"it hands out the shard of banner {shared}, which has none.");
+            AddError($"it hands out the shard of banner {shared}, which has none.");
         }
 
         foreach (BannerBonus bonus in setup.Phases.SelectMany(p => p.Bonuses).Distinct())
         {
-            if (!items.Exists(bonus.PossessionType, bonus.PossessionId))
+            if (!items.PossessionExists(bonus.PossessionType, bonus.PossessionId))
             {
-                Error($"bonus {bonus.PossessionType} {bonus.PossessionId} doesn't exist.");
+                AddError($"bonus {bonus.PossessionType} {bonus.PossessionId} doesn't exist.");
             }
         }
 
@@ -651,12 +651,12 @@ public sealed class GachaCatalog
         {
             PricePhase priced = PhaseOf(setup.GachaId, phase, setup, profiles ?? new Dictionary<string, RateProfile>());
             BannerPools phasePools = priced.WeaponAttribute != null || priced.FeaturedOnly ? BuildPools(items, ForPhase(setup, priced.WeaponAttribute, priced.FeaturedOnly), start, pool, pairs) : pools;
-            if (priced.Guarantee is { } guarantee && phasePools.Held(guarantee) is { } held)
+            if (priced.Guarantee is { } guarantee && phasePools.GuaranteedSlotPool(guarantee) is { } held)
             {
                 RarityType promised = guarantee.Rarity;
                 foreach (PoolItem item in held.Featured.Select(f => f.Item).Concat(held.Rest).Where(i => i.Rarity < promised).DistinctBy(i => i.PossessionId))
                 {
-                    Error($"phase {phase.Slot}: its held last slot can give costume {item.PossessionId} ({item.Rarity}), below the {promised} it promises.");
+                    AddError($"phase {phase.Slot}: its held last slot can give costume {item.PossessionId} ({item.Rarity}), below the {promised} it promises.");
                 }
             }
         }
@@ -681,10 +681,10 @@ public sealed class GachaCatalog
     /// The effective odds of every tier and item of a banner (the admin preview and a rates page): a tier's weight share
     /// times the item's share of the tier. A "featured costume in the last slot" banner's last slot is the featured costumes alone.
     /// </summary>
-    public (List<TierRate> Tiers, List<ItemRate> Items) Rates(int gachaId, PricePhase? phase = null)
+    public (List<TierRate> Tiers, List<ItemRate> Items) BannerRates(int gachaId, PricePhase? phase = null)
     {
         BannerSetup setup = SetupOf(gachaId);
-        BannerPools pools = Pools(gachaId, phase?.WeaponAttribute, phase?.FeaturedOnly ?? false)
+        BannerPools pools = PoolsFor(gachaId, phase?.WeaponAttribute, phase?.FeaturedOnly ?? false)
             ?? BuildPools(Items, ForPhase(setup, phase?.WeaponAttribute, phase?.FeaturedOnly ?? false), setup.Listing?.Start ?? Items.BannerStart.GetValueOrDefault(gachaId), PoolRules, Pairs);
         return RatesOf(setup, phase, pools);
     }
@@ -697,9 +697,9 @@ public sealed class GachaCatalog
     {
         RateProfile profile = phase?.Profile ?? setup.Profile;
         SlotGuarantee? guarantee = phase == null ? setup.Guarantee : phase.Guarantee;
-        TierPool? held = pools.Held(guarantee);
-        Dictionary<TierKey, double> normal = Normalize(profile.Effective());
-        Dictionary<TierKey, double> last = guarantee is { } g ? Normalize(profile.Effective(g.Rarity, g.Kind)) : normal;
+        TierPool? held = pools.GuaranteedSlotPool(guarantee);
+        Dictionary<TierKey, double> normal = NormalizeTierWeights(profile.EffectiveTiers());
+        Dictionary<TierKey, double> last = guarantee is { } g ? NormalizeTierWeights(profile.EffectiveTiers(g.Rarity, g.Kind)) : normal;
         IReadOnlyDictionary<TierKey, TierPool> slotTiers = pools.UnboostedTiers ?? pools.Tiers;
         IReadOnlySet<TierKey> exclusive = setup.AllExclusiveTiers;
 
@@ -754,7 +754,7 @@ public sealed class GachaCatalog
         }
     }
 
-    private static Dictionary<TierKey, double> Normalize(IReadOnlyList<RateTier> tiers)
+    private static Dictionary<TierKey, double> NormalizeTierWeights(IReadOnlyList<RateTier> tiers)
     {
         double total = tiers.Sum(t => t.Weight);
         return tiers.ToDictionary(t => t.Key, t => total <= 0 ? 0 : t.Weight / total);
@@ -780,7 +780,7 @@ public sealed class GachaCatalogProvider(GachaBanners banners, GeneralPool pool,
 
     public CostumeWeaponPairs Pairs => pairs;
 
-    public GachaCatalog Get(DarkMasterMemoryDatabase db, BoxSummonTable boxes)
+    public GachaCatalog GetCatalog(DarkMasterMemoryDatabase db, BoxSummonTable boxes)
     {
         GachaTable setups = banners.Current;
         GeneralPoolRules rules = pool.Current;
@@ -843,5 +843,5 @@ public sealed class GachaBanners(GachaTable initial)
 
     public GachaTable Current => _current;
 
-    public void Apply(GachaTable table) => _current = table;
+    public void ReplaceTable(GachaTable table) => _current = table;
 }

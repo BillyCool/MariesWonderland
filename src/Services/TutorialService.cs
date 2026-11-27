@@ -60,7 +60,7 @@ public class TutorialService(UserDataStore store, DarkMasterMemoryDatabase maste
         SetTutorialProgressResponse response = new();
         if (isFirstCompanionChoice && StarterCompanionTable.Default.TryGetCompanionId(request.ChoiceId, out int companionId))
         {
-            PossessionHelper.Apply(userDb, PossessionType.COMPANION, companionId, 1, masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, PossessionType.COMPANION, companionId, 1, masterDb, nowMs);
             response.TutorialChoiceReward.Add(new TutorialChoiceReward { PossessionType = (int)PossessionType.COMPANION, PossessionId = companionId, Count = 1 });
         }
         else if (request.ChoiceId == AcceptedChoiceId && previousChoiceId != AcceptedChoiceId)
@@ -299,7 +299,7 @@ public class TutorialService(UserDataStore store, DarkMasterMemoryDatabase maste
         }
 
         int skipTicketId = gameConfig.ConsumableItemIdForQuestSkipTicket;
-        PossessionHelper.Apply(db, PossessionType.CONSUMABLE_ITEM, skipTicketId, count, masterDb, nowMs);
+        PossessionHelper.GrantPossession(db, PossessionType.CONSUMABLE_ITEM, skipTicketId, count, masterDb, nowMs);
         return [new TutorialChoiceReward { PossessionType = (int)PossessionType.CONSUMABLE_ITEM, PossessionId = skipTicketId, Count = count }];
     }
 

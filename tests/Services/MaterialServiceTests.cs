@@ -267,7 +267,7 @@ public class MaterialServiceTests
     private static MaterialServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return CreateService(masterDb, store);
     }
 

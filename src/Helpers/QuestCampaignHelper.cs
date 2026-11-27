@@ -266,7 +266,7 @@ public sealed class QuestCampaignHelper
         TargetUserStatusType TargetUserStatusType)
     {
         public bool IsActive(long nowMs, UserCampaignStatus userStatus)
-            => userStatus.Covers(TargetUserStatusType, StartDatetime, EndDatetime, nowMs);
+            => userStatus.CoversCampaign(TargetUserStatusType, StartDatetime, EndDatetime, nowMs);
 
         public bool Matches(QuestCampaignTarget target)
             => Targets.Any(match => match.Matches(target));

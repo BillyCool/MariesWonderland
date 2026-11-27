@@ -113,7 +113,7 @@ public class BigHuntRewardTests(MasterDatabaseFixture fixture) : ServiceTestBase
         // The user's recorded weekly claim: 250M+ on all five attributes, Daily Reward+ owned.
         (_, DarkUserMemoryDatabase userDb, long userId) = CreateService();
         UserDataStore store = new(TimeProvider.System);
-        store.Set(userId, userDb);
+        store.ReplaceUser(userId, userDb);
         userDb.EntityIUserImportantItem.Add(new EntityIUserImportantItem { UserId = userId, ImportantItemId = 200020, Count = 1 });
         long weeklyVersion = BigHuntRewardHelper.ClaimWeekVersion(Now.ToUnixTimeMilliseconds());
         userDb.EntityIUserBigHuntWeeklyStatus.RemoveAll(s => s.BigHuntWeeklyVersion == weeklyVersion);
@@ -164,7 +164,7 @@ public class BigHuntRewardTests(MasterDatabaseFixture fixture) : ServiceTestBase
         userDb.EntityIUserBigHuntMaxScore.Add(new EntityIUserBigHuntMaxScore { UserId = userId, BigHuntBossId = bossQuest.BigHuntBossId, MaxScore = long.MaxValue / 2 });
         userDb.EntityIUserBigHuntScheduleMaxScore.RemoveAll(m => m.BigHuntBossId == bossQuest.BigHuntBossId);
 
-        async Task<FinishBigHuntQuestResponse> Run(long damage)
+        async Task<FinishBigHuntQuestResponse> FinishWithDamage(long damage)
         {
             await service.StartBigHuntQuest(new StartBigHuntQuestRequest
             {
@@ -180,9 +180,9 @@ public class BigHuntRewardTests(MasterDatabaseFixture fixture) : ServiceTestBase
             }, ContextFor(userId));
         }
 
-        Assert.True((await Run(1_000_000)).ScoreInfo.IsHighScore);
-        Assert.False((await Run(500_000)).ScoreInfo.IsHighScore);
-        Assert.True((await Run(2_000_000)).ScoreInfo.IsHighScore);
+        Assert.True((await FinishWithDamage(1_000_000)).ScoreInfo.IsHighScore);
+        Assert.False((await FinishWithDamage(500_000)).ScoreInfo.IsHighScore);
+        Assert.True((await FinishWithDamage(2_000_000)).ScoreInfo.IsHighScore);
     }
 
     [Fact]

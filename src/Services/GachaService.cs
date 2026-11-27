@@ -39,7 +39,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     private static readonly int[] DupBattleTextByRank = [0, 20, 16, 14, 12, 10];
     private const int BattleTextMaterialGroup = 311;
 
-    private GachaCatalog Catalog => _catalogs.Get(_masterDb, _boxSummons);
+    private GachaCatalog Catalog => _catalogs.GetCatalog(_masterDb, _boxSummons);
 
     /// <summary>
     /// Returns the filtered and sorted gacha banner catalog, including user gacha state.
@@ -95,9 +95,9 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
         // The banners that can be drawn on now come first; those on cooldown (a daily already used, a limit reached) follow them,
         // and the box summons stay last. The sort is stable, so the order within each group is kept.
-        static bool Box(List<Gacha> g) => g[0].GachaModeType == (int)GachaModeType.BOX;
-        static bool Drawable(List<Gacha> g) => Box(g) || g.Any(x => x.GachaPricePhase.Any(p => p.IsEnabled));
-        foreach (List<Gacha> group in groups.Where(g => !Box(g) && Drawable(g)).Concat(groups.Where(g => !Box(g) && !Drawable(g))).Concat(groups.Where(Box)))
+        static bool IsBoxSummon(List<Gacha> gachaGroup) => gachaGroup[0].GachaModeType == (int)GachaModeType.BOX;
+        static bool IsDrawableNow(List<Gacha> gachaGroup) => IsBoxSummon(gachaGroup) || gachaGroup.Any(x => x.GachaPricePhase.Any(p => p.IsEnabled));
+        foreach (List<Gacha> group in groups.Where(g => !IsBoxSummon(g) && IsDrawableNow(g)).Concat(groups.Where(g => !IsBoxSummon(g) && !IsDrawableNow(g))).Concat(groups.Where(IsBoxSummon)))
         {
             response.Gacha.AddRange(group);
         }
@@ -118,7 +118,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         // Mama's room, is its only caller); a step-up's step id answers with that step.
         foreach (int gachaId in request.GachaId.Distinct())
         {
-            if (catalog.Find(gachaId) is { } entry)
+            if (catalog.FindEntry(gachaId) is { } entry)
             {
                 int step = entry.ModeType == GachaModeType.STEPUP ? gachaId - entry.GachaId + 1 : 0;
                 response.Gacha[gachaId] = ToProtoGacha(catalog, entry, userDb, nowMs, step);
@@ -140,11 +140,11 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         long nowMs = NowMs;
         GachaCatalog catalog = Catalog;
 
-        GachaEntry? entry = catalog.Find(request.GachaId);
+        GachaEntry? entry = catalog.FindEntry(request.GachaId);
         PricePhase? phase = entry?.PricePhases.FirstOrDefault(p => p.PhaseId == request.GachaPricePhaseId);
         if (entry == null || phase == null)
         {
-            return Refuse(request, "no such banner or price phase");
+            return RefuseDraw(request, "no such banner or price phase");
         }
 
         int execCount = request.ExecCount > 0 ? request.ExecCount : 1;
@@ -155,49 +155,49 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
         if (!IsRunning(entry, nowMs))
         {
-            return Refuse(request, "the banner isn't running");
+            return RefuseDraw(request, "the banner isn't running");
         }
 
         EntitySGachaBannerState? existingState = FindBannerState(userDb, entry.GachaId);
         if (entry.ModeType == GachaModeType.STEPUP && phase.StepNumber != CurrentStep(existingState))
         {
-            return Refuse(request, "not the current step");
+            return RefuseDraw(request, "not the current step");
         }
 
         if (RoundsUsedUp(entry, existingState))
         {
-            return Refuse(request, "every round of the step-up is used");
+            return RefuseDraw(request, "every round of the step-up is used");
         }
 
         if (entry.ModeType == GachaModeType.BASIC && phase.Limit > 0 && UsedExecs(userDb, entry.GachaId, phase, nowMs) + execCount > phase.Limit)
         {
-            return Refuse(request, "the phase's limit is reached");
+            return RefuseDraw(request, "the phase's limit is reached");
         }
 
         // A ticket pays the number of summons it names: the single ticket one summon, the 10x ticket ten. It is never used up to
         // stand in for more (ten single tickets can't pay a 10x), and tickets are never mixed with gems.
         if (phase.PriceType == PriceType.CONSUMABLE_ITEM && execCount > phase.DrawCount)
         {
-            return Refuse(request, "a ticket pays at most as many summons as its phase draws");
+            return RefuseDraw(request, "a ticket pays at most as many summons as its phase draws");
         }
 
         // The client only repeats a ticket phase (the confirm dialog's 1 / 5 / 10 selector); a gem or free button always sends
         // one. A step-up must never take more: it moves on one step per draw, so a free step would hand out summons for nothing.
         if (phase.PriceType != PriceType.CONSUMABLE_ITEM && execCount != 1)
         {
-            return Refuse(request, "only a ticket phase can be repeated in one draw");
+            return RefuseDraw(request, "only a ticket phase can be repeated in one draw");
         }
 
         // A step-up moves on one step per draw, so not even a ticket step can be taken more than once at a time.
         if (entry.ModeType == GachaModeType.STEPUP && execCount != 1)
         {
-            return Refuse(request, "a step-up step is drawn once at a time");
+            return RefuseDraw(request, "a step-up step is drawn once at a time");
         }
 
         int totalCost = PriceOf(entry, phase) * execCount;
         if (!CanPay(userDb, phase.PriceType, phase.PriceId, totalCost))
         {
-            return Refuse(request, "the user can't pay");
+            return RefuseDraw(request, "the user can't pay");
         }
 
         int drawCount = phase.DrawCount * execCount;
@@ -205,7 +205,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         List<PoolItem>? drawnItems = DrawPremium(catalog, entry, phase, drawCount, unowned);
         if (drawnItems == null)
         {
-            return Refuse(request, "a summon landed on a tier with no item");
+            return RefuseDraw(request, "a summon landed on a tier with no item");
         }
 
         // Everything checked: charge, count, grant.
@@ -281,7 +281,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         // Grant medal consumable items (1 per draw)
         if (entry.Medal != null && medalBonus > 0)
         {
-            PossessionHelper.Apply(userDb, PossessionType.CONSUMABLE_ITEM, entry.Medal.ConsumableItemId, medalBonus, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, PossessionType.CONSUMABLE_ITEM, entry.Medal.ConsumableItemId, medalBonus, _masterDb, nowMs);
         }
 
         DrawResponse response = new()
@@ -294,13 +294,13 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         foreach (BannerBonus bonus in phase.Bonus)
         {
             int bonusCount = bonus.Count * execCount;
-            GiftBoxHelper.Add(userDb, bonus.PossessionType, bonus.PossessionId, bonusCount, nowMs);
+            GiftBoxHelper.AddGift(userDb, bonus.PossessionType, bonus.PossessionId, bonusCount, nowMs);
             response.GachaBonus.Add(new GachaBonus { PossessionType = (int)bonus.PossessionType, PossessionId = bonus.PossessionId, Count = bonusCount });
         }
 
         foreach ((int materialId, int count) in awakeningMaterials.OrderBy(m => m.Key))
         {
-            GiftBoxHelper.Add(userDb, PossessionType.MATERIAL, materialId, count, nowMs);
+            GiftBoxHelper.AddGift(userDb, PossessionType.MATERIAL, materialId, count, nowMs);
             response.GachaBonus.Add(new GachaBonus { PossessionType = (int)PossessionType.MATERIAL, PossessionId = materialId, Count = count });
         }
 
@@ -377,7 +377,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         foreach (EntityMCostumeDuplicationExchangePossessionGroup exchange in _masterDb.EntityMCostumeDuplicationExchangePossessionGroup.Where(e => e.CostumeId == costumeId))
         {
             int exchangeCount = exchange.PossessionId / 1000 == BattleTextMaterialGroup ? DupBattleTextByRank[dupGrade] : exchange.Count;
-            GiftBoxHelper.Add(userDb, exchange.PossessionType, exchange.PossessionId, exchangeCount, nowMs);
+            GiftBoxHelper.AddGift(userDb, exchange.PossessionType, exchange.PossessionId, exchangeCount, nowMs);
             result.DuplicationBonus.Add(new GachaBonus { PossessionType = (int)exchange.PossessionType, PossessionId = exchange.PossessionId, Count = exchangeCount });
         }
 
@@ -426,7 +426,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         phases.AddRange(list.Where(p => !chosen.Contains(p)));
     }
 
-    private Task<DrawResponse> Refuse(DrawRequest request, string reason)
+    private Task<DrawResponse> RefuseDraw(DrawRequest request, string reason)
     {
         logger?.LogWarning("Draw refused (gacha {GachaId}, phase {PhaseId}, x{ExecCount}): {Reason}", request.GachaId, request.GachaPricePhaseId, request.ExecCount, reason);
         return Task.FromResult(new DrawResponse());
@@ -439,7 +439,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     {
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(context.GetUserId());
         GachaCatalog catalog = Catalog;
-        GachaEntry? entry = catalog.Find(request.GachaId);
+        GachaEntry? entry = catalog.FindEntry(request.GachaId);
         if (entry == null)
         {
             return Task.FromResult(new ResetBoxGachaResponse());
@@ -518,7 +518,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             userDb.EntityIUserGem.Add(new EntityIUserGem { UserId = userId });
         }
 
-        PossessionHelper.Apply(userDb, PossessionType.FREE_GEM, 0, gems, _masterDb, nowMs);
+        PossessionHelper.GrantPossession(userDb, PossessionType.FREE_GEM, 0, gems, _masterDb, nowMs);
 
         int newCount = currentCount + 1;
         rewardState.TodaysCurrentDrawCount = newCount;
@@ -714,7 +714,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             int bookmarks = held.Count * rate;
             converted.ConvertedMedalPossession.Add(new ConsumableItemPossession { ConsumableItemId = shard.Key, Count = held.Count });
             held.Count = 0;
-            PossessionHelper.Apply(userDb, PossessionType.CONSUMABLE_ITEM, BookmarkConsumableItemId, bookmarks, _masterDb, nowMs);
+            PossessionHelper.GrantPossession(userDb, PossessionType.CONSUMABLE_ITEM, BookmarkConsumableItemId, bookmarks, _masterDb, nowMs);
             converted.ObtainPossession.Count += bookmarks;
         }
 
@@ -834,11 +834,11 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     {
         if (prize.PossessionType is PossessionType.FREE_GEM or PossessionType.PAID_GEM)
         {
-            GiftBoxHelper.Add(userDb, prize.PossessionType, prize.PossessionId, prize.Count, nowMs);
+            GiftBoxHelper.AddGift(userDb, prize.PossessionType, prize.PossessionId, prize.Count, nowMs);
             return;
         }
 
-        PossessionHelper.Apply(userDb, prize.PossessionType, prize.PossessionId, prize.Count, _masterDb, nowMs);
+        PossessionHelper.GrantPossession(userDb, prize.PossessionType, prize.PossessionId, prize.Count, _masterDb, nowMs);
     }
 
     private static bool IsOwned(DarkUserMemoryDatabase userDb, PossessionType type, int id) => type switch
@@ -888,7 +888,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     /// other way round, so the pair carries the same order as its costume.
     /// </summary>
     private static List<GachaOddsItem> BuildFeaturedPromotionItems(GachaCatalog catalog, GachaEntry entry)
-        => [.. catalog.Slides(entry.GachaId).Take(GachaCatalog.MaxSlides).Select((slide, index) => new GachaOddsItem
+        => [.. catalog.SlidesFor(entry.GachaId).Take(GachaCatalog.MaxSlides).Select((slide, index) => new GachaOddsItem
         {
             GachaItem = new GachaItem { PossessionType = (int)slide.PossessionType, PossessionId = slide.PossessionId, Count = 1, PromotionOrder = index + 1 },
             GachaItemBonus = slide.PairedWeaponId > 0
@@ -1075,14 +1075,14 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     {
         BannerSetup setup = catalog.SetupOf(entry.GachaId);
         RateProfile profile = phase.Profile ?? setup.Profile;
-        BannerPools? pools = catalog.Pools(entry.GachaId, phase.WeaponAttribute, phase.FeaturedOnly);
+        BannerPools? pools = catalog.PoolsFor(entry.GachaId, phase.WeaponAttribute, phase.FeaturedOnly);
         if (pools == null)
         {
             return null;
         }
 
         Dictionary<TierKey, TierPool> tiers = new(pools.UnboostedTiers ?? pools.Tiers);
-        TierPool? held = pools.Held(phase.Guarantee);
+        TierPool? held = pools.GuaranteedSlotPool(phase.Guarantee);
         TierKey costumeTier = new(RarityType.SS_RARE, TierKind.COSTUME);
         TierPool? fullCostumePool = tiers.GetValueOrDefault(costumeTier);
         int batch = Math.Max(1, phase.DrawCount);
@@ -1091,7 +1091,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         for (int i = 0; i < count; i++)
         {
             bool isGuaranteeSlot = phase.FixedCount > 0 && i % batch >= batch - phase.FixedCount;
-            RateTier tier = profile.Roll(Random.Shared.NextDouble(), isGuaranteeSlot ? (RarityType)phase.FixedRarityMin : 0, isGuaranteeSlot ? phase.Guarantee?.Kind : null);
+            RateTier tier = profile.RollTier(Random.Shared.NextDouble(), isGuaranteeSlot ? (RarityType)phase.FixedRarityMin : 0, isGuaranteeSlot ? phase.Guarantee?.Kind : null);
 
             // An "unacquired 4-star" banner leaves out owned and just-drawn costumes (all of them again once none are
             // left), always worked out from the full pool.
@@ -1101,7 +1101,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             }
 
             TierPool? slotHeld = isGuaranteeSlot && held != null ? (ownedCostumes != null ? held.ExceptOwned(ownedCostumes) : held) : null;
-            PoolItem? item = slotHeld != null ? slotHeld.Pick(Random.Shared.NextDouble(), Random.Shared) : PickFromPool(tier, tiers);
+            PoolItem? item = slotHeld != null ? slotHeld.PickItem(Random.Shared.NextDouble(), Random.Shared) : PickFromPool(tier, tiers);
             if (item is not { } picked)
             {
                 return null;
@@ -1130,7 +1130,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         if (pool.IsEmpty)
             pool = tiers.GetValueOrDefault(new TierKey(RarityType.RARE, TierKind.WEAPON), TierPool.Empty);
 
-        return pool.IsEmpty ? null : pool.Pick(Random.Shared.NextDouble(), Random.Shared);
+        return pool.IsEmpty ? null : pool.PickItem(Random.Shared.NextDouble(), Random.Shared);
     }
 
     #endregion

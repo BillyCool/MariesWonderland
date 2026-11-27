@@ -32,9 +32,9 @@ public sealed class UserPersistenceTests : IDisposable
 
     public UserPersistenceTests()
     {
-        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.Options($"Data Source={_path}");
+        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.OptionsFor($"Data Source={_path}");
         _persistence = new EfUserPersistence(() => new SqliteUserDbContext(options));
-        _persistence.Migrate();
+        _persistence.MigrateDatabase();
     }
 
     public void Dispose()
@@ -76,7 +76,7 @@ public sealed class UserPersistenceTests : IDisposable
         userDb.EntityIUserMaterial.AddRange(
             new EntityIUserMaterial { UserId = UserId, MaterialId = 1, Count = 5 },
             new EntityIUserMaterial { UserId = UserId, MaterialId = 2, Count = 7 });
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
 
         UserLockInterceptor locks = new(store);
         DiffInterceptor diffs = new(store, NullLogger<DiffInterceptor>.Instance);
@@ -105,7 +105,7 @@ public sealed class UserPersistenceTests : IDisposable
         DarkUserMemoryDatabase userDb = store.GetOrCreate(UserId);
         userDb.EntityIUserCostume.Add(new EntityIUserCostume { UserId = UserId, UserCostumeUuid = "starter-costume", CostumeId = GameConstants.StartingDeckCostumeId });
         userDb.EntityIUserWeapon.Add(new EntityIUserWeapon { UserId = UserId, UserWeaponUuid = "starter-weapon", WeaponId = GameConstants.StartingDeckWeaponId });
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
 
         TutorialServiceImpl service = new(store, new DarkMasterMemoryDatabase(), new GameConfig(), _time);
         UserLockInterceptor locks = new(store);
@@ -179,14 +179,14 @@ public sealed class UserPersistenceTests : IDisposable
         store.Friends.SendRequest(1, 2, now, limits);
         store.Friends.AcceptRequest(2, 1, now, limits);
         store.Friends.SendRequest(3, 1, now, limits);
-        store.Friends.Cheer(1, 2, now, limits);
+        store.Friends.CheerFriend(1, 2, now, limits);
         store.Friends.ReceiveCheer(2, 1, now, limits);
 
         UserDataStore restarted = NewStore();
         Assert.True(restarted.Friends.AreFriends(2, 1));
         Assert.Equal([3L], restarted.Friends.PendingRequestSenders(1, now));
-        Assert.Equal(new MariesWonderland.Friends.CheerStatus(false, false, true), restarted.Friends.Cheers(2, 1, now));
-        Assert.Equal(MariesWonderland.Friends.FriendOutcome.CheerAlreadySent, restarted.Friends.Cheer(1, 2, now, limits));
+        Assert.Equal(new MariesWonderland.Friends.CheerStatus(false, false, true), restarted.Friends.CheersBetween(2, 1, now));
+        Assert.Equal(MariesWonderland.Friends.FriendOutcome.CheerAlreadySent, restarted.Friends.CheerFriend(1, 2, now, limits));
 
         restarted.Friends.RemoveFriend(1, 2, now);
         Assert.False(NewStore().Friends.AreFriends(1, 2));
@@ -198,32 +198,32 @@ public sealed class UserPersistenceTests : IDisposable
         long now = _time.GetUtcNow().ToUnixTimeMilliseconds();
         MariesWonderland.Arena.ArenaSeason season = new(900, now - 1000, now + 60_000);
         MariesWonderland.Arena.ArenaDefense deck = new(5000, [101, 102], [1, 2], 101);
-        MariesWonderland.Arena.ArenaEntry[] Bots() =>
+        MariesWonderland.Arena.ArenaEntry[] SeasonBots() =>
         [
             new() { UserId = MariesWonderland.Arena.ArenaBots.IdBase + 1, PlayerId = MariesWonderland.Arena.ArenaBots.IdBase + 1, Points = 30_000, BotName = "Pale Lark", DefenseCostumeIds = [201] },
         ];
 
         UserDataStore store = NewStore();
-        store.Arena.Enter(season, 1, 10, 20_000, deck, now, Bots, out _);
-        store.Arena.Enter(season, 2, 20, 21_000, deck, now, Bots, out _);
+        store.Arena.EnterSeason(season, 1, 10, 20_000, deck, now, SeasonBots, out _);
+        store.Arena.EnterSeason(season, 2, 20, 21_000, deck, now, SeasonBots, out _);
         store.Arena.NewMatching(900, 1, new Random(1), now);
-        long opponent = store.Arena.Matching(900, 1, now)[0].UserId;
+        long opponent = store.Arena.MatchingOpponents(900, 1, now)[0].UserId;
         store.Arena.StartBattle(900, 1, opponent, deck, deck, now);
         MariesWonderland.Arena.ArenaFinish finish = store.Arena.FinishBattle(900, 1, opponent, true, now)!;
 
         UserDataStore restarted = NewStore();
-        Assert.Equal(finish.AfterPoints, restarted.Arena.Standing(900, 1, now)!.Points);
-        Assert.Equal([101, 102], restarted.Arena.Standing(900, 2, now)!.Defense.CostumeIds);
+        Assert.Equal(finish.AfterPoints, restarted.Arena.FindStanding(900, 1, now)!.Points);
+        Assert.Equal([101, 102], restarted.Arena.FindStanding(900, 2, now)!.Defense.CostumeIds);
         Assert.Equal("Pale Lark", restarted.Arena.FindBot(MariesWonderland.Arena.ArenaBots.IdBase + 1, now)!.BotName);
-        Assert.Single(restarted.Arena.Log(900, 1, asAttacker: true, now));
-        Assert.Single(restarted.Arena.Weeks(1, now));
+        Assert.Single(restarted.Arena.BattleLog(900, 1, asAttacker: true, now));
+        Assert.Single(restarted.Arena.WeeklyResults(1, now));
 
         long afterSeason = season.EndsAt + 1;
-        restarted.Arena.Standing(900, 1, afterSeason);
+        restarted.Arena.FindStanding(900, 1, afterSeason);
         UserDataStore settled = NewStore();
         Assert.Null(settled.Arena.FindBot(MariesWonderland.Arena.ArenaBots.IdBase + 1, afterSeason));
-        Assert.NotEqual(0, settled.Arena.Standing(900, 1, afterSeason)!.SeasonFinalRank);
-        Assert.True(settled.Arena.Weeks(1, afterSeason)[0].Closed);
+        Assert.NotEqual(0, settled.Arena.FindStanding(900, 1, afterSeason)!.SeasonFinalRank);
+        Assert.True(settled.Arena.WeeklyResults(1, afterSeason)[0].Closed);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class UserPersistenceTests : IDisposable
         userDb.EntityIUserLogin.Add(new EntityIUserLogin { UserId = UserId, LastLoginDatetime = 123 });
         userDb.EntityIUserDeckTypeNote.Add(new EntityIUserDeckTypeNote { UserId = UserId, DeckType = DeckType.QUEST, MaxDeckPower = 5000 });
         userDb.EntityIUserDeckTypeNote.Add(new EntityIUserDeckTypeNote { UserId = UserId, DeckType = DeckType.PVP, MaxDeckPower = 9000 });
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
 
         UserDataStore restarted = NewStore();
         Assert.Equal(UserId, restarted.FindUserIdByPlayerId(777));
@@ -278,7 +278,7 @@ public sealed class UserPersistenceTests : IDisposable
         Assert.DoesNotContain(UserTables.All, t => t.RowType == typeof(EntitySBattleDetail));
 
         // Replacing the user (a save point load) leaves the log alone.
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         Assert.Single(store.BattleDetails(UserId));
     }
 
@@ -293,16 +293,16 @@ public sealed class UserPersistenceTests : IDisposable
             UserSession session = store.CreateSession(userId, TimeSpan.FromHours(24));
             SavePoints savePoints = new(store, directory);
 
-            Assert.Equal(userId, savePoints.Save("before-test", null));
+            Assert.Equal(userId, savePoints.SaveUser("before-test", null));
 
             // The test: changes made through a request.
             DarkUserMemoryDatabase userDb = store.GetOrCreate(userId);
-            Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(userDb);
+            Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(userDb);
             userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = userId, MaterialId = 1, Count = 99 });
             userDb.EntityIUserStatus.Single().Level = 50;
             store.SaveChanges(userId, before, userDb);
 
-            Assert.Equal(userId, savePoints.Load("before-test"));
+            Assert.Equal(userId, savePoints.RestoreSavePoint("before-test"));
 
             // Back as saved, in memory and after a restart, still signed in.
             foreach (UserDataStore s in new[] { store, NewStore() })
@@ -313,7 +313,7 @@ public sealed class UserPersistenceTests : IDisposable
                 Assert.True(s.TryResolveSession(session.SessionKey, out long sessionUser));
                 Assert.Equal(userId, sessionUser);
             }
-            Assert.Equal(["before-test"], savePoints.List().Select(p => p.Name));
+            Assert.Equal(["before-test"], savePoints.ListSavePoints().Select(p => p.Name));
         }
         finally
         {
@@ -331,13 +331,13 @@ public sealed class UserPersistenceTests : IDisposable
         UserDataStore store = NewStore();
         SavePoints savePoints = new(store, directory);
 
-        Assert.Throws<ArgumentException>(() => savePoints.Save(null, null));
+        Assert.Throws<ArgumentException>(() => savePoints.SaveUser(null, null));
         store.RegisterOrGetUser("device-a", new DarkMasterMemoryDatabase());
         store.RegisterOrGetUser("device-b", new DarkMasterMemoryDatabase());
-        Assert.Contains("?user=", Assert.Throws<ArgumentException>(() => savePoints.Save(null, null)).Message);
-        Assert.Throws<ArgumentException>(() => savePoints.Save("../escape", null));
-        Assert.Throws<ArgumentException>(() => savePoints.Load("never-saved"));
-        Assert.Empty(savePoints.List());
+        Assert.Contains("?user=", Assert.Throws<ArgumentException>(() => savePoints.SaveUser(null, null)).Message);
+        Assert.Throws<ArgumentException>(() => savePoints.SaveUser("../escape", null));
+        Assert.Throws<ArgumentException>(() => savePoints.RestoreSavePoint("never-saved"));
+        Assert.Empty(savePoints.ListSavePoints());
     }
 
     [Fact]
@@ -358,7 +358,7 @@ public sealed class UserPersistenceTests : IDisposable
         DarkUserMemoryDatabase userDb = store.GetOrCreate(UserId);
         // In memory only: the database never got this row, so updating it fails and the store rewrites the user.
         userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = UserId, MaterialId = 1, Count = 1 });
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(userDb);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(userDb);
         userDb.EntityIUserMaterial[0].Count = 9;
 
         store.SaveChanges(UserId, before, userDb);
@@ -383,7 +383,7 @@ public sealed class UserPersistenceTests : IDisposable
                 Sessions = Array.Empty<UserSession>(),
                 SharedPrizeClaims = new Dictionary<string, int>(),
             }));
-            Assert.Equal(1, NewStore().Load(json));
+            Assert.Equal(1, NewStore().LoadUsersFromFile(json));
         }
         finally
         {
@@ -441,7 +441,7 @@ public sealed class UserPersistenceTests : IDisposable
         DarkUserMemoryDatabase played = store.GetOrCreate(first.UserId);
         int savedLevel = played.EntityIUserStatus.Single().Level;
         played.EntityIUserStatus.Single().Level = 1;
-        store.Set(first.UserId, played);
+        store.ReplaceUser(first.UserId, played);
 
         TransferUserResponse second = await TransferService(store).TransferUser(new TransferUserRequest { Uuid = "phone-2" }, FakeServerCallContext.Anonymous());
 

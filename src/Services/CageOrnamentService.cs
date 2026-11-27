@@ -53,8 +53,8 @@ public class CageOrnamentService(UserDataStore store, DarkMasterMemoryDatabase m
             AcquisitionDatetime = nowMs
         });
 
-        PossessionHelper.Apply(userDb, reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
-        PlayHistoryHelper.Add(userDb, GamePlayHistoryType.BLACK_BIRDS_SLAIN, 1);
+        PossessionHelper.GrantPossession(userDb, reward.PossessionType, reward.PossessionId, reward.Count, _masterDb, nowMs);
+        PlayHistoryHelper.AddToCounter(userDb, GamePlayHistoryType.BLACK_BIRDS_SLAIN, 1);
 
         ReceiveRewardResponse response = new();
         response.CageOrnamentReward.Add(new CageOrnamentReward

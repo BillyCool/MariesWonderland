@@ -26,8 +26,8 @@ public partial class GachaTableTests(MasterDatabaseFixture fixture) : ServiceTes
     private static GachaServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb, DevModeOptions devMode, GachaTable? gachas = null, GeneralPool? generalPool = null, TimeProvider? time = null)
     {
         UserDataStore store = new(time ?? TimeProvider.System);
-        store.Set(UserId, userDb);
-        return GachaTestKit.Service(masterDb, store, gachas: gachas, pool: generalPool, time: time, devMode: devMode);
+        store.ReplaceUser(UserId, userDb);
+        return GachaTestKit.CreateGachaService(masterDb, store, gachas: gachas, pool: generalPool, time: time, devMode: devMode);
     }
 
     private static DarkMasterMemoryDatabase BannerWithOneWeapon()

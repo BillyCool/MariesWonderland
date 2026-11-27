@@ -52,7 +52,7 @@ public static class PlayHistoryHelper
         [6] = [GamePlayHistoryType.PICTUREBOOKS_WATCHED, GamePlayHistoryType.MISSIONS_COMPLETED, GamePlayHistoryType.CAGE_WALKED_DISTANCE],
     };
 
-    public static void Add(DarkUserMemoryDatabase userDb, GamePlayHistoryType type, long amount)
+    public static void AddToCounter(DarkUserMemoryDatabase userDb, GamePlayHistoryType type, long amount)
     {
         EntitySPlayHistory row = userDb.EntitySPlayHistory.GetOrCreate(
             h => h.GamePlayHistoryType == type,
@@ -61,7 +61,7 @@ public static class PlayHistoryHelper
     }
 
     /// <summary>Raises a "best ever" counter (a win streak) to <paramref name="value"/> when it beats the record.</summary>
-    public static void Best(DarkUserMemoryDatabase userDb, GamePlayHistoryType type, long value)
+    public static void RaiseBestCounter(DarkUserMemoryDatabase userDb, GamePlayHistoryType type, long value)
     {
         EntitySPlayHistory row = userDb.EntitySPlayHistory.GetOrCreate(
             h => h.GamePlayHistoryType == type,
@@ -73,7 +73,7 @@ public static class PlayHistoryHelper
     /// The counter's value; 0 when nothing was recorded. Days logged in and the "types collected" counters are
     /// read off the account, so they are right for an imported save too.
     /// </summary>
-    public static long Get(DarkUserMemoryDatabase userDb, GamePlayHistoryType type) => type switch
+    public static long GetCounter(DarkUserMemoryDatabase userDb, GamePlayHistoryType type) => type switch
     {
         GamePlayHistoryType.DAYS_LOGGED_IN => userDb.EntityIUserLogin.FirstOrDefault()?.TotalLoginCount ?? 0,
         GamePlayHistoryType.CHARACTER_TYPES_COLLECTED => userDb.EntityIUserCharacter.Count,
@@ -93,7 +93,7 @@ public static class PlayHistoryHelper
         GamePlayHistory history = new();
         foreach (GamePlayHistoryType type in ProfileItems)
         {
-            history.HistoryItem.Add(new PlayHistoryItem { HistoryItemId = (int)type, Count = Get(userDb, type) });
+            history.HistoryItem.Add(new PlayHistoryItem { HistoryItemId = (int)type, Count = GetCounter(userDb, type) });
         }
 
         foreach (int categoryTypeId in GraphAxes.Keys)

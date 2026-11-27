@@ -340,7 +340,7 @@ public class GiftServiceTests
     private static GiftServiceImpl CreateService(DarkUserMemoryDatabase userDb, GameConfig? gameConfig = null)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new GiftServiceImpl(store, new DarkMasterMemoryDatabase(), gameConfig ?? new GameConfig(), TimeProvider.System);
     }
 

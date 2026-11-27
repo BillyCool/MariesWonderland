@@ -76,7 +76,7 @@ public class NotificationServiceTests
     private static NotificationServiceImpl CreateService(DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new NotificationServiceImpl(store, TimeProvider.System);
     }
 

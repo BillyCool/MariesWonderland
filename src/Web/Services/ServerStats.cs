@@ -28,12 +28,12 @@ public sealed class ServerStats(
     TimeProvider timeProvider,
     IOptions<ServerOptions> options)
 {
-    public DashboardStats Collect()
+    public DashboardStats CollectStats()
     {
         DateTime now = timeProvider.GetUtcNow().UtcDateTime;
         Process process = Process.GetCurrentProcess();
         string dbPath = DataOptions.ResolvePath(options.Value.Data.SqliteDatabase);
-        IReadOnlyDictionary<long, AccountRecord> records = accounts.All();
+        IReadOnlyDictionary<long, AccountRecord> records = accounts.AllAccounts();
 
         return new DashboardStats(
             store.UserIds().Count,
@@ -53,11 +53,11 @@ public sealed class ServerStats(
             File.Exists(dbPath) ? new FileInfo(dbPath).Length + (File.Exists(dbPath + "-wal") ? new FileInfo(dbPath + "-wal").Length : 0) : 0,
             masterData.Current.Version,
             activity.PerMinute(60),
-            Running(now));
+            RunningContentAt(now));
     }
 
     /// <summary>Seasons, events and shops open right now, from the master data dates.</summary>
-    private List<RunningContent> Running(DateTime now)
+    private List<RunningContent> RunningContentAt(DateTime now)
     {
         DarkMasterMemoryDatabase db = masterData.Current.Database;
         long ms = new DateTimeOffset(now).ToUnixTimeMilliseconds();
@@ -65,23 +65,23 @@ public sealed class ServerStats(
 
         foreach (EntityMPvpSeason season in db.EntityMPvpSeason.Where(s => s.SeasonStartDatetime <= ms && s.SeasonEndDatetime > ms && !s.IsInvalid))
         {
-            running.Add(new("Arena season", $"Season {season.PvpSeasonId}", Date(season.SeasonStartDatetime), Date(season.SeasonEndDatetime)));
+            running.Add(new("Arena season", $"Season {season.PvpSeasonId}", FromUnixMs(season.SeasonStartDatetime), FromUnixMs(season.SeasonEndDatetime)));
         }
         foreach (EntityMBigHuntSchedule hunt in db.EntityMBigHuntSchedule.Where(s => s.ChallengeStartDatetime <= ms && s.ChallengeEndDatetime > ms))
         {
-            running.Add(new("Subjugation", $"Schedule {hunt.BigHuntScheduleId}", Date(hunt.ChallengeStartDatetime), Date(hunt.ChallengeEndDatetime)));
+            running.Add(new("Subjugation", $"Schedule {hunt.BigHuntScheduleId}", FromUnixMs(hunt.ChallengeStartDatetime), FromUnixMs(hunt.ChallengeEndDatetime)));
         }
         foreach (EntityMEventQuestLabyrinthSeason season in db.EntityMEventQuestLabyrinthSeason.Where(s => s.StartDatetime <= ms && s.EndDatetime > ms))
         {
-            EntityMEventQuestChapter? chapter = db.EntityMEventQuestChapter.Find(season.EventQuestChapterId);
-            running.Add(new("Fate Board", $"{(chapter == null ? season.EventQuestChapterId.ToString() : text.EventChapter(chapter))}, season {season.SeasonNumber}", Date(season.StartDatetime), Date(season.EndDatetime)));
+            EntityMEventQuestChapter? chapter = db.EntityMEventQuestChapter.FindByKey(season.EventQuestChapterId);
+            running.Add(new("Fate Board", $"{(chapter == null ? season.EventQuestChapterId.ToString() : text.EventChapterName(chapter))}, season {season.SeasonNumber}", FromUnixMs(season.StartDatetime), FromUnixMs(season.EndDatetime)));
         }
         foreach (EntityMEventQuestChapter chapter in db.EntityMEventQuestChapter.Where(c => c.StartDatetime <= ms && c.EndDatetime > ms).OrderBy(c => c.EndDatetime).Take(40))
         {
-            running.Add(new($"Event ({chapter.EventQuestType})", text.EventChapter(chapter), Date(chapter.StartDatetime), Date(chapter.EndDatetime)));
+            running.Add(new($"Event ({chapter.EventQuestType})", text.EventChapterName(chapter), FromUnixMs(chapter.StartDatetime), FromUnixMs(chapter.EndDatetime)));
         }
         return running;
     }
 
-    private static DateTime Date(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
+    private static DateTime FromUnixMs(long unixMs) => DateTimeOffset.FromUnixTimeMilliseconds(unixMs).UtcDateTime;
 }

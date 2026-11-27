@@ -49,7 +49,7 @@
             <tbody>
                 @foreach (RunningContent item in _stats.Running)
                 {
-                    <tr><td>@item.Kind</td><td>@item.Name</td><td>@When(item.Start)</td><td>@When(item.End)</td></tr>
+                    <tr><td>@item.Kind</td><td>@item.Name</td><td>@FormatLocalTime(item.Start)</td><td>@FormatLocalTime(item.End)</td></tr>
                 }
             </tbody>
         </MudSimpleTable>
@@ -62,10 +62,10 @@
 
     protected override void OnInitialized()
     {
-        _stats = Stats.Collect();
+        _stats = Stats.CollectStats();
         _timer = new Timer(_ => InvokeAsync(() =>
         {
-            _stats = Stats.Collect();
+            _stats = Stats.CollectStats();
             StateHasChanged();
         }), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
     }

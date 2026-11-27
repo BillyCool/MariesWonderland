@@ -14,13 +14,13 @@ namespace MariesWonderland.Web.Services;
 /// </summary>
 public sealed class GameText(IOptions<ServerOptions> options, ILogger<GameText> logger)
 {
-    private readonly Lazy<FrozenDictionary<string, string>> _text = new(() => Load(options.Value.Paths.Localization, logger));
+    private readonly Lazy<FrozenDictionary<string, string>> _text = new(() => LoadLocalization(options.Value.Paths.Localization, logger));
 
     public bool IsAvailable => _text.Value.Count > 0;
 
-    public string? Get(string key) => _text.Value.GetValueOrDefault(key);
+    public string? GetText(string key) => _text.Value.GetValueOrDefault(key);
 
-    private static FrozenDictionary<string, string> Load(string path, ILogger logger)
+    private static FrozenDictionary<string, string> LoadLocalization(string path, ILogger logger)
     {
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
         {
@@ -45,17 +45,17 @@ public sealed class GameText(IOptions<ServerOptions> options, ILogger<GameText> 
         return text.ToFrozenDictionary();
     }
 
-    public string Costume(DarkMasterMemoryDatabase masterDb, int costumeId)
+    public string CostumeName(DarkMasterMemoryDatabase masterDb, int costumeId)
     {
-        EntityMCostume? costume = masterDb.EntityMCostume.Find(costumeId);
+        EntityMCostume? costume = masterDb.EntityMCostume.FindByKey(costumeId);
         if (costume == null)
         {
             return $"Costume {costumeId}";
         }
 
         string prefix = costume.CostumeAssetCategoryType == CostumeAssetCategoryType.ENEMY ? "mt" : "ch";
-        string? name = Get($"costume.name.{prefix}{costume.ActorSkeletonId:D3}{costume.AssetVariationId:D3}");
-        string? character = Get($"character.name.{costume.CharacterId}");
+        string? name = GetText($"costume.name.{prefix}{costume.ActorSkeletonId:D3}{costume.AssetVariationId:D3}");
+        string? character = GetText($"character.name.{costume.CharacterId}");
         return (character, name) switch
         {
             (null, null) => $"Costume {costumeId}",
@@ -65,66 +65,66 @@ public sealed class GameText(IOptions<ServerOptions> options, ILogger<GameText> 
         };
     }
 
-    public string Weapon(DarkMasterMemoryDatabase masterDb, int weaponId)
+    public string WeaponName(DarkMasterMemoryDatabase masterDb, int weaponId)
     {
-        EntityMWeapon? weapon = masterDb.EntityMWeapon.Find(weaponId);
-        string? name = weapon == null ? null : Get($"weapon.name.wp{(int)weapon.WeaponType:D3}{weapon.AssetVariationId:D3}.1");
+        EntityMWeapon? weapon = masterDb.EntityMWeapon.FindByKey(weaponId);
+        string? name = weapon == null ? null : GetText($"weapon.name.wp{(int)weapon.WeaponType:D3}{weapon.AssetVariationId:D3}.1");
         return name is null or "-" ? $"Weapon {weaponId}" : name;
     }
 
-    public string Companion(DarkMasterMemoryDatabase masterDb, int companionId)
+    public string CompanionName(DarkMasterMemoryDatabase masterDb, int companionId)
     {
-        EntityMCompanion? companion = masterDb.EntityMCompanion.Find(companionId);
-        string? name = companion == null ? null : Get($"companion.name.cm{companion.ActorSkeletonId:D3}{companion.AssetVariationId:D3}");
+        EntityMCompanion? companion = masterDb.EntityMCompanion.FindByKey(companionId);
+        string? name = companion == null ? null : GetText($"companion.name.cm{companion.ActorSkeletonId:D3}{companion.AssetVariationId:D3}");
         return name ?? $"Companion {companionId}";
     }
 
-    public string Material(int materialId) => Get($"material.name.{materialId}") ?? $"Material {materialId}";
+    public string MaterialName(int materialId) => GetText($"material.name.{materialId}") ?? $"Material {materialId}";
 
-    public string Consumable(DarkMasterMemoryDatabase masterDb, int consumableItemId)
+    public string ConsumableName(DarkMasterMemoryDatabase masterDb, int consumableItemId)
     {
-        EntityMConsumableItem? item = masterDb.EntityMConsumableItem.Find(consumableItemId);
-        string? name = item == null ? null : Get($"consumable_item.name.{item.AssetCategoryId * 1000 + item.AssetVariationId}");
+        EntityMConsumableItem? item = masterDb.EntityMConsumableItem.FindByKey(consumableItemId);
+        string? name = item == null ? null : GetText($"consumable_item.name.{item.AssetCategoryId * 1000 + item.AssetVariationId}");
         return name ?? $"Item {consumableItemId}";
     }
 
-    public string ImportantItem(DarkMasterMemoryDatabase masterDb, int importantItemId)
+    public string ImportantItemName(DarkMasterMemoryDatabase masterDb, int importantItemId)
     {
-        EntityMImportantItem? item = masterDb.EntityMImportantItem.Find(importantItemId);
-        return Get($"important_item.name.{item?.NameImportantItemTextId ?? importantItemId}") ?? $"Important item {importantItemId}";
+        EntityMImportantItem? item = masterDb.EntityMImportantItem.FindByKey(importantItemId);
+        return GetText($"important_item.name.{item?.NameImportantItemTextId ?? importantItemId}") ?? $"Important item {importantItemId}";
     }
 
-    public string EventChapter(EntityMEventQuestChapter chapter)
-        => Get($"quest.event.chapter_title.{chapter.NameEventQuestTextId}") ?? $"Event chapter {chapter.EventQuestChapterId}";
+    public string EventChapterName(EntityMEventQuestChapter chapter)
+        => GetText($"quest.event.chapter_title.{chapter.NameEventQuestTextId}") ?? $"Event chapter {chapter.EventQuestChapterId}";
 
-    public string Shop(EntityMShop shop) => Get($"shop.name.{shop.NameShopTextId}") ?? $"Shop {shop.ShopId}";
+    public string ShopName(EntityMShop shop) => GetText($"shop.name.{shop.NameShopTextId}") ?? $"Shop {shop.ShopId}";
 
     /// <summary>The name of anything a gift or reward can be.</summary>
-    public string Possession(DarkMasterMemoryDatabase masterDb, PossessionType type, int id) => type switch
+    public string PossessionName(DarkMasterMemoryDatabase masterDb, PossessionType type, int id) => type switch
     {
-        PossessionType.COSTUME => Costume(masterDb, id),
-        PossessionType.WEAPON => Weapon(masterDb, id),
-        PossessionType.COMPANION => Companion(masterDb, id),
-        PossessionType.MATERIAL => Material(id),
-        PossessionType.CONSUMABLE_ITEM => Consumable(masterDb, id),
-        PossessionType.IMPORTANT_ITEM => ImportantItem(masterDb, id),
+        PossessionType.COSTUME => CostumeName(masterDb, id),
+        PossessionType.WEAPON => WeaponName(masterDb, id),
+        PossessionType.COMPANION => CompanionName(masterDb, id),
+        PossessionType.MATERIAL => MaterialName(id),
+        PossessionType.CONSUMABLE_ITEM => ConsumableName(masterDb, id),
+        PossessionType.IMPORTANT_ITEM => ImportantItemName(masterDb, id),
         PossessionType.PAID_GEM => "Paid gems",
         PossessionType.FREE_GEM => "Gems",
         _ => $"{type} {id}",
     };
 
     /// <summary>Everything of one possession type an administrator can grant, by name.</summary>
-    public IReadOnlyList<(int Id, string Name)> Catalog(DarkMasterMemoryDatabase masterDb, PossessionType type) => type switch
+    public IReadOnlyList<(int Id, string Name)> GrantableItems(DarkMasterMemoryDatabase masterDb, PossessionType type) => type switch
     {
         PossessionType.COSTUME => [.. masterDb.EntityMCostume.Where(c => c.CostumeAssetCategoryType == CostumeAssetCategoryType.NORMAL)
-            .Select(c => (c.CostumeId, Costume(masterDb, c.CostumeId))).OrderBy(c => c.Item2)],
+            .Select(c => (c.CostumeId, CostumeName(masterDb, c.CostumeId))).OrderBy(c => c.Item2)],
         PossessionType.WEAPON => [.. masterDb.EntityMWeapon.Where(w => w.WeaponCategoryType == 1)
-            .Select(w => (w.WeaponId, Weapon(masterDb, w.WeaponId))).OrderBy(w => w.Item2)],
-        PossessionType.COMPANION => [.. masterDb.EntityMCompanion.Select(c => (c.CompanionId, Companion(masterDb, c.CompanionId))).OrderBy(c => c.Item2)],
-        PossessionType.MATERIAL => [.. masterDb.EntityMMaterial.Select(m => (m.MaterialId, Material(m.MaterialId))).OrderBy(m => m.Item2)],
-        PossessionType.CONSUMABLE_ITEM => [.. masterDb.EntityMConsumableItem.Select(c => (c.ConsumableItemId, Consumable(masterDb, c.ConsumableItemId))).OrderBy(c => c.Item2)],
-        PossessionType.IMPORTANT_ITEM => [.. masterDb.EntityMImportantItem.Select(i => (i.ImportantItemId, ImportantItem(masterDb, i.ImportantItemId))).OrderBy(i => i.Item2)],
-        PossessionType.PAID_GEM or PossessionType.FREE_GEM => [(0, Possession(masterDb, type, 0))],
+            .Select(w => (w.WeaponId, WeaponName(masterDb, w.WeaponId))).OrderBy(w => w.Item2)],
+        PossessionType.COMPANION => [.. masterDb.EntityMCompanion.Select(c => (c.CompanionId, CompanionName(masterDb, c.CompanionId))).OrderBy(c => c.Item2)],
+        PossessionType.MATERIAL => [.. masterDb.EntityMMaterial.Select(m => (m.MaterialId, MaterialName(m.MaterialId))).OrderBy(m => m.Item2)],
+        PossessionType.CONSUMABLE_ITEM => [.. masterDb.EntityMConsumableItem.Select(c => (c.ConsumableItemId, ConsumableName(masterDb, c.ConsumableItemId))).OrderBy(c => c.Item2)],
+        PossessionType.IMPORTANT_ITEM => [.. masterDb.EntityMImportantItem.Select(i => (i.ImportantItemId, ImportantItemName(masterDb, i.ImportantItemId))).OrderBy(i => i.Item2)],
+        PossessionType.PAID_GEM or PossessionType.FREE_GEM => [(0, PossessionName(masterDb, type, 0))],
         _ => [],
     };
 }

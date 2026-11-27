@@ -42,9 +42,9 @@ public sealed class UserAdmin(
 
     private SavePoints SavePoints => new(store, DataOptions.ResolvePath(options.Value.Data.SavesDirectory));
 
-    public IReadOnlyList<UserRow> List()
+    public IReadOnlyList<UserRow> ListUsers()
     {
-        IReadOnlyDictionary<long, AccountRecord> records = accounts.All();
+        IReadOnlyDictionary<long, AccountRecord> records = accounts.AllAccounts();
         Dictionary<long, PlayerCard> cards = store.PlayerCards().ToDictionary(c => c.UserId);
         HashSet<long> ids = [.. cards.Keys, .. records.Keys];
         return [.. ids.Select(id =>
@@ -58,9 +58,9 @@ public sealed class UserAdmin(
         }).OrderByDescending(r => r.LastSeen ?? DateTime.MinValue)];
     }
 
-    public UserDetail? Detail(long userId)
+    public UserDetail? GetUserDetail(long userId)
     {
-        using IDisposable userLock = Lock(userId);
+        using IDisposable userLock = LockUser(userId);
         if (!store.TryGet(userId, out DarkUserMemoryDatabase db))
         {
             return null;
@@ -79,45 +79,45 @@ public sealed class UserAdmin(
             DateTimeOffset.FromUnixTimeMilliseconds(user?.RegisterDatetime ?? 0).UtcDateTime,
             lastLogin > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(lastLogin).UtcDateTime : null,
             db.EntityIUserTutorialProgress.Where(t => t.TutorialType == TutorialType.GAME_START).Select(t => t.ProgressPhase).FirstOrDefault(),
-            store.DevicesOf(userId), store.SessionsOf(userId), accounts.Find(userId));
+            store.DevicesOf(userId), store.SessionsOf(userId), accounts.FindAccount(userId));
     }
 
     /// <summary>The account's costumes, weapons, companions, materials and items, by name.</summary>
-    public IReadOnlyList<OwnedItem> Inventory(long userId)
+    public IReadOnlyList<OwnedItem> InventoryOf(long userId)
     {
-        using IDisposable userLock = Lock(userId);
+        using IDisposable userLock = LockUser(userId);
         if (!store.TryGet(userId, out DarkUserMemoryDatabase db))
         {
             return [];
         }
 
         List<OwnedItem> items = [];
-        items.AddRange(db.EntityIUserCostume.Select(c => new OwnedItem(PossessionType.COSTUME, c.CostumeId, text.Costume(MasterDb, c.CostumeId), 1, $"Lv {c.Level}, limit break {c.LimitBreakCount}")));
-        items.AddRange(db.EntityIUserWeapon.Select(w => new OwnedItem(PossessionType.WEAPON, w.WeaponId, text.Weapon(MasterDb, w.WeaponId), 1, $"Lv {w.Level}, limit break {w.LimitBreakCount}")));
-        items.AddRange(db.EntityIUserCompanion.Select(c => new OwnedItem(PossessionType.COMPANION, c.CompanionId, text.Companion(MasterDb, c.CompanionId), 1, $"Lv {c.Level}")));
-        items.AddRange(db.EntityIUserMaterial.Select(m => new OwnedItem(PossessionType.MATERIAL, m.MaterialId, text.Material(m.MaterialId), m.Count, "")));
-        items.AddRange(db.EntityIUserConsumableItem.Select(c => new OwnedItem(PossessionType.CONSUMABLE_ITEM, c.ConsumableItemId, text.Consumable(MasterDb, c.ConsumableItemId), c.Count, "")));
-        items.AddRange(db.EntityIUserImportantItem.Select(i => new OwnedItem(PossessionType.IMPORTANT_ITEM, i.ImportantItemId, text.ImportantItem(MasterDb, i.ImportantItemId), i.Count, "")));
+        items.AddRange(db.EntityIUserCostume.Select(c => new OwnedItem(PossessionType.COSTUME, c.CostumeId, text.CostumeName(MasterDb, c.CostumeId), 1, $"Lv {c.Level}, limit break {c.LimitBreakCount}")));
+        items.AddRange(db.EntityIUserWeapon.Select(w => new OwnedItem(PossessionType.WEAPON, w.WeaponId, text.WeaponName(MasterDb, w.WeaponId), 1, $"Lv {w.Level}, limit break {w.LimitBreakCount}")));
+        items.AddRange(db.EntityIUserCompanion.Select(c => new OwnedItem(PossessionType.COMPANION, c.CompanionId, text.CompanionName(MasterDb, c.CompanionId), 1, $"Lv {c.Level}")));
+        items.AddRange(db.EntityIUserMaterial.Select(m => new OwnedItem(PossessionType.MATERIAL, m.MaterialId, text.MaterialName(m.MaterialId), m.Count, "")));
+        items.AddRange(db.EntityIUserConsumableItem.Select(c => new OwnedItem(PossessionType.CONSUMABLE_ITEM, c.ConsumableItemId, text.ConsumableName(MasterDb, c.ConsumableItemId), c.Count, "")));
+        items.AddRange(db.EntityIUserImportantItem.Select(i => new OwnedItem(PossessionType.IMPORTANT_ITEM, i.ImportantItemId, text.ImportantItemName(MasterDb, i.ImportantItemId), i.Count, "")));
         return items;
     }
 
     /// <summary>Gifts waiting in the account's gift box.</summary>
-    public IReadOnlyList<(EntitySUserGift Gift, string Name)> Gifts(long userId)
+    public IReadOnlyList<(EntitySUserGift Gift, string Name)> GiftsOf(long userId)
     {
-        using IDisposable userLock = Lock(userId);
+        using IDisposable userLock = LockUser(userId);
         if (!store.TryGet(userId, out DarkUserMemoryDatabase db))
         {
             return [];
         }
         return [.. db.EntitySUserGift.Where(g => g.ReceivedDatetime == 0).OrderByDescending(g => g.GrantDatetime)
-            .Select(g => (g, text.Possession(MasterDb, (PossessionType)g.PossessionType, g.PossessionId)))];
+            .Select(g => (g, text.PossessionName(MasterDb, (PossessionType)g.PossessionType, g.PossessionId)))];
     }
 
     /// <summary>Sends a gift to one account; the player claims it in the gift box.</summary>
     public void SendGift(long userId, PossessionType type, int id, int count, string admin)
     {
-        Change(userId, db => GiftBoxHelper.Add(db, type, id, count, NowMs));
-        accounts.Audit(admin, "user.gift", userId.ToString(), $"{count} × {text.Possession(MasterDb, type, id)}");
+        ChangeUserData(userId, db => GiftBoxHelper.AddGift(db, type, id, count, NowMs));
+        accounts.WriteAuditEntry(admin, "user.gift", userId.ToString(), $"{count} × {text.PossessionName(MasterDb, type, id)}");
     }
 
     /// <summary>Sends a gift to every account. Returns how many got it.</summary>
@@ -126,10 +126,10 @@ public sealed class UserAdmin(
         int sent = 0;
         foreach (long userId in store.UserIds())
         {
-            Change(userId, db => GiftBoxHelper.Add(db, type, id, count, NowMs));
+            ChangeUserData(userId, db => GiftBoxHelper.AddGift(db, type, id, count, NowMs));
             sent++;
         }
-        accounts.Audit(admin, "all.gift", "all users", $"{count} × {text.Possession(MasterDb, type, id)} to {sent} accounts");
+        accounts.WriteAuditEntry(admin, "all.gift", "all users", $"{count} × {text.PossessionName(MasterDb, type, id)} to {sent} accounts");
         return sent;
     }
 
@@ -139,18 +139,18 @@ public sealed class UserAdmin(
     /// </summary>
     public string GrantNow(long userId, PossessionType type, int id, int count, string admin)
     {
-        string savePoint = Backup(userId);
-        Change(userId, db => PossessionHelper.Apply(db, type, id, count, MasterDb, NowMs));
+        string savePoint = BackupUser(userId);
+        ChangeUserData(userId, db => PossessionHelper.GrantPossession(db, type, id, count, MasterDb, NowMs));
         store.RevokeSessions(userId);
-        accounts.Audit(admin, "user.grant", userId.ToString(), $"{count} × {text.Possession(MasterDb, type, id)} (save point {savePoint})");
+        accounts.WriteAuditEntry(admin, "user.grant", userId.ToString(), $"{count} × {text.PossessionName(MasterDb, type, id)} (save point {savePoint})");
         return savePoint;
     }
 
     /// <summary>Sets a material, consumable or gem count outright (signs the player out).</summary>
     public string SetCount(long userId, PossessionType type, int id, long count, string admin)
     {
-        string savePoint = Backup(userId);
-        Change(userId, db =>
+        string savePoint = BackupUser(userId);
+        ChangeUserData(userId, db =>
         {
             switch (type)
             {
@@ -171,13 +171,13 @@ public sealed class UserAdmin(
             }
         });
         store.RevokeSessions(userId);
-        accounts.Audit(admin, "user.set-count", userId.ToString(), $"{text.Possession(MasterDb, type, id)} = {count} (save point {savePoint})");
+        accounts.WriteAuditEntry(admin, "user.set-count", userId.ToString(), $"{text.PossessionName(MasterDb, type, id)} = {count} (save point {savePoint})");
         return savePoint;
     }
 
     public void SetProfile(long userId, string name, string message, string admin)
     {
-        Change(userId, db =>
+        ChangeUserData(userId, db =>
         {
             EntityIUserProfile profile = db.EntityIUserProfile.GetOrCreate(userId);
             profile.Name = name;
@@ -186,23 +186,23 @@ public sealed class UserAdmin(
             profile.MessageUpdateDatetime = NowMs;
         });
         store.RevokeSessions(userId);
-        accounts.Audit(admin, "user.profile", userId.ToString(), $"name '{name}'");
+        accounts.WriteAuditEntry(admin, "user.profile", userId.ToString(), $"name '{name}'");
     }
 
     /// <summary>Makes an empty account (an invite) and returns its id and transfer code.</summary>
     public (long UserId, string Code) CreateInvite(string note, string admin)
     {
         long userId = store.CreateUser(MasterDb);
-        accounts.Ensure(userId, AccountOrigin.Admin, note);
+        accounts.EnsureAccount(userId, AccountOrigin.Admin, note);
         string code = accounts.IssueTransferCode(userId);
-        accounts.Audit(admin, "user.create", userId.ToString(), note);
+        accounts.WriteAuditEntry(admin, "user.create", userId.ToString(), note);
         return (userId, code);
     }
 
     public string NewTransferCode(long userId, string admin)
     {
         string code = accounts.IssueTransferCode(userId);
-        accounts.Audit(admin, "user.new-code", userId.ToString());
+        accounts.WriteAuditEntry(admin, "user.new-code", userId.ToString());
         return code;
     }
 
@@ -211,31 +211,31 @@ public sealed class UserAdmin(
     public void SetDisabled(long userId, bool disabled, string admin)
     {
         accounts.SetDisabled(userId, disabled);
-        accounts.Audit(admin, disabled ? "user.disable" : "user.enable", userId.ToString());
+        accounts.WriteAuditEntry(admin, disabled ? "user.disable" : "user.enable", userId.ToString());
     }
 
     public void SetBanned(long userId, bool banned, string reason, string admin)
     {
         accounts.SetBanned(userId, banned, reason);
-        accounts.Audit(admin, banned ? "user.ban" : "user.unban", userId.ToString(), banned ? reason.Trim() : "");
+        accounts.WriteAuditEntry(admin, banned ? "user.ban" : "user.unban", userId.ToString(), banned ? reason.Trim() : "");
     }
 
     public void SetCbt(long userId, bool cbt, string admin)
     {
         accounts.SetCbt(userId, cbt);
-        accounts.Audit(admin, cbt ? "user.cbt" : "user.uncbt", userId.ToString());
+        accounts.WriteAuditEntry(admin, cbt ? "user.cbt" : "user.uncbt", userId.ToString());
     }
 
     public void SetNote(long userId, string note, string admin)
     {
-        accounts.Update(userId, r => r.Note = note);
-        accounts.Audit(admin, "user.note", userId.ToString(), note);
+        accounts.UpdateAccount(userId, r => r.Note = note);
+        accounts.WriteAuditEntry(admin, "user.note", userId.ToString(), note);
     }
 
     public int SignOut(long userId, string admin)
     {
         int count = store.RevokeSessions(userId);
-        accounts.Audit(admin, "user.sign-out", userId.ToString());
+        accounts.WriteAuditEntry(admin, "user.sign-out", userId.ToString());
         return count;
     }
 
@@ -243,46 +243,46 @@ public sealed class UserAdmin(
     {
         store.RevokeSessions(userId);
         int count = store.RemoveDevices(userId);
-        accounts.Audit(admin, "user.remove-devices", userId.ToString(), $"{count} devices");
+        accounts.WriteAuditEntry(admin, "user.remove-devices", userId.ToString(), $"{count} devices");
         return count;
     }
 
-    public string? Export(long userId) => store.ExportUser(userId);
+    public string? ExportUser(long userId) => store.ExportUser(userId);
 
     public IReadOnlyList<SavePointInfo> SavePointsOf(long userId)
-        => [.. SavePoints.List().Where(s => s.Name.StartsWith($"admin-{userId}-", StringComparison.Ordinal) || s.Name.StartsWith($"user-{userId}", StringComparison.Ordinal))];
+        => [.. SavePoints.ListSavePoints().Where(s => s.Name.StartsWith($"admin-{userId}-", StringComparison.Ordinal) || s.Name.StartsWith($"user-{userId}", StringComparison.Ordinal))];
 
     /// <summary>Puts a save point back (signing the player out) and returns the user it restored.</summary>
     public long RestoreSavePoint(string name, string admin)
     {
-        long userId = SavePoints.Load(name);
+        long userId = SavePoints.RestoreSavePoint(name);
         store.RevokeSessions(userId);
-        accounts.Audit(admin, "user.restore", userId.ToString(), name);
+        accounts.WriteAuditEntry(admin, "user.restore", userId.ToString(), name);
         return userId;
     }
 
     /// <summary>Saves the account as a save point named <c>admin-&lt;user&gt;-&lt;time&gt;</c>.</summary>
-    public string Backup(long userId)
+    public string BackupUser(long userId)
     {
         string name = $"admin-{userId}-{timeProvider.GetUtcNow():yyyyMMddHHmmss}";
-        SavePoints.Save(name, userId);
+        SavePoints.SaveUser(name, userId);
         return name;
     }
 
     /// <summary>Changes the user's data under their lock and writes it like a request would.</summary>
-    private void Change(long userId, Action<DarkUserMemoryDatabase> change)
+    private void ChangeUserData(long userId, Action<DarkUserMemoryDatabase> change)
     {
-        using IDisposable userLock = Lock(userId);
+        using IDisposable userLock = LockUser(userId);
         if (!store.TryGet(userId, out DarkUserMemoryDatabase db))
         {
             throw new InvalidOperationException($"There is no user {userId}.");
         }
 
-        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.Snapshot(db);
+        Dictionary<string, TableSnapshot> before = UserDataDiffBuilder.SnapshotTables(db);
         change(db);
         store.SaveChanges(userId, before, db);
     }
 
-    private IDisposable Lock(long userId)
+    private IDisposable LockUser(long userId)
         => store.Locks.TryAcquire(userId, UserDataStore.LockTimeout) ?? throw new TimeoutException($"User {userId} stayed busy; try again.");
 }

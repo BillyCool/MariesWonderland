@@ -16,7 +16,7 @@
     {
         <p class="ok">Received: <strong>@(string.IsNullOrEmpty(_parsed?.PlayerName) ? "your save" : _parsed.PlayerName)</strong>, level @_parsed?.Level.</p>
         <p>An administrator will look at it. Check back with this ticket:</p>
-        <p class="code">@TransferCode.Format(_ticket)</p>
+        <p class="code">@TransferCode.FormatForDisplay(_ticket)</p>
         <p><a href="/import/status?ticket=@_ticket">Check the status</a> (bookmark this link; the ticket is shown only now).</p>
         @if (_parsed?.Warnings.Count > 0)
         {
@@ -86,7 +86,7 @@
         }
 
         // Every upload counts towards the address's limit, so the queue can't be flooded.
-        Limiter.Fail(client);
+        Limiter.RecordFailure(client);
         try
         {
             using Stream stream = Save.OpenReadStream();
@@ -99,6 +99,6 @@
         }
 
         string submitter = $"{(Contact ?? "").Trim()} ({client})".Trim();
-        _ticket = Imports.Submit(_parsed, Path.GetFileName(Save.FileName), submitter);
+        _ticket = Imports.SubmitImport(_parsed, Path.GetFileName(Save.FileName), submitter);
     }
 }

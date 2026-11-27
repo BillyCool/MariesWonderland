@@ -158,7 +158,7 @@ public class CageOrnamentServiceTests
     private static CageOrnamentService CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new CageOrnamentService(store, masterDb, TimeProvider.System);
     }
 

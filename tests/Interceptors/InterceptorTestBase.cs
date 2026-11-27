@@ -39,7 +39,7 @@ public abstract class InterceptorTestBase
     protected static UserDataStore CreateStoreWithUser(long userId, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(userId, userDb);
+        store.ReplaceUser(userId, userDb);
         return store;
     }
 

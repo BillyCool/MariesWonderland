@@ -10,7 +10,7 @@ namespace MariesWonderland.Accounts;
 /// </summary>
 public sealed class SeedTransfer(UserDataStore store, UserDataSeeder seeder, AccountStore accounts)
 {
-    public LinkResult Link(string tokenValue)
+    public LinkResult LinkSeedSave(string tokenValue)
     {
         if (accounts.TransferTokenProblem(tokenValue) is { } problem)
         {
@@ -25,7 +25,7 @@ public sealed class SeedTransfer(UserDataStore store, UserDataSeeder seeder, Acc
 
         string uuid = accounts.FindToken(tokenValue)!.DeviceUuid;
         long userId = store.SeedUserFromDatabase(uuid, seededDb);
-        accounts.Ensure(userId, AccountOrigin.Seed);
+        accounts.EnsureAccount(userId, AccountOrigin.Seed);
         return accounts.LinkTransferDirect(tokenValue, userId);
     }
 }

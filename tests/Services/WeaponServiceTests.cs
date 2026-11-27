@@ -1292,7 +1292,7 @@ public class WeaponServiceTests
         int greatSuccessRoll = int.MaxValue)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return new WeaponServiceImpl(
             masterDb,
             store,

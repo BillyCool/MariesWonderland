@@ -23,7 +23,7 @@ public sealed class ArenaSeasonPlannerTests
     {
         EntityMPvpSeason last = new() { PvpSeasonId = 202100, NameAssetPath = "3", SeasonStartDatetime = Jan2030 - 28 * Day, SeasonEndDatetime = Jan2030 - 1000, PvpSeasonGroupingId = 6, PvpGradeGroupId = 2, PvpSeasonRankRewardRankGroupId = 4 };
 
-        IReadOnlyList<PlannedSeason> plan = ArenaSeasonPlanner.Plan([last], [new EntityMMaintenance { MaintenanceId = 91050 }], 3, 28);
+        IReadOnlyList<PlannedSeason> plan = ArenaSeasonPlanner.PlanSeasons([last], [new EntityMMaintenance { MaintenanceId = 91050 }], 3, 28);
 
         Assert.Equal([202101, 202102, 202103], plan.Select(p => p.Season.PvpSeasonId));
         Assert.Equal(Jan2030, plan[0].Season.SeasonStartDatetime);
@@ -61,7 +61,7 @@ public sealed class MasterPublishTests : IDisposable
         MasterDatabaseFixture.SkipIfUnavailable();
         byte[] original = File.ReadAllBytes(TestSettings.MasterDataPath);
 
-        byte[] written = MasterDataFile.Parse(original).Write(new Dictionary<string, byte[]>());
+        byte[] written = MasterDataFile.Parse(original).WriteWithReplacedTables(new Dictionary<string, byte[]>());
 
         Assert.Equal(original, written);
     }
@@ -79,7 +79,7 @@ public sealed class MasterPublishTests : IDisposable
         {
             // Compare decompressed contents: the compressor may pick other blocks for the same data.
             byte[] original = MessagePackSerializer.ConvertToJson(file.TableBytes(table.FileName), lz4).Select(c => (byte)c).ToArray();
-            byte[] ours = MessagePackSerializer.ConvertToJson(MasterDataFile.Serialize(table, table.Rows(db)), lz4).Select(c => (byte)c).ToArray();
+            byte[] ours = MessagePackSerializer.ConvertToJson(MasterDataFile.SerializeRows(table, table.RowsIn(db)), lz4).Select(c => (byte)c).ToArray();
             if (!original.AsSpan().SequenceEqual(ours))
             {
                 differing.Add(table.FileName);
@@ -95,9 +95,9 @@ public sealed class MasterPublishTests : IDisposable
         MasterDatabaseFixture.SkipIfUnavailable();
         File.Copy(TestSettings.MasterDataPath, Path.Combine(_folder, $"{Version}.bin.e"));
         FakeTimeProvider time = new(DateTimeOffset.UtcNow);
-        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.Options($"Data Source={_dbPath}");
+        Microsoft.EntityFrameworkCore.DbContextOptions<SqliteUserDbContext> options = SqliteUserDbContext.OptionsFor($"Data Source={_dbPath}");
         Func<UserDbContext> createContext = () => new SqliteUserDbContext(options);
-        new EfUserPersistence(createContext).Migrate();
+        new EfUserPersistence(createContext).MigrateDatabase();
         AccountStore accounts = new(createContext, time);
         MasterDataHolder holder = new(MasterDataSnapshot.Load(Path.Combine(_folder, $"{Version}.bin.e"), Version, stampFileTime: false));
         MasterDraft draft = new(holder);
@@ -105,28 +105,28 @@ public sealed class MasterPublishTests : IDisposable
             Options.Create(new ServerOptions { Paths = new PathsOptions { MasterDatabase = _folder }, Data = new DataOptions { LatestMasterDataVersion = Version } }),
             NullLogger<MasterDataPublisher>.Instance);
 
-        MasterTable seasons = MasterTables.Get<EntityMPvpSeason>();
+        MasterTable seasons = MasterTables.ForType<EntityMPvpSeason>();
         EntityMPvpSeason first = holder.Current.Database.EntityMPvpSeason.OrderBy(s => s.PvpSeasonId).First();
         long originalEnd = first.SeasonEndDatetime;
-        int changed = draft.Modify(seasons, r => ((EntityMPvpSeason)r).PvpSeasonId == first.PvpSeasonId, r => ((EntityMPvpSeason)r).SeasonEndDatetime = originalEnd + 1000);
+        int changed = draft.ModifyMatchingRows(seasons, r => ((EntityMPvpSeason)r).PvpSeasonId == first.PvpSeasonId, r => ((EntityMPvpSeason)r).SeasonEndDatetime = originalEnd + 1000);
         Assert.Equal(1, changed);
         Assert.Equal(originalEnd, first.SeasonEndDatetime);
-        Assert.Single(draft.Changes());
+        Assert.Single(draft.RowChanges());
 
         string version = publisher.Publish("admin", "test");
 
         Assert.StartsWith(Version + "_", version);
         Assert.Equal(version, holder.Current.Version);
-        Assert.Equal(originalEnd + 1000, holder.Current.Database.EntityMPvpSeason.Find(first.PvpSeasonId)!.SeasonEndDatetime);
+        Assert.Equal(originalEnd + 1000, holder.Current.Database.EntityMPvpSeason.FindByKey(first.PvpSeasonId)!.SeasonEndDatetime);
         Assert.Empty(draft.EditedTables);
         // The other tables are untouched.
         Assert.Equal(BinaryMasterDataLoader.Load(TestSettings.MasterDataPath).EntityMShop.Count, holder.Current.Database.EntityMShop.Count);
 
-        MasterDataEdit edit = Assert.Single(publisher.History());
+        MasterDataEdit edit = Assert.Single(publisher.RecentEdits());
         draft.ApplyInverse(MasterDataPublisher.ChangesOf(edit));
         publisher.Publish("admin", "undo");
 
-        Assert.Equal(originalEnd, holder.Current.Database.EntityMPvpSeason.Find(first.PvpSeasonId)!.SeasonEndDatetime);
+        Assert.Equal(originalEnd, holder.Current.Database.EntityMPvpSeason.FindByKey(first.PvpSeasonId)!.SeasonEndDatetime);
 
         // A restart advertises the stamped version again.
         MasterDataHolder restarted = new(MasterDataSnapshot.Load(Path.Combine(_folder, $"{Version}.bin.e"), Version, stampFileTime: false));
@@ -142,9 +142,9 @@ public sealed class MasterPublishTests : IDisposable
         MasterDatabaseFixture.SkipIfUnavailable();
         MasterDataHolder holder = new(MasterDataSnapshot.Load(TestSettings.MasterDataPath, Version, stampFileTime: false));
         MasterDraft draft = new(holder);
-        MasterTable seasons = MasterTables.Get<EntityMPvpSeason>();
+        MasterTable seasons = MasterTables.ForType<EntityMPvpSeason>();
         EntityMPvpSeason existing = holder.Current.Database.EntityMPvpSeason.First();
 
-        Assert.Throws<InvalidOperationException>(() => draft.Add(seasons, [seasons.Copy(existing)]));
+        Assert.Throws<InvalidOperationException>(() => draft.AddRows(seasons, [seasons.CopyRow(existing)]));
     }
 }

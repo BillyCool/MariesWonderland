@@ -114,7 +114,7 @@ public class QuestMissionEvaluatorTests(MasterDatabaseFixture fixture) : Service
         engine.EnsureQuestRows(userDb, quest.QuestId);
 
         // One weapon skill, nobody down: 21001 and "nobody down" are met, 21002 and the bonus are not.
-        QuestFinishResult first = engine.Finish(userDb, quest, target, isWin: true, NowMs, battles: [Battle(weaponSkills: 1, characters: (true, 1000, 500))]);
+        QuestFinishResult first = engine.FinishQuest(userDb, quest, target, isWin: true, NowMs, battles: [Battle(weaponSkills: 1, characters: (true, 1000, 500))]);
 
         Assert.Equal(2, first.MissionClearRewards.Count);
         Assert.Empty(first.MissionClearCompleteRewards);
@@ -125,7 +125,7 @@ public class QuestMissionEvaluatorTests(MasterDatabaseFixture fixture) : Service
         Assert.False(Cleared(userDb, quest, 1));
 
         // Two skills this time: only the missing mission pays, and it completes the quest.
-        QuestFinishResult second = engine.Finish(userDb, quest, target, isWin: true, NowMs, battles: [Battle(weaponSkills: 2, characters: (true, 1000, 500))]);
+        QuestFinishResult second = engine.FinishQuest(userDb, quest, target, isWin: true, NowMs, battles: [Battle(weaponSkills: 2, characters: (true, 1000, 500))]);
 
         Assert.Single(second.MissionClearRewards);
         Assert.Single(second.MissionClearCompleteRewards);
@@ -143,7 +143,7 @@ public class QuestMissionEvaluatorTests(MasterDatabaseFixture fixture) : Service
         DarkUserMemoryDatabase userDb = CreateUser();
         engine.EnsureQuestRows(userDb, quest.QuestId);
 
-        QuestFinishResult result = engine.Finish(userDb, quest, new QuestCampaignTarget(quest.QuestId, QuestType.MAIN_QUEST), isWin: true, NowMs, battles: []);
+        QuestFinishResult result = engine.FinishQuest(userDb, quest, new QuestCampaignTarget(quest.QuestId, QuestType.MAIN_QUEST), isWin: true, NowMs, battles: []);
 
         Assert.Empty(result.MissionClearRewards);
         Assert.False(result.IsBigWin);

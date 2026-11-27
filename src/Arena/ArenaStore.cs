@@ -94,10 +94,10 @@ public sealed class ArenaStore
     /// when they have none. The season's bots are made (by <paramref name="createBots"/>) when its first player
     /// arrives. <paramref name="defense"/>, when given, refreshes what others see of their defense deck.
     /// </summary>
-    public ArenaStanding Enter(ArenaSeason season, long userId, long playerId, int initialPoints, ArenaDefense? defense, long nowMs, Func<IEnumerable<ArenaEntry>> createBots, out bool isNew)
+    public ArenaStanding EnterSeason(ArenaSeason season, long userId, long playerId, int initialPoints, ArenaDefense? defense, long nowMs, Func<IEnumerable<ArenaEntry>> createBots, out bool isNew)
     {
         bool entered = false;
-        ArenaStanding standing = Write(nowMs, changes =>
+        ArenaStanding standing = WriteChange(nowMs, changes =>
         {
             if (!_entries.Values.Any(e => e.SeasonId == season.SeasonId && e.IsBot))
             {
@@ -131,7 +131,7 @@ public sealed class ArenaStore
             {
                 changes.SavedEntries.Add(entry);
             }
-            return StandingOf(entry, Ranks(season.SeasonId));
+            return StandingOf(entry, PlacesByUser(season.SeasonId));
         });
         isNew = entered;
         return standing;
@@ -139,7 +139,7 @@ public sealed class ArenaStore
 
     /// <summary>Refreshes what others see of the player's defense deck in a season they're in; no-op otherwise.</summary>
     public void UpdateDefense(int seasonId, long userId, ArenaDefense defense, long nowMs)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             if (_entries.TryGetValue((seasonId, userId), out ArenaEntry? entry) && SetDefense(entry, defense))
             {
@@ -151,45 +151,45 @@ public sealed class ArenaStore
     // ---- Reads ----
 
     /// <summary>The player's (or bot's) standing in a season; null when they aren't in it.</summary>
-    public ArenaStanding? Standing(int seasonId, long userId, long nowMs)
-        => Write(nowMs, _ => _entries.TryGetValue((seasonId, userId), out ArenaEntry? entry) ? StandingOf(entry, Ranks(seasonId)) : null);
+    public ArenaStanding? FindStanding(int seasonId, long userId, long nowMs)
+        => WriteChange(nowMs, _ => _entries.TryGetValue((seasonId, userId), out ArenaEntry? entry) ? StandingOf(entry, PlacesByUser(seasonId)) : null);
 
     /// <summary>A player or bot of the season by player id; null when there's none.</summary>
     public ArenaStanding? FindByPlayerId(int seasonId, long playerId, long nowMs)
-        => Write(nowMs, _ =>
+        => WriteChange(nowMs, _ =>
         {
             ArenaEntry? entry = _entries.Values.FirstOrDefault(e => e.SeasonId == seasonId && e.PlayerId == playerId);
-            return entry == null ? null : StandingOf(entry, Ranks(seasonId));
+            return entry == null ? null : StandingOf(entry, PlacesByUser(seasonId));
         });
 
     /// <summary>A bot of any season still kept, by player id (bots of ended seasons are dropped when it's settled).</summary>
     public ArenaStanding? FindBot(long playerId, long nowMs)
-        => Write(nowMs, _ =>
+        => WriteChange(nowMs, _ =>
         {
             ArenaEntry? bot = _entries.Values.FirstOrDefault(e => e.IsBot && e.PlayerId == playerId);
-            return bot == null ? null : StandingOf(bot, Ranks(bot.SeasonId));
+            return bot == null ? null : StandingOf(bot, PlacesByUser(bot.SeasonId));
         });
 
     /// <summary>A page of the ranking from <paramref name="rankFrom"/> (1-based), and how many are ranked.</summary>
     public (IReadOnlyList<ArenaStanding> Page, int Count) Ranking(int seasonId, int rankFrom, int count, long nowMs)
-        => Write(nowMs, _ =>
+        => WriteChange(nowMs, _ =>
         {
-            List<ArenaEntry> ranked = Ranked(seasonId);
+            List<ArenaEntry> ranked = RankedEntries(seasonId);
             int skip = Math.Max(rankFrom, 1) - 1;
             IReadOnlyList<ArenaStanding> page = [.. ranked.Skip(skip).Take(count).Select((e, i) => StandingOf(e, skip + i + 1))];
             return (page, ranked.Count);
         });
 
     /// <summary>The opponents on offer now, in card order (ones no longer in the season are left out).</summary>
-    public IReadOnlyList<ArenaStanding> Matching(int seasonId, long userId, long nowMs)
-        => Write(nowMs, _ =>
+    public IReadOnlyList<ArenaStanding> MatchingOpponents(int seasonId, long userId, long nowMs)
+        => WriteChange(nowMs, _ =>
         {
             if (!_entries.TryGetValue((seasonId, userId), out ArenaEntry? entry))
             {
                 return [];
             }
 
-            Dictionary<long, int> ranks = Ranks(seasonId);
+            Dictionary<long, int> ranks = PlacesByUser(seasonId);
             return (IReadOnlyList<ArenaStanding>)[.. entry.MatchingUserIds
                 .Select(id => _entries.GetValueOrDefault((seasonId, id)))
                 .OfType<ArenaEntry>()
@@ -197,10 +197,10 @@ public sealed class ArenaStore
         });
 
     /// <summary>The player's attacks (or the attacks on them) this season, newest first.</summary>
-    public IReadOnlyList<ArenaLogLine> Log(int seasonId, long userId, bool asAttacker, long nowMs)
-        => Write(nowMs, _ =>
+    public IReadOnlyList<ArenaLogLine> BattleLog(int seasonId, long userId, bool asAttacker, long nowMs)
+        => WriteChange(nowMs, _ =>
         {
-            Dictionary<long, int> ranks = Ranks(seasonId);
+            Dictionary<long, int> ranks = PlacesByUser(seasonId);
             List<ArenaLogLine> lines = [];
             foreach (ArenaBattle battle in _battles.Values
                 .Where(b => b.SeasonId == seasonId && b.FinishedAt != 0 && (asAttacker ? b.AttackerUserId : b.DefenderUserId) == userId)
@@ -221,15 +221,15 @@ public sealed class ArenaStore
         });
 
     /// <summary>The player's weekly results, oldest first (open weeks hold their current points and place).</summary>
-    public IReadOnlyList<ArenaWeek> Weeks(long userId, long nowMs)
-        => Write(nowMs, _ => (IReadOnlyList<ArenaWeek>)[.. _weeks.Values
+    public IReadOnlyList<ArenaWeek> WeeklyResults(long userId, long nowMs)
+        => WriteChange(nowMs, _ => (IReadOnlyList<ArenaWeek>)[.. _weeks.Values
             .Where(w => w.UserId == userId)
             .OrderBy(w => w.WeekStart)
             .Select(w => new ArenaWeek { UserId = w.UserId, WeekStart = w.WeekStart, SeasonId = w.SeasonId, FinalPoint = w.FinalPoint, FinalRank = w.FinalRank, Closed = w.Closed })]);
 
     /// <summary>The player's most recently started Arena battle (finished or not): its id and start time; null when none is kept.</summary>
     public (long BattleId, long StartedAt)? LatestBattle(long userId, long nowMs)
-        => Write(nowMs, _ =>
+        => WriteChange(nowMs, _ =>
         {
             ArenaBattle? battle = _battles.Values.Where(b => b.AttackerUserId == userId).MaxBy(b => b.StartedAt);
             return battle == null ? ((long, long)?)null : (battle.BattleId, battle.StartedAt);
@@ -243,7 +243,7 @@ public sealed class ArenaStore
     /// fewer than that are in range, the nearest ones outside it fill the list.
     /// </summary>
     public IReadOnlyList<ArenaStanding> NewMatching(int seasonId, long userId, Random random, long nowMs)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             if (!_entries.TryGetValue((seasonId, userId), out ArenaEntry? entry))
             {
@@ -271,17 +271,17 @@ public sealed class ArenaStore
 
             entry.MatchingUserIds = [.. picked.Select(e => e.UserId)];
             changes.SavedEntries.Add(entry);
-            Dictionary<long, int> ranks = Ranks(seasonId);
+            Dictionary<long, int> ranks = PlacesByUser(seasonId);
             return (IReadOnlyList<ArenaStanding>)[.. picked.Select(e => StandingOf(e, ranks))];
         });
 
     /// <summary>Whether the player may attack this opponent now: they're in the season and on the player's list.</summary>
     public ArenaOutcome CanStart(int seasonId, long userId, long opponentUserId, long nowMs)
-        => Write(nowMs, _ => CanStartLocked(seasonId, userId, opponentUserId));
+        => WriteChange(nowMs, _ => CanStartLocked(seasonId, userId, opponentUserId));
 
     /// <summary>Records a battle starting, with both decks as the logs will show them. A battle left unfinished is dropped.</summary>
     public ArenaOutcome StartBattle(int seasonId, long userId, long opponentUserId, ArenaDefense attackerDeck, ArenaDefense defenderDeck, long nowMs)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             ArenaOutcome outcome = CanStartLocked(seasonId, userId, opponentUserId);
             if (outcome != ArenaOutcome.Ok)
@@ -317,7 +317,7 @@ public sealed class ArenaStore
     /// the result and updates this week's result. Null when there's no such battle in progress.
     /// </summary>
     public ArenaFinish? FinishBattle(int seasonId, long userId, long opponentUserId, bool isVictory, long nowMs)
-        => Write(nowMs, changes =>
+        => WriteChange(nowMs, changes =>
         {
             ArenaBattle? battle = _battles.Values.FirstOrDefault(b =>
                 b.SeasonId == seasonId && b.AttackerUserId == userId && b.DefenderUserId == opponentUserId && b.FinishedAt == 0);
@@ -329,12 +329,12 @@ public sealed class ArenaStore
             }
 
             int beforePoints = attacker.Points;
-            int beforeRank = Ranks(seasonId)[userId];
+            int beforeRank = PlacesByUser(seasonId)[userId];
             int change = isVictory
                 ? ArenaPoints.WinGain(attacker.Points, defender.Points)
                 : -ArenaPoints.LossCost(attacker.Points, defender.Points);
-            int attackerChange = Move(attacker, change, nowMs);
-            int defenderChange = Move(defender, -change, nowMs);
+            int attackerChange = ApplyPointsChange(attacker, change, nowMs);
+            int defenderChange = ApplyPointsChange(defender, -change, nowMs);
 
             if (isVictory)
             {
@@ -354,7 +354,7 @@ public sealed class ArenaStore
             battle.AttackerPointsChange = attackerChange;
             battle.DefenderPointsChange = defenderChange;
 
-            int afterRank = Ranks(seasonId)[userId];
+            int afterRank = PlacesByUser(seasonId)[userId];
             long weekStart = GameDayHelper.StartOfWeek(nowMs);
             if (!_weeks.TryGetValue((userId, weekStart), out ArenaWeek? week))
             {
@@ -374,12 +374,12 @@ public sealed class ArenaStore
     // ---- Internals (callers hold the lock) ----
 
     /// <summary>Runs one change under the lock, after settling what has ended, and saves what it changed.</summary>
-    private T Write<T>(long nowMs, Func<ArenaChanges, T> change)
+    private T WriteChange<T>(long nowMs, Func<ArenaChanges, T> change)
     {
         lock (_lock)
         {
             ArenaChanges changes = new();
-            Settle(nowMs, changes);
+            SettleEndedWeeksAndSeasons(nowMs, changes);
             T result = change(changes);
             if (!changes.IsEmpty)
             {
@@ -393,7 +393,7 @@ public sealed class ArenaStore
     /// Freezes weeks that ended and settles seasons that ended, in time order. A week whose season ended first closes
     /// with the season (its bots are still there for the ranking); at the same instant weeks go before seasons.
     /// </summary>
-    private void Settle(long nowMs, ArenaChanges changes)
+    private void SettleEndedWeeksAndSeasons(long nowMs, ArenaChanges changes)
     {
         Dictionary<int, long> seasonEnds = [];
         foreach (ArenaEntry entry in _entries.Values)
@@ -422,7 +422,7 @@ public sealed class ArenaStore
 
         foreach ((long _, int kind, int seasonId, long weekStart) in events.OrderBy(e => e.At).ThenBy(e => e.Kind))
         {
-            Dictionary<long, int> ranks = Ranks(seasonId);
+            Dictionary<long, int> ranks = PlacesByUser(seasonId);
             if (kind == 0)
             {
                 foreach (ArenaWeek week in _weeks.Values.Where(w => w.SeasonId == seasonId && w.WeekStart == weekStart && !w.Closed))
@@ -468,7 +468,7 @@ public sealed class ArenaStore
     }
 
     /// <summary>Applies a points change (never below 0) and returns the change that actually happened.</summary>
-    private static int Move(ArenaEntry entry, int change, long nowMs)
+    private static int ApplyPointsChange(ArenaEntry entry, int change, long nowMs)
     {
         int before = entry.Points;
         entry.Points = Math.Max(entry.Points + change, 0);
@@ -495,15 +495,15 @@ public sealed class ArenaStore
     }
 
     /// <summary>The season's players and bots by place: most points first, then whoever reached them first.</summary>
-    private List<ArenaEntry> Ranked(int seasonId)
+    private List<ArenaEntry> RankedEntries(int seasonId)
         => [.. _entries.Values
             .Where(e => e.SeasonId == seasonId)
             .OrderByDescending(e => e.Points)
             .ThenBy(e => e.PointsChangedAt)
             .ThenBy(e => e.UserId)];
 
-    private Dictionary<long, int> Ranks(int seasonId)
-        => Ranked(seasonId).Select((e, i) => (e.UserId, Rank: i + 1)).ToDictionary(r => r.UserId, r => r.Rank);
+    private Dictionary<long, int> PlacesByUser(int seasonId)
+        => RankedEntries(seasonId).Select((e, i) => (e.UserId, Rank: i + 1)).ToDictionary(r => r.UserId, r => r.Rank);
 
     private static ArenaStanding StandingOf(ArenaEntry entry, Dictionary<long, int> ranks)
         => StandingOf(entry, ranks.GetValueOrDefault(entry.UserId));

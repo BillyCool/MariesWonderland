@@ -64,8 +64,8 @@
         @foreach (object row in Shown.Take(500))
         {
             string key = _kind.Table.KeyOf(row);
-            long start = (long)_kind.Start.Get(row)!;
-            long end = (long)_kind.End.Get(row)!;
+            long start = (long)_kind.Start.GetValue(row)!;
+            long end = (long)_kind.End.GetValue(row)!;
             <tr class="@(_changed.Contains(key) ? "cell-edited" : "")">
                 <td><MudCheckBox T="bool" Value="_selected.Contains(key)" ValueChanged="v => Toggle(key, v)" Size="Size.Small" /></td>
                 <td>@_kind.Name(row, MasterData.Current.Database, Text)</td>
@@ -111,8 +111,8 @@
             DarkMasterMemoryDatabase db = MasterData.Current.Database;
             return [.. _rows.Where(row =>
             {
-                long start = (long)_kind.Start.Get(row)!;
-                long end = (long)_kind.End.Get(row)!;
+                long start = (long)_kind.Start.GetValue(row)!;
+                long end = (long)_kind.End.GetValue(row)!;
                 bool stateOk = _state switch
                 {
                     "running" => start <= now && end > now,
@@ -125,7 +125,7 @@
                     || _kind.Name(row, db, Text).Contains(_search, StringComparison.OrdinalIgnoreCase)
                     || _kind.Table.KeyOf(row).Contains(_search, StringComparison.OrdinalIgnoreCase);
                 return stateOk && groupOk && searchOk;
-            }).OrderByDescending(r => (long)_kind.Start.Get(r)!)];
+            }).OrderByDescending(r => (long)_kind.Start.GetValue(r)!)];
         }
     }
 
@@ -133,7 +133,7 @@
 
     protected override void OnParametersSet()
     {
-        _kind = ScheduleKinds.Find(Slug) ?? ScheduleKinds.All[0];
+        _kind = ScheduleKinds.FindBySlug(Slug) ?? ScheduleKinds.All[0];
         Load();
     }
 
@@ -145,13 +145,13 @@
 
     private void Load()
     {
-        _rows = Draft.Rows(_kind.Table);
-        _changed = [.. Draft.Changes().Where(c => c.Table == _kind.Table.Name).Select(c => c.Key)];
+        _rows = Draft.RowsOf(_kind.Table);
+        _changed = [.. Draft.RowChanges().Where(c => c.Table == _kind.Table.Name).Select(c => c.Key)];
     }
 
     private void Pick(string? slug)
     {
-        _kind = ScheduleKinds.Find(slug) ?? _kind;
+        _kind = ScheduleKinds.FindBySlug(slug) ?? _kind;
         _selected.Clear();
         _group = null;
         Load();
@@ -199,11 +199,11 @@
         long now = NowMs;
         Apply(row =>
         {
-            if ((long)_kind.Start.Get(row)! > now)
+            if ((long)_kind.Start.GetValue(row)! > now)
             {
-                _kind.Start.Set(row, now);
+                _kind.Start.SetValue(row, now);
             }
-            _kind.End.Set(row, until);
+            _kind.End.SetValue(row, until);
         }, "running until " + _until);
     }
 
@@ -211,7 +211,7 @@
     {
         if (TryUntil(out long until))
         {
-            Apply(row => _kind.End.Set(row, until), "ending " + _until);
+            Apply(row => _kind.End.SetValue(row, until), "ending " + _until);
         }
     }
 
@@ -221,17 +221,17 @@
         Apply(row =>
         {
             // An end before the start would confuse the client; an unstarted row ends when it starts.
-            long start = (long)_kind.Start.Get(row)!;
-            _kind.End.Set(row, Math.Max(start, now));
+            long start = (long)_kind.Start.GetValue(row)!;
+            _kind.End.SetValue(row, Math.Max(start, now));
         }, "ended now");
     }
 
     private void Apply(Action<object> change, string what)
     {
         HashSet<string> keys = [.. _selected];
-        Run(() =>
+        RunWithFeedback(() =>
         {
-            int count = Draft.Modify(_kind.Table, r => keys.Contains(_kind.Table.KeyOf(r)), change);
+            int count = Draft.ModifyMatchingRows(_kind.Table, r => keys.Contains(_kind.Table.KeyOf(r)), change);
             Snackbar.Add($"{count} {(count == 1 ? "row" : "rows")} {what} (in the draft).", Severity.Success);
         });
     }

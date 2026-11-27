@@ -1114,7 +1114,7 @@ public class QuestServiceTests
     private static QuestServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         MissionTracker missions = TestServices.Missions(masterDb);
         return new QuestServiceImpl(store, masterDb, TestServices.QuestEngine(masterDb, missions), new QuestCampaignHelper(masterDb), missions, TimeProvider.System);
     }

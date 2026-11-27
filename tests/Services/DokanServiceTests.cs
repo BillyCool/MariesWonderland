@@ -116,7 +116,7 @@ public class DokanServiceTests
     private static UserDataStore CreateStore(DarkUserMemoryDatabase userDb)
     {
         UserDataStore store = new(TimeProvider.System);
-        store.Set(UserId, userDb);
+        store.ReplaceUser(UserId, userDb);
         return store;
     }
 }

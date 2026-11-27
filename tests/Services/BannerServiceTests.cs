@@ -125,7 +125,7 @@ public class BannerServiceTests
 
     private static BannerServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, GachaTable records, BoxSummonTable? summons = null, UserDataStore? store = null, DevModeOptions? devMode = null)
         => new(store ?? new UserDataStore(TimeProvider.System), masterDb, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)),
-            summons ?? BoxSummonTable.Empty, GachaTestKit.Catalogs(masterDb, records, listPromotions: false), TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
+            summons ?? BoxSummonTable.Empty, GachaTestKit.CreateCatalogs(masterDb, records, listPromotions: false), TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
 
     private static GachaTable Records(params BannerSetup[] setups) => new(setups);
 

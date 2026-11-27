@@ -18,7 +18,7 @@ public class NotificationService(UserDataStore store, TimeProvider timeProvider)
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
 
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-        int giftNotReceiveCount = GiftService.Listable(userDb, userId, nowMs).Count();
+        int giftNotReceiveCount = GiftService.ListableGifts(userDb, userId, nowMs).Count();
 
         return Task.FromResult(new GetHeaderNotificationResponse
         {
