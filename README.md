@@ -5,7 +5,7 @@ An open-source server implementation for mobile game NieR Reincarnation.
 ## Requirements
 
 #### PC
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [.NET 11 SDK](https://dotnet.microsoft.com/download)
 - [Visual Studio 2026](https://visualstudio.microsoft.com/downloads) or [Rider](https://www.jetbrains.com/rider/)
 - [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools) (`adb`)
 
@@ -79,7 +79,7 @@ They can also be set from environment variables, e.g. `Kestrel__Endpoints__Grpc_
 
 ## Project structure
 ```
-src/                  .NET 10 gRPC + HTTP server
+src/                  .NET 11 gRPC + HTTP server
   proto/              protobuf service definitions
   Services/           gRPC service implementations
   Data/               in-memory data stores (master + user)
