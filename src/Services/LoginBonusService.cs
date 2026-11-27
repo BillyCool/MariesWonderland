@@ -81,14 +81,19 @@ public class LoginBonusService(UserDataStore store, DarkMasterMemoryDatabase mas
 
     /// <summary>
     /// Whether a bonus is for this player. Start condition 0 is everyone; 4 and 6 are the welcome back bonuses, for a
-    /// player in a comeback period. Other conditions aren't known yet, so those bonuses aren't given.
+    /// player in a comeback period; 5 is for new or returning players (a beginner or comeback period). Other conditions
+    /// aren't known, so those bonuses aren't given.
     /// </summary>
     private static bool IsForUser(EntityMLoginBonus bonus, UserCampaignStatus campaigns, long nowMs) => bonus.LoginBonusStartConditionId switch
     {
         0 => true,
-        _ when IsComebackBonus(bonus) => campaigns.ComebackSinceMs is long since && since <= nowMs && nowMs < campaigns.ComebackUntilMs,
+        4 or 6 => IsComeback(campaigns, nowMs),
+        5 => IsComeback(campaigns, nowMs) || (campaigns.BeginnerSinceMs is long since && since <= nowMs && nowMs < campaigns.BeginnerUntilMs),
         _ => false
     };
+
+    private static bool IsComeback(UserCampaignStatus campaigns, long nowMs)
+        => campaigns.ComebackSinceMs is long since && since <= nowMs && nowMs < campaigns.ComebackUntilMs;
 
     private static bool IsComebackBonus(EntityMLoginBonus bonus) => bonus.LoginBonusStartConditionId is 4 or 6;
 

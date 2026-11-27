@@ -317,7 +317,7 @@ public class LoginBonusServiceTests
         Bonus(masterDb, 1, pages: 1000);
         Bonus(masterDb, 91, pages: 1, startMs: nowMs - 1000, endMs: nowMs + 86_400_000);
         Bonus(masterDb, 2, pages: 1, startMs: 1, endMs: 2);
-        Bonus(masterDb, 97, pages: 1, condition: 5);
+        Bonus(masterDb, 97, pages: 1, condition: 9);
         foreach (int id in new[] { 1, 91, 2, 97 })
         {
             masterDb.EntityMLoginBonusStamp.Add(new EntityMLoginBonusStamp { LoginBonusId = id, LowerPageNumber = 1, StampNumber = 1, RewardPossessionType = PossessionType.FREE_GEM, RewardCount = id });
@@ -356,7 +356,35 @@ public class LoginBonusServiceTests
         Assert.Equal(50, Assert.Single(returning.EntitySUserGift).Count);
     }
 
-    private static void Bonus(DarkMasterMemoryDatabase masterDb, int id, int pages, long startMs = 0, long endMs = long.MaxValue, int condition = 0)
+    [Theory]
+    [InlineData("new", true)]
+    [InlineData("returning", true)]
+    [InlineData("regular", false)]
+    public async Task ReceiveStamp_NewOrReturningPlayerBonus_GoesOnlyToThem(string player, bool stamped)
+    {
+        DarkMasterMemoryDatabase masterDb = new();
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        Bonus(masterDb, 97, pages: 1, condition: 5);
+        masterDb.EntityMLoginBonusStamp.Add(new EntityMLoginBonusStamp { LoginBonusId = 97, LowerPageNumber = 1, StampNumber = 1, RewardPossessionType = PossessionType.FREE_GEM, RewardCount = 28000 });
+        masterDb.EntityMBeginnerCampaign.Add(new EntityMBeginnerCampaign { BeginnerCampaignId = 1, GrantCampaignTermDayCount = 14 });
+        masterDb.EntityMComebackCampaign.Add(new EntityMComebackCampaign { ComebackCampaignId = 1, GrantCampaignTermDayCount = 7 });
+        DarkUserMemoryDatabase userDb = new() { UserId = UserId };
+        if (player == "new")
+        {
+            userDb.EntityIUserBeginnerCampaign.Add(new EntityIUserBeginnerCampaign { UserId = UserId, BeginnerCampaignId = 1, CampaignRegisterDatetime = nowMs - 1000 });
+        }
+        if (player == "returning")
+        {
+            userDb.EntityIUserComebackCampaign.Add(new EntityIUserComebackCampaign { UserId = UserId, ComebackCampaignId = 1, ComebackDatetime = nowMs - 1000 });
+        }
+        LoginBonusServiceImpl service = new(CreateStore(masterDb, userDb), masterDb, TimeProvider.System);
+
+        await service.ReceiveStamp(new Empty(), FakeServerCallContext.For(UserId));
+
+        Assert.Equal(stamped, userDb.EntitySUserGift.Any(g => g.Count == 28000));
+    }
+
+        private static void Bonus(DarkMasterMemoryDatabase masterDb, int id, int pages, long startMs = 0, long endMs = long.MaxValue, int condition = 0)
         => masterDb.EntityMLoginBonus.Add(new EntityMLoginBonus
         {
             LoginBonusId = id,
