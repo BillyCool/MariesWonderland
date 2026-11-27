@@ -243,6 +243,33 @@ public class ShopServiceTests
     }
 
     [Fact]
+    public async Task RefreshUserData_GemRefreshes_CostByTheDaysCount_AndTheCountStartsOverTheNextDay()
+    {
+        DateTimeOffset now = new(2024, 4, 29, 12, 0, 0, TimeSpan.Zero);
+        Microsoft.Extensions.Time.Testing.FakeTimeProvider time = new(now);
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        masterDb.EntityMShopReplaceableGem.AddRange(
+        [
+            new EntityMShopReplaceableGem { LineupUpdateCountLowerLimit = 1, NecessaryGem = 10 },
+            new EntityMShopReplaceableGem { LineupUpdateCountLowerLimit = 2, NecessaryGem = 30 }
+        ]);
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserGem.Add(new EntityIUserGem { UserId = UserId, FreeGem = 35 });
+        ShopServiceImpl service = CreateService(masterDb, userDb, timeProvider: time);
+
+        await service.RefreshUserData(new RefreshRequest { IsGemUsed = true }, FakeServerCallContext.For(UserId));
+        await service.RefreshUserData(new RefreshRequest { IsGemUsed = true }, FakeServerCallContext.For(UserId));
+        Assert.Equal(25, Assert.Single(userDb.EntityIUserGem).FreeGem);
+        await Assert.ThrowsAsync<Grpc.Core.RpcException>(() => service.RefreshUserData(new RefreshRequest { IsGemUsed = true }, FakeServerCallContext.For(UserId)));
+
+        time.Advance(TimeSpan.FromDays(1));
+        await service.RefreshUserData(new RefreshRequest(), FakeServerCallContext.For(UserId));
+
+        Assert.Equal(0, Assert.Single(userDb.EntityIUserShopReplaceable).LineupUpdateCount);
+        Assert.Equal(25, Assert.Single(userDb.EntityIUserGem).FreeGem);
+    }
+
+    [Fact]
     public async Task Buy_StaminaRecovery_KeepsRegenerationPendingUntilNow()
     {
         DateTimeOffset now = new(2024, 4, 29, 12, 0, 0, TimeSpan.Zero);

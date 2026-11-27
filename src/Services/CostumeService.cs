@@ -175,6 +175,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
         {
             int maxLevel = LevelHelper.CostumeMaxLevel(_masterDb, userDb, costume, costumeMaster);
             (costume.Level, costume.Exp) = LevelHelper.ApplyExp(_masterDb, rarityRow.RequiredExpForLevelUpNumericalParameterMapId, costume.Exp, maxLevel);
+            CostumeLevelBonusHelper.Release(_masterDb, userDb, costume.CostumeId, costume.Level);
         }
 
         _missions.Record(userDb, MissionClearConditionType.COSTUME_ENHANCE_BY_COUNT, 1, nowMs);
@@ -515,14 +516,10 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
         return Task.FromResult(new EnhanceActiveSkillResponse());
     }
 
-    /// <summary>
-    /// Stub for level bonus confirmation; returns empty response.
-    /// </summary>
-    /// <summary>
-    /// Acknowledges that the player has seen the level bonus notification. No server-side state change needed.
-    /// </summary>
+    /// <summary>The player has seen the costume's level bonus notice up to the level sent.</summary>
     public override Task<RegisterLevelBonusConfirmedResponse> RegisterLevelBonusConfirmed(RegisterLevelBonusConfirmedRequest request, ServerCallContext context)
     {
+        CostumeLevelBonusHelper.Confirm(_store.GetOrCreate(context.GetUserId()), request.CostumeId, request.Level);
         return Task.FromResult(new RegisterLevelBonusConfirmedResponse());
     }
 

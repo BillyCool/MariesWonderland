@@ -136,6 +136,7 @@ public static class PossessionHelper
             userDb.EntityIUserCharacter.Add(new EntityIUserCharacter { UserId = userDb.UserId, CharacterId = masterCostume.CharacterId, Level = 1 });
 
         userDb.EntityIUserCostumeActiveSkill.Add(new EntityIUserCostumeActiveSkill { UserId = userDb.UserId, UserCostumeUuid = uuid, Level = 1, AcquisitionDatetime = nowMs });
+        Costumes.CostumeLevelBonusHelper.Release(masterDb, userDb, costumeId, 1, confirmed: true);
     }
 
     /// <summary>
@@ -157,6 +158,7 @@ public static class PossessionHelper
         costume.LimitBreakCount = enhanced.LimitBreakCount;
         costume.Level = Math.Max(enhanced.Level, 1);
         costume.Exp = CostumeExpForLevel(masterDb, costumeId, costume.Level);
+        Costumes.CostumeLevelBonusHelper.Release(masterDb, userDb, costumeId, costume.Level, confirmed: true);
         EntityIUserCostumeActiveSkill? skill = userDb.EntityIUserCostumeActiveSkill.FirstOrDefault(s => s.UserCostumeUuid == costume.UserCostumeUuid);
         if (skill != null)
         {

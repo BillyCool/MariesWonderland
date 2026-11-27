@@ -1,4 +1,4 @@
-﻿using MariesWonderland.Configuration;
+using MariesWonderland.Configuration;
 using MariesWonderland.Data;
 using MariesWonderland.Helpers;
 using MariesWonderland.Missions;
@@ -764,6 +764,7 @@ public sealed class QuestEngine(DarkMasterMemoryDatabase masterDb, GameConfig ga
 
             int maxLevel = LevelHelper.CostumeMaxLevel(_masterDb, userDb, costume, masterCostume);
             (costume.Level, costume.Exp) = LevelHelper.ApplyExp(_masterDb, rarity.RequiredExpForLevelUpNumericalParameterMapId, costume.Exp + quest.CostumeExp, maxLevel);
+            Costumes.CostumeLevelBonusHelper.Release(_masterDb, userDb, costume.CostumeId, costume.Level);
         }
     }
 

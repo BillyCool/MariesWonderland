@@ -1,3 +1,4 @@
+using MariesWonderland.Constants;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Data;
@@ -168,14 +169,31 @@ public class ShopService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
             }
         }
 
+        // The refresh count starts over with the daily reset.
+        EntityIUserShopReplaceable? replaceable = userDb.EntityIUserShopReplaceable.FirstOrDefault(r => r.UserId == userId);
+        if (replaceable != null && replaceable.LineupUpdateCount > 0 && GameDayHelper.IsBeforeToday(replaceable.LatestLineupUpdateDatetime, nowMs))
+        {
+            replaceable.LineupUpdateCount = 0;
+        }
+
         if (request.IsGemUsed)
         {
-            EntityIUserShopReplaceable? replaceable = userDb.EntityIUserShopReplaceable.FirstOrDefault(r => r.UserId == userId);
             if (replaceable == null)
             {
                 replaceable = new EntityIUserShopReplaceable { UserId = userId };
                 userDb.EntityIUserShopReplaceable.Add(replaceable);
             }
+
+            // The price for the refreshes made so far today, as the client shows it (the first is free).
+            int price = _masterDb.EntityMShopReplaceableGem
+                .Where(g => g.LineupUpdateCountLowerLimit <= replaceable.LineupUpdateCount)
+                .OrderByDescending(g => g.LineupUpdateCountLowerLimit)
+                .FirstOrDefault()?.NecessaryGem ?? 0;
+            if (price > 0 && !DeductPrice(userDb, PriceType.GEM, 0, price))
+            {
+                throw GameError.Refuse(ShopErrors.NotEnoughGemsToRefresh);
+            }
+
             replaceable.LineupUpdateCount++;
             replaceable.LatestLineupUpdateDatetime = nowMs;
 
