@@ -93,7 +93,8 @@ public static class SaveImporter
 
         using ZipArchive zip = new(buffer, ZipArchiveMode.Read);
         List<ZipArchiveEntry> tables = [.. zip.Entries.Where(e => e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))];
-        // The sizes in the zip's directory; reading an entry also fails if it unpacks to more than its stated size.
+        // The sizes in the zip's directory; reading an entry never unpacks more than its stated size (it stops there or
+        // fails its checksum), so a forged size can't unpack more.
         // Each entry is checked first, so the sum can't overflow.
         if (tables.Any(e => e.Length > maxUnzippedBytes) || tables.Sum(e => e.Length) > maxUnzippedBytes)
         {

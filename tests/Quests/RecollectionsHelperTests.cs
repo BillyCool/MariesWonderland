@@ -96,6 +96,20 @@ public class RecollectionsHelperTests
     }
 
     [Fact]
+    public void Clear_AgainWithAnotherDeck_LocksOnlyThatDecksItems()
+    {
+        (DarkUserMemoryDatabase userDb, EntityIUserDeck deck) = UserWithDeck();
+        RecollectionsHelper.RecordClear(Master(), userDb, CostumeChapter, 1, deck, Now);
+        string keptUuid = userDb.EntityIUserDeckLimitContentRestricted.Single(r => r.TargetUuid == "costume-2").DeckRestrictedUuid;
+
+        userDb.EntityIUserDeckCharacter.Single(c => c.UserDeckCharacterUuid == "dc1").UserCostumeUuid = "costume-3";
+        RecollectionsHelper.RecordClear(Master(), userDb, CostumeChapter, 1, deck, Now);
+
+        Assert.Equal(["costume-2", "costume-3"], Locked(userDb, PossessionType.COSTUME));
+        Assert.Equal(keptUuid, userDb.EntityIUserDeckLimitContentRestricted.Single(r => r.TargetUuid == "costume-2").DeckRestrictedUuid);
+    }
+
+    [Fact]
     public void Clear_OnAWeaponFloor_AlsoLocksMainAndSubWeapons()
     {
         (DarkUserMemoryDatabase userDb, EntityIUserDeck deck) = UserWithDeck();

@@ -312,6 +312,45 @@ public class WeaponServiceTests
     }
 
     [Fact]
+    public async Task EnhanceByMaterial_AFirstFormAtMaxLevel_DoesNotUnlockTheEvolutionStories()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        ConfigureMainWeapon(
+            masterDb,
+            weaponType: WeaponType.SWORD,
+            maxLevelFunctionId: MaxLevelFunctionId,
+            requiredExpMapId: ExpMapId,
+            enhancementCostByMaterialFunctionId: EnhanceByMaterialCostFunctionId,
+            weaponStoryReleaseConditionGroupId: WeaponStoryGroupId);
+        AddLinearFunction(masterDb, MaxLevelFunctionId, slope: 0, intercept: 2);
+        AddLinearFunction(masterDb, EnhanceByMaterialCostFunctionId, slope: 0, intercept: 0);
+        AddLevelThreshold(masterDb, ExpMapId, level: 1, requiredExp: 0);
+        AddLevelThreshold(masterDb, ExpMapId, level: 2, requiredExp: 100);
+        AddStoryCondition(masterDb, WeaponStoryGroupId, storyIndex: 2, WeaponStoryReleaseConditionType.REACH_INITIAL_MAX_LEVEL, conditionValue: 0);
+        AddStoryCondition(masterDb, WeaponStoryGroupId, storyIndex: 3, WeaponStoryReleaseConditionType.REACH_SPECIFIED_EVOLUTION_COUNT, conditionValue: 1);
+        AddStoryCondition(masterDb, WeaponStoryGroupId, storyIndex: 4, WeaponStoryReleaseConditionType.REACH_ONCE_EVOLVED_MAX_LEVEL, conditionValue: 0);
+        masterDb.EntityMWeaponEvolutionGroup.AddRange(
+        [
+            new EntityMWeaponEvolutionGroup { WeaponEvolutionGroupId = WeaponEvolutionGroupId, EvolutionOrder = 1, WeaponId = TargetWeaponId },
+            new EntityMWeaponEvolutionGroup { WeaponEvolutionGroupId = WeaponEvolutionGroupId, EvolutionOrder = 2, WeaponId = EvolvedWeaponId }
+        ]);
+        AddMaterial(masterDb, SameWeaponMaterialId, effectValue: 100, weaponType: WeaponType.SWORD);
+
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserWeapon.Add(new EntityIUserWeapon { UserId = UserId, UserWeaponUuid = "target-weapon", WeaponId = TargetWeaponId, Level = 1 });
+        userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = UserId, MaterialId = SameWeaponMaterialId, Count = 1 });
+
+        WeaponServiceImpl service = CreateService(masterDb, userDb);
+        EnhanceByMaterialRequest request = new() { UserWeaponUuid = "target-weapon" };
+        request.Materials[SameWeaponMaterialId] = 1;
+
+        await service.EnhanceByMaterial(request, FakeServerCallContext.For(UserId));
+
+        Assert.Equal(2, Assert.Single(userDb.EntityIUserWeapon).Level);
+        Assert.Equal(2, Assert.Single(userDb.EntityIUserWeaponStory).ReleasedMaxStoryIndex);
+    }
+
+    [Fact]
     public async Task EnhanceByMaterial_AppliesSameWeaponBonusCapsExpAndUnlocksStories()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
@@ -975,13 +1014,13 @@ public class WeaponServiceTests
             new EntityMWeaponEvolutionGroup
             {
                 WeaponEvolutionGroupId = WeaponEvolutionGroupId,
-                EvolutionOrder = 0,
+                EvolutionOrder = 1,
                 WeaponId = TargetWeaponId
             },
             new EntityMWeaponEvolutionGroup
             {
                 WeaponEvolutionGroupId = WeaponEvolutionGroupId,
-                EvolutionOrder = 1,
+                EvolutionOrder = 2,
                 WeaponId = EvolvedWeaponId
             }
         ]);

@@ -64,24 +64,30 @@ public static class RecollectionsHelper
         status.LimitContentQuestStatusType = 1;
         status.EventQuestChapterId = eventQuestChapterId;
 
+        // A door's locks are the items of the deck that cleared it last.
         if (deck != null)
         {
-            foreach ((PossessionType possessionType, string uuid) in RestrictedItems(userDb, deck, RestrictedTypes(masterDb, eventQuestChapterId, nowMs)))
+            HashSet<(PossessionType, string)> items = [.. RestrictedItems(userDb, deck, RestrictedTypes(masterDb, eventQuestChapterId, nowMs))];
+            userDb.EntityIUserDeckLimitContentRestricted.RemoveAll(r => r.EventQuestChapterId == eventQuestChapterId && r.QuestId == questId
+                && !items.Contains((r.PossessionType, r.TargetUuid)));
+            foreach ((PossessionType possessionType, string uuid) in items)
             {
                 bool alreadyLocked = userDb.EntityIUserDeckLimitContentRestricted.Any(r =>
                     r.EventQuestChapterId == eventQuestChapterId && r.QuestId == questId && r.PossessionType == possessionType && r.TargetUuid == uuid);
-                if (!alreadyLocked)
+                if (alreadyLocked)
                 {
-                    userDb.EntityIUserDeckLimitContentRestricted.Add(new EntityIUserDeckLimitContentRestricted
-                    {
-                        UserId = userDb.UserId,
-                        EventQuestChapterId = eventQuestChapterId,
-                        QuestId = questId,
-                        DeckRestrictedUuid = Guid.NewGuid().ToString(),
-                        PossessionType = possessionType,
-                        TargetUuid = uuid
-                    });
+                    continue;
                 }
+
+                userDb.EntityIUserDeckLimitContentRestricted.Add(new EntityIUserDeckLimitContentRestricted
+                {
+                    UserId = userDb.UserId,
+                    EventQuestChapterId = eventQuestChapterId,
+                    QuestId = questId,
+                    DeckRestrictedUuid = Guid.NewGuid().ToString(),
+                    PossessionType = possessionType,
+                    TargetUuid = uuid
+                });
             }
         }
 

@@ -1064,18 +1064,8 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             return;
         }
 
-        // Determine the weapon's position in its evolution chain
-        bool hasEvo = false;
-        int evoOrder = 0;
-        foreach (EntityMWeaponEvolutionGroup evo in _masterDb.EntityMWeaponEvolutionGroup)
-        {
-            if (evo.WeaponId == weaponId)
-            {
-                hasEvo = true;
-                evoOrder = evo.EvolutionOrder;
-                break;
-            }
-        }
+        // How many times this form has evolved: the chain's first form (EvolutionOrder 1) none.
+        int evolutionCount = Math.Max(0, (_masterDb.EntityMWeaponEvolutionGroup.FirstOrDefault(e => e.WeaponId == weaponId)?.EvolutionOrder ?? 1) - 1);
 
         // Evaluate each story release condition for this weapon
         foreach (EntityMWeaponStoryReleaseConditionGroup cond in _masterDb.EntityMWeaponStoryReleaseConditionGroup)
@@ -1090,8 +1080,8 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
                 WeaponStoryReleaseConditionType.ACQUISITION => true,
                 WeaponStoryReleaseConditionType.REACH_SPECIFIED_LEVEL => level >= cond.ConditionValue,
                 WeaponStoryReleaseConditionType.REACH_INITIAL_MAX_LEVEL => CheckInitialMaxLevel(wm, level),
-                WeaponStoryReleaseConditionType.REACH_ONCE_EVOLVED_MAX_LEVEL => hasEvo && evoOrder >= 1 && CheckInitialMaxLevel(wm, level),
-                WeaponStoryReleaseConditionType.REACH_SPECIFIED_EVOLUTION_COUNT => hasEvo && evoOrder >= cond.ConditionValue,
+                WeaponStoryReleaseConditionType.REACH_ONCE_EVOLVED_MAX_LEVEL => evolutionCount >= 1 && CheckInitialMaxLevel(wm, level),
+                WeaponStoryReleaseConditionType.REACH_SPECIFIED_EVOLUTION_COUNT => evolutionCount >= cond.ConditionValue,
                 _ => false
             };
 
