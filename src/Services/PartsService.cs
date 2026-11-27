@@ -25,7 +25,7 @@ public class PartsService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
     /// <summary>
     /// Sells one or more parts from the player's inventory, awarding gold based on each part's rarity and level.
-    /// Protected parts are silently skipped.
+    /// Protected parts are silently skipped. A memoir in a deck or a memoir set is in use and refuses the whole sale.
     /// </summary>
     public override Task<SellResponse> Sell(SellRequest request, ServerCallContext context)
     {
@@ -35,6 +35,10 @@ public class PartsService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         if (request.UserPartsUuid.Any(uuid => DeckGearHelper.IsPartsInDeck(userDb, uuid)))
         {
             throw GameError.Refuse(DeckErrors.PartsInDeck);
+        }
+        if (request.UserPartsUuid.Any(uuid => userDb.EntityIUserPartsPreset.Any(p => p.UserPartsUuid01 == uuid || p.UserPartsUuid02 == uuid || p.UserPartsUuid03 == uuid)))
+        {
+            throw GameError.Refuse(DeckErrors.PartsInPreset);
         }
 
         int totalGold = 0;
@@ -91,14 +95,6 @@ public class PartsService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
             userDb.EntityIUserParts.Remove(part);
             userDb.EntityIUserPartsStatusSub.RemoveAll(s => s.UserPartsUuid == uuid);
-
-            // A sold memoir leaves the presets that held it: its slot becomes empty.
-            foreach (EntityIUserPartsPreset preset in userDb.EntityIUserPartsPreset)
-            {
-                preset.UserPartsUuid01 = preset.UserPartsUuid01 == uuid ? string.Empty : preset.UserPartsUuid01;
-                preset.UserPartsUuid02 = preset.UserPartsUuid02 == uuid ? string.Empty : preset.UserPartsUuid02;
-                preset.UserPartsUuid03 = preset.UserPartsUuid03 == uuid ? string.Empty : preset.UserPartsUuid03;
-            }
         }
 
         // Award total gold earned from the sale

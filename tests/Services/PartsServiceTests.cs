@@ -97,6 +97,31 @@ public class PartsServiceTests
     }
 
     [Fact]
+    public async Task Sell_AMemoirAMemoirSetHolds_IsRefusedAndNothingIsSold()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        ConfigurePartsMaster(masterDb, sellFunctionId: 11);
+
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserParts.AddRange(
+        [
+            new EntityIUserParts { UserId = UserId, UserPartsUuid = "set-part", PartsId = 1 },
+            new EntityIUserParts { UserId = UserId, UserPartsUuid = "spare-part", PartsId = 1 },
+        ]);
+        userDb.EntityIUserPartsPreset.Add(new EntityIUserPartsPreset { UserId = UserId, UserPartsPresetNumber = 19, UserPartsUuid03 = "set-part" });
+
+        PartsService service = CreateService(masterDb, userDb);
+
+        RpcException error = await Assert.ThrowsAsync<RpcException>(() => service.Sell(
+            new SellRequest { UserPartsUuid = { "spare-part", "set-part" } },
+            FakeServerCallContext.For(UserId)));
+
+        Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
+        Assert.Equal(2, userDb.EntityIUserParts.Count);
+        Assert.Equal("set-part", Assert.Single(userDb.EntityIUserPartsPreset).UserPartsUuid03);
+    }
+
+    [Fact]
     public async Task Sell_RemovesAttachedSubStatusesForSoldPartsOnly()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
@@ -169,24 +194,12 @@ public class PartsServiceTests
             }
         ]);
 
-        userDb.EntityIUserPartsPreset.Add(new EntityIUserPartsPreset
-        {
-            UserId = UserId,
-            UserPartsPresetNumber = 1,
-            UserPartsUuid01 = "kept-part",
-            UserPartsUuid02 = "sold-part",
-            UserPartsUuid03 = "",
-            Name = "Preset"
-        });
-
         PartsService service = CreateService(masterDb, userDb);
 
         await service.Sell(
             new SellRequest { UserPartsUuid = { "sold-part" } },
             FakeServerCallContext.For(UserId));
 
-        EntityIUserPartsPreset preset = Assert.Single(userDb.EntityIUserPartsPreset);
-        Assert.Equal(("kept-part", "", ""), (preset.UserPartsUuid01, preset.UserPartsUuid02, preset.UserPartsUuid03));
         Assert.Single(userDb.EntityIUserParts);
         Assert.Equal("kept-part", userDb.EntityIUserParts.Single().UserPartsUuid);
         Assert.Single(userDb.EntityIUserPartsStatusSub);
