@@ -678,6 +678,23 @@ public partial class GachaTableTests
     }
 
     [Fact]
+    public async Task Shards_OfABannerNotInTheList_StillConvert()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DarkMasterMemoryDatabase masterDb = new();
+        masterDb.EntityMGachaMedal.Add(new EntityMGachaMedal { GachaMedalId = 77, ConsumableItemId = 9077, AutoConvertDatetime = now.AddDays(-1).ToUnixTimeMilliseconds(), ConversionRate = 1 });
+
+        DarkUserMemoryDatabase userDb = new() { UserId = UserId };
+        userDb.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = UserId, ConsumableItemId = 9077, Count = 12 });
+        GachaServiceImpl service = CreateService(masterDb, userDb, new DevModeOptions(), new GachaTable([]), time: new FakeTimeProvider(now));
+
+        ConvertedGachaMedal converted = (await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId))).ConvertedGachaMedal;
+
+        Assert.Equal((9077, 12), (converted.ConvertedMedalPossession.Single().ConsumableItemId, converted.ConvertedMedalPossession.Single().Count));
+        Assert.Equal(12, converted.ObtainPossession.Count);
+    }
+
+    [Fact]
     public void ShardAutoConvert_IsTheMedalRowsDate_AndTheLaterOneWhenTwoRowsShareAShard()
     {
         DarkMasterMemoryDatabase masterDb = new();

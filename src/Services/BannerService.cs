@@ -45,7 +45,8 @@ public class BannerService(UserDataStore store, DarkMasterMemoryDatabase masterD
                 && (_devMode.IsAllBannersEnabled || (p.Row.StartDatetime <= nowMs && nowMs < p.Row.EndDatetime)))
             .Select(p => (p.Row, p.Index, Entry: catalog.Find(p.Row.DestinationDomainId)))
             .Where(p => p.Entry is { } entry && entry.GachaId == p.Row.DestinationDomainId && entry.LabelType != GachaLabelType.CHAPTER
-                && (entry.BoxSummon != null || _devMode.IsAllBannersEnabled || (entry.StartDatetime <= nowMs && nowMs < entry.EndDatetime)))
+                && (entry.BoxSummon != null || _devMode.IsAllBannersEnabled || (entry.StartDatetime <= nowMs && nowMs < entry.EndDatetime))
+                && !GachaService.IsHiddenWithoutTickets(entry, userDb, _devMode.IsFreeGachaEnabled))
             .OrderByDescending(p => p.Row.SortOrderDesc)
             .ThenBy(p => p.Index)
             .DistinctBy(p => p.Row.DestinationDomainId)

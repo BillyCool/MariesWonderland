@@ -66,7 +66,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
         GetGachaListResponse response = new()
         {
-            ConvertedGachaMedal = ConvertExpiredMedals(userDb, catalog.Items, entries, nowMs)
+            ConvertedGachaMedal = ConvertExpiredMedals(userDb, catalog.Items, nowMs)
         };
 
         List<List<Gacha>> groups = [];
@@ -83,9 +83,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             if (entry.BoxSummon is { Kind: BoxSummonKind.CHAPTER } chapterSummon && !BoxSummonTable.IsChapterReached(userDb, _masterDb, chapterSummon))
                 continue;
 
-            // A banner paid with tickets alone is hidden while the user holds none of its tickets (the game's own behaviour).
-            if (entry.BoxSummon == null && entry.PricePhases.Count > 0 && entry.PricePhases.All(p => p.PriceType == PriceType.CONSUMABLE_ITEM)
-                && !entry.PricePhases.Any(p => CanPay(userDb, p.PriceType, p.PriceId, p.Price)))
+            if (IsHiddenWithoutTickets(entry, userDb, _devMode.IsFreeGachaEnabled))
                 continue;
 
             // The client builds a step-up from one Gacha per step (CalculatorGacha.CreateStepupDataGacha picks the one whose step is the
@@ -634,6 +632,14 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         state.Count += execCount;
     }
 
+    /// <summary>
+    /// A banner paid with tickets alone is hidden while the user holds none of its tickets (the game's own behaviour), unless
+    /// summons are free. The summon list and Mama's banner both apply it.
+    /// </summary>
+    public static bool IsHiddenWithoutTickets(GachaEntry entry, DarkUserMemoryDatabase userDb, bool isFreeGacha)
+        => !isFreeGacha && entry.BoxSummon == null && entry.PricePhases.Count > 0 && entry.PricePhases.All(p => p.PriceType == PriceType.CONSUMABLE_ITEM)
+            && !entry.PricePhases.Any(p => CanPay(userDb, p.PriceType, p.PriceId, p.Price));
+
     /// <summary>Whether the user holds the price: the item, paid gems, or gems (free first, then paid).</summary>
     private static bool CanPay(DarkUserMemoryDatabase userDb, PriceType priceType, int priceId, int amount)
     {
@@ -687,14 +693,15 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     /// the same number of Bookmarks (times the shard's conversion rate, 1 for all) are given. The client shows the result
     /// as a popup on the summon screen. The shard items held are the only count, so a second call finds nothing to convert.
     /// </summary>
-    private ConvertedGachaMedal ConvertExpiredMedals(DarkUserMemoryDatabase userDb, SummonItems items, IEnumerable<GachaEntry> entries, long nowMs)
+    private ConvertedGachaMedal ConvertExpiredMedals(DarkUserMemoryDatabase userDb, SummonItems items, long nowMs)
     {
         ConvertedGachaMedal converted = new()
         {
             ObtainPossession = new ConsumableItemPossession { ConsumableItemId = BookmarkConsumableItemId }
         };
 
-        foreach (IGrouping<int, GachaEntry> shard in entries.Where(e => e.Medal != null).GroupBy(e => e.Medal!.ConsumableItemId))
+        // Every shard in the master data, listed banner or not.
+        foreach (IGrouping<int, EntityMGachaMedal> shard in _masterDb.EntityMGachaMedal.GroupBy(m => m.ConsumableItemId))
         {
             if (!items.ShardAutoConvert.TryGetValue(shard.Key, out long convertsAt) || convertsAt <= 0 || nowMs < convertsAt)
                 continue;
@@ -703,7 +710,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             if (held == null || held.Count <= 0)
                 continue;
 
-            int rate = shard.First().Medal!.ConversionRate > 0 ? shard.First().Medal!.ConversionRate : 1;
+            int rate = Math.Max(1, shard.Max(m => m.ConversionRate));
             int bookmarks = held.Count * rate;
             converted.ConvertedMedalPossession.Add(new ConsumableItemPossession { ConsumableItemId = shard.Key, Count = held.Count });
             held.Count = 0;

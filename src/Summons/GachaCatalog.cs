@@ -90,11 +90,11 @@ public sealed class BannerPools
 
     /// <summary>
     /// The pool a guaranteed slot draws from when it isn't the rolled tier's; null = the rolled tier like any other summon
-    /// (also when the banner has no featured costume to draw). The draw and the rates both use it.
+    /// (also when the banner has no costume to hold the slot to). The draw and the rates both use it.
     /// </summary>
     public TierPool? Held(SlotGuarantee? guarantee)
     {
-        if (guarantee is not { Kind: TierKind.COSTUME, From: not GuaranteeSource.ANY } || GuaranteedPool == null)
+        if (guarantee is not { Kind: TierKind.COSTUME, From: not GuaranteeSource.ANY })
         {
             return null;
         }

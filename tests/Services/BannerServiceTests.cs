@@ -104,6 +104,25 @@ public class BannerServiceTests
         Assert.Equal(["promo_running", "promo_ended", "promo_of_an_ended_banner"], all.TermLimitedGacha.Select(b => b.GachaAssetName));
     }
 
+    [Fact]
+    public async Task GetMamaBanner_HidesATicketOnlySummon_WhileNoTicketIsHeld_LikeTheSummonList()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        AddPromotion(masterDb, "promo_tickets", 1001, sortOrder: 10);
+        GachaTable records = Records(Listed(1001) with { Phases = [new(1, PhaseKind.SINGLE, PriceType.CONSUMABLE_ITEM, 1002, 1, 1, 1)] });
+        UserDataStore store = new(TimeProvider.System);
+        DarkUserMemoryDatabase userDb = store.GetOrCreate(UserId);
+
+        GetMamaBannerResponse none = await CreateService(masterDb, records, store: store).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
+        GetMamaBannerResponse free = await CreateService(masterDb, records, store: store, devMode: new DevModeOptions { FreeGacha = true }).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
+        userDb.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = UserId, ConsumableItemId = 1002, Count = 1 });
+        GetMamaBannerResponse held = await CreateService(masterDb, records, store: store).GetMamaBanner(new GetMamaBannerRequest(), FakeServerCallContext.For(UserId));
+
+        Assert.Empty(none.TermLimitedGacha);
+        Assert.Equal([1001], free.TermLimitedGacha.Select(b => b.GachaId));
+        Assert.Equal([1001], held.TermLimitedGacha.Select(b => b.GachaId));
+    }
+
     private static BannerServiceImpl CreateService(DarkMasterMemoryDatabase masterDb, GachaTable records, BoxSummonTable? summons = null, UserDataStore? store = null, DevModeOptions? devMode = null)
         => new(store ?? new UserDataStore(TimeProvider.System), masterDb, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)),
             summons ?? BoxSummonTable.Empty, GachaTestKit.Catalogs(masterDb, records, listPromotions: false), TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
