@@ -3274,6 +3274,46 @@ namespace MariesWonderland.Persistence.Migrations.Sqlite
                     b.ToTable("SGachaRewardState", (string)null);
                 });
 
+            modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySOmikuji", b =>
+                {
+                    b.Property<int>("OmikujiId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GuaranteedMamaDraw")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("OmikujiId");
+
+                    b.ToTable("SOmikuji", (string)null);
+                });
+
+            modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySOmikujiFortune", b =>
+                {
+                    b.Property<int>("OmikujiId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ResultAssetId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsMama")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Rewards")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Weight")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("OmikujiId", "ResultAssetId");
+
+                    b.ToTable("SOmikujiFortune", (string)null);
+                });
+
             modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySPlayHistory", b =>
                 {
                     b.Property<long>("UserId")
@@ -3455,6 +3495,25 @@ namespace MariesWonderland.Persistence.Migrations.Sqlite
                     b.HasKey("UserId", "UserGiftUuid");
 
                     b.ToTable("SUserGift", (string)null);
+                });
+
+            modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySUserOmikuji", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("OmikujiId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DrawCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HasDrawnMama")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "OmikujiId");
+
+                    b.ToTable("SUserOmikuji", (string)null);
                 });
 
             modelBuilder.Entity("MariesWonderland.Persistence.DeviceAccount", b =>

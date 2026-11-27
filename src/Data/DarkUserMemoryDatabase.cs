@@ -239,6 +239,8 @@ public class DarkUserMemoryDatabase
 
     public List<EntitySQuestAutoOrbit> EntitySQuestAutoOrbit { get; set; } = [];
 
+    public List<EntitySUserOmikuji> EntitySUserOmikuji { get; set; } = [];
+
     public List<EntitySGachaBannerState> EntitySGachaBannerState { get; set; } = [];
 
     public List<EntitySGachaPhaseState> EntitySGachaPhaseState { get; set; } = [];

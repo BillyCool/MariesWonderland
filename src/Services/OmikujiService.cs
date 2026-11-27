@@ -1,38 +1,91 @@
-﻿using Grpc.Core;
+using Grpc.Core;
+using MariesWonderland.Constants;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
+using MariesWonderland.Helpers;
 using MariesWonderland.Models.Entities;
+using MariesWonderland.Omikuji;
 using MariesWonderland.Proto.Omikuji;
 
 namespace MariesWonderland.Services;
 
-public class OmikujiService(UserDataStore store, DarkMasterMemoryDatabase masterDb, TimeProvider timeProvider) : MariesWonderland.Proto.Omikuji.OmikujiService.OmikujiServiceBase
+public class OmikujiService(UserDataStore store, DarkMasterMemoryDatabase masterDb, OmikujiTable omikujiTable, TimeProvider timeProvider) : MariesWonderland.Proto.Omikuji.OmikujiService.OmikujiServiceBase
 {
+    /// <summary>The gift text under the fortune's items: "Earned from login bonus."</summary>
+    private const int LoginBonusGiftTextId = 4;
+
     private readonly UserDataStore _store = store;
     private readonly DarkMasterMemoryDatabase _masterDb = masterDb;
+    private readonly OmikujiTable _omikujiTable = omikujiTable;
     private readonly TimeProvider _timeProvider = timeProvider;
 
-    /// <summary>Draws a fortune (omikuji), records the draw timestamp, and returns the result asset ID.</summary>
+    /// <summary>
+    /// Draws the day's fortune: once a game day while the event runs. Mama's fortune comes up by the event's guaranteed
+    /// draw at the latest. The items go to the gift box and are listed for the result screen.
+    /// </summary>
     public override Task<OmikujiDrawResponse> OmikujiDraw(OmikujiDrawRequest request, ServerCallContext context)
+        => Task.FromResult(Draw(context.GetUserId(), request.OmikujiId, Random.Shared));
+
+    public OmikujiDrawResponse Draw(long userId, int omikujiId, Random random)
     {
-        long userId = context.GetUserId();
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 
-        int omikujiId = request.OmikujiId;
-
-        EntityIUserOmikuji? existing = userDb.EntityIUserOmikuji.FirstOrDefault(o => o.OmikujiId == omikujiId);
-        if (existing != null)
+        EntityMOmikuji master = _masterDb.EntityMOmikuji.FirstOrDefault(o => o.OmikujiId == omikujiId)
+            ?? throw GameError.Refuse(OmikujiErrors.UnknownOmikuji, status: StatusCode.InvalidArgument);
+        OmikujiEvent omikujiEvent = _omikujiTable.Find(omikujiId)
+            ?? throw GameError.Refuse(OmikujiErrors.UnknownOmikuji, status: StatusCode.InvalidArgument);
+        if (nowMs < master.StartDatetime || nowMs > master.EndDatetime)
         {
-            existing.LatestDrawDatetime = nowMs;
-        }
-        else
-        {
-            userDb.EntityIUserOmikuji.Add(new EntityIUserOmikuji { UserId = userId, OmikujiId = omikujiId, LatestDrawDatetime = nowMs });
+            throw GameError.Refuse(OmikujiErrors.NotRunning);
         }
 
-        EntityMOmikuji? masterOmikuji = _masterDb.EntityMOmikuji.FirstOrDefault(o => o.OmikujiId == omikujiId);
-        OmikujiDrawResponse response = new() { OmikujiResultAssetId = masterOmikuji?.OmikujiAssetId ?? 0 };
-        return Task.FromResult(response);
+        EntityIUserOmikuji? record = userDb.EntityIUserOmikuji.FirstOrDefault(o => o.OmikujiId == omikujiId);
+        if (record != null && !GameDayHelper.IsBeforeToday(record.LatestDrawDatetime, nowMs))
+        {
+            throw GameError.Refuse(OmikujiErrors.AlreadyDrawnToday);
+        }
+
+        EntitySUserOmikuji? state = userDb.EntitySUserOmikuji.FirstOrDefault(s => s.OmikujiId == omikujiId);
+        if (state == null)
+        {
+            state = new EntitySUserOmikuji { UserId = userId, OmikujiId = omikujiId };
+            userDb.EntitySUserOmikuji.Add(state);
+        }
+
+        state.DrawCount++;
+        EntitySOmikujiFortune fortune = !state.HasDrawnMama && state.DrawCount >= omikujiEvent.GuaranteedMamaDraw
+            ? omikujiEvent.Fortunes.FirstOrDefault(f => f.IsMama) ?? Pick(omikujiEvent.Fortunes, random)
+            : Pick(omikujiEvent.Fortunes, random);
+        state.HasDrawnMama |= fortune.IsMama;
+
+        if (record == null)
+        {
+            record = new EntityIUserOmikuji { UserId = userId, OmikujiId = omikujiId };
+            userDb.EntityIUserOmikuji.Add(record);
+        }
+        record.LatestDrawDatetime = nowMs;
+
+        OmikujiDrawResponse response = new() { OmikujiResultAssetId = fortune.ResultAssetId };
+        foreach (OmikujiReward reward in fortune.Rewards)
+        {
+            GiftBoxHelper.Add(userDb, reward.PossessionType, reward.PossessionId, reward.Count, nowMs, LoginBonusGiftTextId);
+            response.OmikujiItem.Add(new OmikujiItem { PossessionType = (int)reward.PossessionType, PossessionId = reward.PossessionId, Count = reward.Count });
+        }
+        return response;
+    }
+
+    private static EntitySOmikujiFortune Pick(IReadOnlyList<EntitySOmikujiFortune> fortunes, Random random)
+    {
+        int roll = random.Next(fortunes.Sum(f => f.Weight));
+        foreach (EntitySOmikujiFortune fortune in fortunes)
+        {
+            roll -= fortune.Weight;
+            if (roll < 0)
+            {
+                return fortune;
+            }
+        }
+        return fortunes[^1];
     }
 }

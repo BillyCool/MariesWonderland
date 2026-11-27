@@ -1,0 +1,1300 @@
+{
+  "_about": "Fortune draws (m_omikuji): each event's fortunes, chances (weights) and items, from the events' notices. Chances are guessed: New Year Mama 3%, Great 12%, Good 25%, Some 30%, Little 30%; oracle cards Mama 3%, every character card the same. guaranteedMamaDraw: the draw that gives Mama when she hasn't come up. Rows already in the database are never changed by this file.",
+  "events": [
+    {
+      "omikujiId": 1,
+      "note": "New Year 2022 (no notice; the 2023 values)",
+      "guaranteedMamaDraw": 7,
+      "fortunes": [
+        {
+          "resultAssetId": 101,
+          "name": "Mama Fortune",
+          "weight": 3,
+          "isMama": true,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 200, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 300, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1006, "count": 1, "name": "★★★★ Premium Summon Ticket" }
+          ]
+        },
+        {
+          "resultAssetId": 102,
+          "name": "Great Fortune",
+          "weight": 12,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 50, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 250, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 300, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 300, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 700000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 103,
+          "name": "Good Fortune",
+          "weight": 25,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 40, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 200, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 100, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 100, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 500000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 104,
+          "name": "Some Fortune",
+          "weight": 30,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 30, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 100, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 70, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 70, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 200000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 105,
+          "name": "Little Fortune",
+          "weight": 30,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 50, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 50, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 100000, "name": "Gold" }
+          ]
+        }
+      ]
+    },
+    {
+      "omikujiId": 2,
+      "note": "Japanese 1.5-year anniversary oracle cards",
+      "guaranteedMamaDraw": 16,
+      "fortunes": [
+        {
+          "resultAssetId": 201,
+          "name": "Mama",
+          "weight": 48,
+          "isMama": true,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 200, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 300, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1003, "count": 1, "name": "Premium Summon Ticket x10" }
+          ]
+        },
+        {
+          "resultAssetId": 202,
+          "name": "Exile",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321010, "count": 50, "name": "Topaz" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 203,
+          "name": "Hunter",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 5003, "count": 500, "name": "Gold Coin" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 204,
+          "name": "Gunman",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330012, "count": 200, "name": "XL Battery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 205,
+          "name": "Assassin",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321011, "count": 50, "name": "Tanzanite" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 206,
+          "name": "Traveler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2001, "count": 50, "name": "Explorer's Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 207,
+          "name": "Monster",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 3003, "count": 10, "name": "Large Stamina Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 208,
+          "name": "Prisoner",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 209,
+          "name": "Captive",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 210,
+          "name": "Soldier",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 4001, "count": 100, "name": "Small BP Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 211,
+          "name": "Captain",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330008, "count": 200, "name": "Superb-quality Ink" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 212,
+          "name": "Weapon",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 302113, "count": 1, "name": "Supreme Adoration" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 213,
+          "name": "Girl",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 401002, "count": 100, "name": "Medium Slab Fragment" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 214,
+          "name": "Witch",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330016, "count": 200, "name": "XL Feather Duster" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 215,
+          "name": "Werebeast",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321007, "count": 50, "name": "Ruby" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 216,
+          "name": "Songstress",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 1002, "count": 3, "name": "Premium Summon Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 217,
+          "name": "Ruler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330024, "count": 200, "name": "XL Circuit" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        }
+      ]
+    },
+    {
+      "omikujiId": 3,
+      "note": "New Year 2023",
+      "guaranteedMamaDraw": 7,
+      "fortunes": [
+        {
+          "resultAssetId": 301,
+          "name": "Mama Fortune",
+          "weight": 3,
+          "isMama": true,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 200, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 300, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1006, "count": 1, "name": "★★★★ Premium Summon Ticket" }
+          ]
+        },
+        {
+          "resultAssetId": 302,
+          "name": "Great Fortune",
+          "weight": 12,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 50, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 250, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 300, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 300, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 700000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 303,
+          "name": "Good Fortune",
+          "weight": 25,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 40, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 200, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 100, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 100, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 500000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 304,
+          "name": "Some Fortune",
+          "weight": 30,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 30, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 100, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 70, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 70, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 200000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 305,
+          "name": "Little Fortune",
+          "weight": 30,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 50, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 50, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 100000, "name": "Gold" }
+          ]
+        }
+      ]
+    },
+    {
+      "omikujiId": 4,
+      "note": "Japanese 2nd anniversary oracle cards",
+      "guaranteedMamaDraw": 10,
+      "fortunes": [
+        {
+          "resultAssetId": 401,
+          "name": "Mama",
+          "weight": 60,
+          "isMama": true,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 200, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 300, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1003, "count": 1, "name": "Premium Summon Ticket x10" }
+          ]
+        },
+        {
+          "resultAssetId": 402,
+          "name": "Exile",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321010, "count": 50, "name": "Topaz" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 403,
+          "name": "Hunter",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 5003, "count": 500, "name": "Gold Coin" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 404,
+          "name": "Gunman",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330012, "count": 200, "name": "XL Battery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 405,
+          "name": "Assassin",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321011, "count": 50, "name": "Tanzanite" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 406,
+          "name": "Traveler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2001, "count": 50, "name": "Explorer's Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 407,
+          "name": "Monster",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 3003, "count": 10, "name": "Large Stamina Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 408,
+          "name": "Prisoner",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 409,
+          "name": "Captive",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 410,
+          "name": "Soldier",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 4001, "count": 100, "name": "Small BP Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 411,
+          "name": "Captain",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330008, "count": 200, "name": "Superb-quality Ink" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 412,
+          "name": "Weapon",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 302113, "count": 1, "name": "Supreme Adoration" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 413,
+          "name": "Girl",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 401002, "count": 100, "name": "Medium Slab Fragment" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 414,
+          "name": "Witch",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330016, "count": 200, "name": "XL Feather Duster" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 415,
+          "name": "Werebeast",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321007, "count": 50, "name": "Ruby" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 416,
+          "name": "Songstress",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 1002, "count": 3, "name": "Premium Summon Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 417,
+          "name": "Ruler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330024, "count": 200, "name": "XL Circuit" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 418,
+          "name": "Boor (Yudil)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321008, "count": 50, "name": "Aquamarine" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 419,
+          "name": "Belle (Sarafa)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321009, "count": 50, "name": "Emerald" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 420,
+          "name": "Student (Yuzuki)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 301010, "count": 50, "name": "Valuable Refining Agent" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 421,
+          "name": "Pupil (Hina)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 302016, "count": 50, "name": "Stainless Steel Wire" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 150, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 150, "name": "XL Weapon Enhancement" }
+          ]
+        }
+      ]
+    },
+    {
+      "omikujiId": 5,
+      "note": "Japanese 2.5-year anniversary oracle cards",
+      "guaranteedMamaDraw": 13,
+      "fortunes": [
+        {
+          "resultAssetId": 501,
+          "name": "Mama",
+          "weight": 60,
+          "isMama": true,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 200, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 300, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 312003, "count": 3, "name": "Black Pearl" },
+            { "type": "MATERIAL", "id": 315001, "count": 10, "name": "Karma Stone" }
+          ]
+        },
+        {
+          "resultAssetId": 502,
+          "name": "Exile",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321010, "count": 50, "name": "Topaz" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 503,
+          "name": "Hunter",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 5003, "count": 500, "name": "Gold Coin" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 504,
+          "name": "Gunman",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330012, "count": 200, "name": "XL Battery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 505,
+          "name": "Assassin",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321011, "count": 50, "name": "Tanzanite" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 506,
+          "name": "Traveler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2001, "count": 50, "name": "Explorer's Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 507,
+          "name": "Monster",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 3003, "count": 10, "name": "Large Stamina Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 508,
+          "name": "Prisoner",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 509,
+          "name": "Captive",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 510,
+          "name": "Soldier",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 4001, "count": 100, "name": "Small BP Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 511,
+          "name": "Captain",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330008, "count": 200, "name": "Superb-quality Ink" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 512,
+          "name": "Weapon",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 302113, "count": 1, "name": "Supreme Adoration" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 513,
+          "name": "Girl",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 401002, "count": 100, "name": "Medium Slab Fragment" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 514,
+          "name": "Witch",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330016, "count": 200, "name": "XL Feather Duster" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 515,
+          "name": "Werebeast",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321007, "count": 50, "name": "Ruby" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 516,
+          "name": "Songstress",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 1002, "count": 3, "name": "Premium Summon Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 517,
+          "name": "Ruler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330024, "count": 200, "name": "XL Circuit" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 518,
+          "name": "Boor (Yudil)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321008, "count": 50, "name": "Aquamarine" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 519,
+          "name": "Belle (Sarafa)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321009, "count": 50, "name": "Emerald" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 520,
+          "name": "Student (Yuzuki)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 301010, "count": 50, "name": "Valuable Refining Agent" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 521,
+          "name": "Pupil (Hina)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 302016, "count": 50, "name": "Stainless Steel Wire" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" }
+          ]
+        }
+      ]
+    },
+    {
+      "omikujiId": 6,
+      "note": "New Year 2024",
+      "guaranteedMamaDraw": 15,
+      "fortunes": [
+        {
+          "resultAssetId": 601,
+          "name": "Mama Fortune",
+          "weight": 3,
+          "isMama": true,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 200, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 300, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 500, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 500, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1006, "count": 3, "name": "★★★★ Premium Summon Ticket" }
+          ]
+        },
+        {
+          "resultAssetId": 602,
+          "name": "Great Fortune",
+          "weight": 12,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 50, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 250, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 300, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 300, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 700000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 603,
+          "name": "Good Fortune",
+          "weight": 25,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 40, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 200, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 100, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 100, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 500000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 604,
+          "name": "Some Fortune",
+          "weight": 30,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 30, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 100, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 70, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 70, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 200000, "name": "Gold" }
+          ]
+        },
+        {
+          "resultAssetId": 605,
+          "name": "Little Fortune",
+          "weight": 30,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 50, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 50, "name": "XL Weapon Enhancement" },
+            { "type": "CONSUMABLE_ITEM", "id": 1, "count": 100000, "name": "Gold" }
+          ]
+        }
+      ]
+    },
+    {
+      "omikujiId": 7,
+      "note": "Japanese 3rd anniversary oracle cards",
+      "guaranteedMamaDraw": 19,
+      "fortunes": [
+        {
+          "resultAssetId": 701,
+          "name": "Mama",
+          "weight": 63,
+          "isMama": true,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 200, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 300, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 315001, "count": 100, "name": "Karma Stone" },
+            { "type": "MATERIAL", "id": 315002, "count": 100, "name": "Dark Karma Stone" }
+          ]
+        },
+        {
+          "resultAssetId": 702,
+          "name": "Exile",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321010, "count": 50, "name": "Topaz" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 703,
+          "name": "Hunter",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 5003, "count": 500, "name": "Gold Coin" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 704,
+          "name": "Gunman",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330012, "count": 200, "name": "XL Battery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 705,
+          "name": "Assassin",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321011, "count": 50, "name": "Tanzanite" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 706,
+          "name": "Traveler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 2001, "count": 50, "name": "Explorer's Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 707,
+          "name": "Monster",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 3003, "count": 10, "name": "Large Stamina Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 708,
+          "name": "Prisoner",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 709,
+          "name": "Captive",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 501002, "count": 2, "name": "Piece: Black Pearl" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 710,
+          "name": "Soldier",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 4001, "count": 100, "name": "Small BP Recovery" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 711,
+          "name": "Captain",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330008, "count": 200, "name": "Superb-quality Ink" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 712,
+          "name": "Weapon",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 302113, "count": 1, "name": "Supreme Adoration" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 713,
+          "name": "Girl",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 401002, "count": 100, "name": "Medium Slab Fragment" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 714,
+          "name": "Witch",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330016, "count": 200, "name": "XL Feather Duster" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 715,
+          "name": "Werebeast",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321007, "count": 50, "name": "Ruby" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 716,
+          "name": "Songstress",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "CONSUMABLE_ITEM", "id": 1002, "count": 3, "name": "Premium Summon Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 717,
+          "name": "Ruler",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 330024, "count": 200, "name": "XL Circuit" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 718,
+          "name": "Boor (Yudil)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321008, "count": 50, "name": "Aquamarine" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 719,
+          "name": "Belle (Sarafa)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 321009, "count": 50, "name": "Emerald" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 720,
+          "name": "Student (Yuzuki)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 301010, "count": 50, "name": "Valuable Refining Agent" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 721,
+          "name": "Pupil (Hina)",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 302016, "count": 50, "name": "Stainless Steel Wire" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        },
+        {
+          "resultAssetId": 722,
+          "name": "10H",
+          "weight": 97,
+          "isMama": false,
+          "rewards": [
+            { "type": "MATERIAL", "id": 300018, "count": 50, "name": "Moldavite" },
+            { "type": "CONSUMABLE_ITEM", "id": 2003, "count": 20, "name": "Skip Ticket" },
+            { "type": "CONSUMABLE_ITEM", "id": 3001, "count": 50, "name": "Small Stamina Recovery" },
+            { "type": "MATERIAL", "id": 100004, "count": 1000, "name": "XL Character Enhancement" },
+            { "type": "MATERIAL", "id": 200004, "count": 1000, "name": "XL Weapon Enhancement" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -42,6 +42,8 @@ public abstract class UserDbContext(DbContextOptions options) : DbContext(option
     public DbSet<CostumeWeaponPair> CostumeWeaponPairs => Set<CostumeWeaponPair>();
     public DbSet<EntitySGachaPreset> GachaPresets => Set<EntitySGachaPreset>();
     public DbSet<EntitySGachaBanner> GachaBanners => Set<EntitySGachaBanner>();
+    public DbSet<EntitySOmikuji> Omikuji => Set<EntitySOmikuji>();
+    public DbSet<EntitySOmikujiFortune> OmikujiFortunes => Set<EntitySOmikujiFortune>();
 
     private static readonly MethodInfo ConfigureJsonMethod = typeof(UserDbContext).GetMethod(nameof(ConfigureJson), BindingFlags.NonPublic | BindingFlags.Static)!;
 
@@ -165,6 +167,18 @@ public abstract class UserDbContext(DbContextOptions options) : DbContext(option
             entity.ToTable("SGachaBanner");
             entity.Property(b => b.GachaId).ValueGeneratedNever();
         });
+        // Fortune draw events and their fortunes (Omikuji/OmikujiStore).
+        modelBuilder.Entity<EntitySOmikuji>(entity =>
+        {
+            entity.ToTable("SOmikuji");
+            entity.Property(e => e.OmikujiId).ValueGeneratedNever();
+        });
+        modelBuilder.Entity<EntitySOmikujiFortune>(entity =>
+        {
+            entity.ToTable("SOmikujiFortune");
+            ConfigureJson<List<OmikujiReward>>(entity, nameof(EntitySOmikujiFortune.Rewards));
+        });
+
         modelBuilder.Entity<ServerSetting>(entity =>
         {
             entity.ToTable("ServerSettings");

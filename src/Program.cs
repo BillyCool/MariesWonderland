@@ -4,6 +4,7 @@ using MariesWonderland.Data;
 using MariesWonderland.Extensions;
 using MariesWonderland.Interceptors;
 using MariesWonderland.Middleware;
+using MariesWonderland.Omikuji;
 using MariesWonderland.Persistence;
 using MariesWonderland.Summons;
 using MariesWonderland.Web;
@@ -67,6 +68,7 @@ public static class Program
         app.Services.GetRequiredService<CostumeWeaponPairStore>().Seed(CostumeWeaponPairStore.DefaultSeedPath);
         app.Services.GetRequiredService<GeneralPoolStore>().Seed(GeneralPoolStore.DefaultSeedPath);
         app.Services.GetRequiredService<GachaBannerStore>().Seed(GachaSeed.DefaultPath);
+        app.Services.GetRequiredService<OmikujiStore>().Seed(OmikujiStore.DefaultSeedPath);
         UserDataStore userDataStore = app.Services.GetRequiredService<UserDataStore>();
         app.Logger.LogInformation("User database: {Path}", DataOptions.ResolvePath(serverOptions.Data.SqliteDatabase));
 

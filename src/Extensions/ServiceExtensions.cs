@@ -1,6 +1,7 @@
 using MariesWonderland.Configuration;
 using MariesWonderland.Data;
 using MariesWonderland.Missions;
+using MariesWonderland.Omikuji;
 using MariesWonderland.Persistence;
 using MariesWonderland.Quests;
 using MariesWonderland.Summons;
@@ -67,6 +68,8 @@ public static class ServiceExtensions
         services.AddSingleton<CostumeWeaponPairStore>();
         services.AddSingleton<GachaBanners>();
         services.AddSingleton<GachaBannerStore>();
+        services.AddSingleton<OmikujiTable>();
+        services.AddSingleton<OmikujiStore>();
         services.AddSingleton<GachaCatalogProvider>();
         services.AddSingleton<UserDataStore>();
         services.AddHostedService<IdleUserEvictor>();
