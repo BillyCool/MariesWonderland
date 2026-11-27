@@ -38,8 +38,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
             {
                 BigHuntBossQuestId = scenario.BossQuest.BigHuntBossQuestId,
                 BigHuntQuestId = scenario.HuntQuest.BigHuntQuestId,
-                UserDeckNumber = 3,
-                IsDryRun = true
+                UserDeckNumber = 3
             },
             ContextFor(UserId));
 
@@ -47,7 +46,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         Assert.Equal(scenario.BossQuest.BigHuntBossQuestId, progress.CurrentBigHuntBossQuestId);
         Assert.Equal(scenario.HuntQuest.BigHuntQuestId, progress.CurrentBigHuntQuestId);
         Assert.Equal(0, progress.CurrentQuestSceneId);
-        Assert.True(progress.IsDryRun);
+        Assert.False(progress.IsDryRun);
 
         EntitySBigHuntSession session = Assert.Single(userDb.EntitySBigHuntSession);
         Assert.Equal(3, session.DeckNumber);
@@ -170,7 +169,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
     }
 
     [Fact]
-    public async Task FinishBigHuntQuest_DryRunAppliesQuestCampaignBonusesToUnderlyingDrops()
+    public async Task FinishBigHuntQuest_FinishedRunAppliesQuestCampaignBonusesToUnderlyingDrops()
     {
         DarkMasterMemoryDatabase masterDb = new();
         masterDb.EntityMBigHuntQuest.Add(new EntityMBigHuntQuest
@@ -236,8 +235,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         userDb.EntityIUserBigHuntProgressStatus.Add(new EntityIUserBigHuntProgressStatus
         {
             UserId = UserId,
-            CurrentBigHuntQuestId = 100,
-            IsDryRun = true
+            CurrentBigHuntQuestId = 100
         });
         userDb.EntitySBigHuntSession.Add(new EntitySBigHuntSession
         {
@@ -254,6 +252,64 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         Assert.Equal(
             ["302:2", "306:4"],
             userDb.EntityIUserMaterial.OrderBy(material => material.MaterialId).Select(material => $"{material.MaterialId}:{material.Count}").ToArray());
+    }
+
+    [Fact]
+    public async Task StartBigHuntQuest_PracticeRun_UsesNoStaminaAndNoDailyAttempt()
+    {
+        BigHuntScenario scenario = ResolveScenario();
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserStatus.Add(new EntityIUserStatus { UserId = UserId, Level = 1, StaminaMilliValue = 50_000, StaminaUpdateDatetime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+        UserDataStore store = CreateStore(UserId, userDb);
+        BigHuntService service = CreateService(store);
+
+        await service.StartBigHuntQuest(
+            new StartBigHuntQuestRequest
+            {
+                BigHuntBossQuestId = scenario.BossQuest.BigHuntBossQuestId,
+                BigHuntQuestId = scenario.HuntQuest.BigHuntQuestId,
+                UserDeckNumber = 1,
+                IsDryRun = true
+            },
+            ContextFor(UserId));
+
+        Assert.True(Assert.Single(userDb.EntityIUserBigHuntProgressStatus).IsDryRun);
+        Assert.Empty(userDb.EntityIUserBigHuntStatus);
+        Assert.Equal(50_000, Assert.Single(userDb.EntityIUserStatus).StaminaMilliValue);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task FinishBigHuntQuest_PracticeOrRetired_PaysNothingAndClearsNoMissions(bool isDryRun, bool isRetired)
+    {
+        BigHuntScenario scenario = ResolveScenario();
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserBigHuntProgressStatus.Add(new EntityIUserBigHuntProgressStatus
+        {
+            UserId = UserId,
+            CurrentBigHuntBossQuestId = scenario.BossQuest.BigHuntBossQuestId,
+            CurrentBigHuntQuestId = scenario.HuntQuest.BigHuntQuestId,
+            IsDryRun = isDryRun
+        });
+        userDb.EntitySBigHuntSession.Add(new EntitySBigHuntSession { UserId = UserId });
+        userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = UserId, QuestId = scenario.MasterQuest.QuestId, QuestStateType = (int)QuestStateType.ACTIVE });
+        UserDataStore store = CreateStore(UserId, userDb);
+        BigHuntService service = CreateService(store);
+
+        await service.FinishBigHuntQuest(
+            new FinishBigHuntQuestRequest
+            {
+                BigHuntBossQuestId = scenario.BossQuest.BigHuntBossQuestId,
+                BigHuntQuestId = scenario.HuntQuest.BigHuntQuestId,
+                IsRetired = isRetired
+            },
+            ContextFor(UserId));
+
+        EntityIUserQuest quest = Assert.Single(userDb.EntityIUserQuest);
+        Assert.Equal(0, quest.ClearCount);
+        Assert.Empty(userDb.EntityIUserMaterial);
+        Assert.DoesNotContain(userDb.EntityIUserQuestMission, m => m.IsClear);
     }
 
     [Fact]
@@ -426,7 +482,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
     }
 
     [Fact]
-    public async Task RestartBigHuntQuest_WithSavedSession_ReturnsBattleBinaryAndIncrementsStatus()
+    public async Task RestartBigHuntQuest_WithSavedSession_ReturnsBattleBinaryAndCountsNoNewAttempt()
     {
         BigHuntScenario scenario = ResolveScenario();
         var userDb = CreateUserDb();
@@ -456,10 +512,8 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         Assert.Equal(8, response.DeckNumber);
         Assert.Equal(0, Assert.Single(userDb.EntityIUserBigHuntProgressStatus).CurrentQuestSceneId);
 
-        EntityIUserBigHuntStatus status = Assert.Single(userDb.EntityIUserBigHuntStatus);
-        Assert.Equal(scenario.BossQuest.BigHuntBossQuestId, status.BigHuntBossQuestId);
-        Assert.Equal(1, status.DailyChallengeCount);
-        Assert.True(status.LatestChallengeDatetime > 0);
+        // The run being resumed was counted when it started.
+        Assert.Empty(userDb.EntityIUserBigHuntStatus);
     }
 
     [Fact]

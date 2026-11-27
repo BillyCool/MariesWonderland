@@ -86,6 +86,34 @@ public sealed class SaveImporterTests
     }
 
     [Fact]
+    public void PublicUpload_TakesOnlyClientTables_AndSkipsNullRows()
+    {
+        using MemoryStream zip = new();
+        using (ZipArchive archive = new(zip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (string file in Directory.EnumerateFiles("Data/UserData", "*.json"))
+            {
+                archive.CreateEntryFromFile(file, Path.GetFileName(file));
+            }
+            using (StreamWriter device = new(archive.CreateEntry("EntitySUserDeviceTable.json").Open()))
+            {
+                device.Write("""[ { "UserId": 1, "Uuid": "someone-elses-phone" } ]""");
+            }
+            using (StreamWriter nulls = new(archive.CreateEntry("EntityIUserThoughtTable.json").Open()))
+            {
+                nulls.Write("[ null ]");
+            }
+        }
+        zip.Position = 0;
+
+        ParsedSave parsed = SaveImporter.ParseZip(zip, MasterDb, 64L * 1024 * 1024);
+
+        Assert.Empty(parsed.Save.EntitySUserDevice);
+        Assert.DoesNotContain(parsed.Save.EntityIUserThought, row => row == null);
+        Assert.Contains(parsed.Warnings, w => w.Contains("EntitySUserDevice", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void GetUserDataResponse_WithTablesAsJsonStrings_ReadsTheSame()
     {
         // A captured GetUserData response: table name → JSON string, camelCase fields, inside userDataJson.

@@ -43,9 +43,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     /// </summary>
     public void Refresh(DarkUserMemoryDatabase userDb, long nowMs)
     {
-        Dictionary<int, EntityIUserMission> rows = userDb.EntityIUserMission.ToDictionary(r => r.MissionId);
-
-        ResetDailies(rows, nowMs);
+        Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
         foreach (MissionDefinition mission in _catalog.All)
         {
             if (!rows.ContainsKey(mission.MissionId) && mission.IsInTerm(nowMs) && IsUnlocked(userDb, rows, mission))
@@ -69,7 +67,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
             PlayHistoryHelper.Add(userDb, historyType, amount);
         }
 
-        Dictionary<int, EntityIUserMission> rows = userDb.EntityIUserMission.ToDictionary(r => r.MissionId);
+        Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
         foreach (MissionDefinition mission in _catalog.ByConditionType(conditionType))
         {
             // Total-login missions read the login record (StateValue), so adding to them would count the day twice.
@@ -92,7 +90,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     /// </summary>
     public void RecordBest(DarkUserMemoryDatabase userDb, MissionClearConditionType conditionType, int value, Func<MissionFilter?, bool> matches, long nowMs)
     {
-        Dictionary<int, EntityIUserMission> rows = userDb.EntityIUserMission.ToDictionary(r => r.MissionId);
+        Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
         foreach (MissionDefinition mission in _catalog.ByConditionType(conditionType))
         {
             if (!mission.IsFilterUnmapped && matches(mission.Filter) && mission.IsInTerm(nowMs)
@@ -116,7 +114,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
             return;
         }
 
-        Dictionary<int, EntityIUserMission> rows = userDb.EntityIUserMission.ToDictionary(r => r.MissionId);
+        Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
         foreach (MissionDefinition mission in _catalog.ByConditionType(MissionClearConditionType.PVP_RANK))
         {
             if (rank <= mission.ClearValue && mission.IsInTerm(nowMs)
@@ -265,7 +263,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     /// <summary>Re-reads the state conditions (levels, scores, exalts) after something changed them outside an event.</summary>
     public void EvaluateStates(DarkUserMemoryDatabase userDb, long nowMs)
     {
-        Dictionary<int, EntityIUserMission> rows = userDb.EntityIUserMission.ToDictionary(r => r.MissionId);
+        Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
         EvaluateStateConditions(userDb, rows, nowMs);
         EvaluateDailyCompletion(userDb, rows, nowMs);
     }
@@ -273,7 +271,7 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
     /// <summary>Makes the missions of a group available, as when a shop purchase grants them.</summary>
     public void GrantGroup(DarkUserMemoryDatabase userDb, int missionGroupId, long nowMs)
     {
-        Dictionary<int, EntityIUserMission> rows = userDb.EntityIUserMission.ToDictionary(r => r.MissionId);
+        Dictionary<int, EntityIUserMission> rows = CurrentRows(userDb, nowMs);
         foreach (MissionDefinition mission in _catalog.ByGroup(missionGroupId))
         {
             if (!rows.ContainsKey(mission.MissionId) && mission.IsInTerm(nowMs))
@@ -347,6 +345,17 @@ public sealed class MissionTracker(DarkMasterMemoryDatabase masterDb, MissionCat
         };
         userDb.EntityIUserMission.Add(row);
         return row;
+    }
+
+    /// <summary>
+    /// The user's mission rows by id, with daily missions from an earlier game day started over first, so progress made
+    /// after the day turned (the player still in the game at 08:00) counts for today.
+    /// </summary>
+    private Dictionary<int, EntityIUserMission> CurrentRows(DarkUserMemoryDatabase userDb, long nowMs)
+    {
+        Dictionary<int, EntityIUserMission> rows = userDb.EntityIUserMission.ToDictionary(r => r.MissionId);
+        ResetDailies(rows, nowMs);
+        return rows;
     }
 
     /// <summary>Daily missions started before the current game day start over: progress 0, in progress again.</summary>

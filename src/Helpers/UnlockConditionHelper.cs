@@ -31,7 +31,7 @@ public static class UnlockConditionHelper
     }
 
     private static bool IsQuestCleared(DarkUserMemoryDatabase userDb, int questId)
-        => userDb.EntityIUserQuest.Any(q => q.QuestId == questId && q.QuestStateType == (int)QuestStateType.CLEARED);
+        => userDb.EntityIUserQuest.Any(q => q.QuestId == questId && q.ClearCount > 0);
 
     private static bool HasScoreInLowerDifficulty(int exploreId, int requiredScore,
         DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb)

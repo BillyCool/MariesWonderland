@@ -12,16 +12,19 @@ public class GiftServiceTests
 {
     private const long UserId = 1L;
 
+    // A time far ahead (2096), for gifts that must not have expired.
+    private const long Far = 4_000_000_000_000;
+
     [Fact]
     public async Task ReceiveGift_MarksOnlyRequestedPendingGiftsForCurrentUser()
     {
         DarkUserMemoryDatabase userDb = CreateUserDb();
         userDb.EntitySUserGift.AddRange(
         [
-            CreateGift("claim-me", expirationDatetime: 300, receivedDatetime: 0),
-            CreateGift("already-claimed", expirationDatetime: 200, receivedDatetime: 12345),
-            CreateGift("leave-alone", expirationDatetime: 100, receivedDatetime: 0),
-            CreateGift("other-user", userId: 999L, expirationDatetime: 400, receivedDatetime: 0)
+            CreateGift("claim-me", expirationDatetime: Far + 300, receivedDatetime: 0),
+            CreateGift("already-claimed", expirationDatetime: Far + 200, receivedDatetime: 12345),
+            CreateGift("leave-alone", expirationDatetime: Far + 100, receivedDatetime: 0),
+            CreateGift("other-user", userId: 999L, expirationDatetime: Far + 400, receivedDatetime: 0)
         ]);
 
         GiftServiceImpl service = CreateService(userDb);
@@ -136,7 +139,7 @@ public class GiftServiceTests
                 possessionId: 300,
                 count: 3,
                 grantDatetime: 3000,
-                expirationDatetime: 30000,
+                expirationDatetime: Far + 30000,
                 descriptionGiftTextId: 3000,
                 equipmentData: [9, 8]),
             CreateGift(
@@ -145,7 +148,7 @@ public class GiftServiceTests
                 possessionId: 100,
                 count: 1,
                 grantDatetime: 1000,
-                expirationDatetime: 10000,
+                expirationDatetime: Far + 10000,
                 descriptionGiftTextId: 1000),
             CreateGift(
                 "middle",
@@ -153,11 +156,11 @@ public class GiftServiceTests
                 possessionId: 200,
                 count: 2,
                 grantDatetime: 2000,
-                expirationDatetime: 20000,
+                expirationDatetime: Far + 20000,
                 descriptionGiftTextId: 2000,
                 equipmentData: [1, 2, 3]),
-            CreateGift("received", expirationDatetime: 40000, receivedDatetime: 444),
-            CreateGift("other-user", userId: 999L, expirationDatetime: 5000, receivedDatetime: 0)
+            CreateGift("received", expirationDatetime: Far + 40000, receivedDatetime: 444),
+            CreateGift("other-user", userId: 999L, expirationDatetime: Far + 5000, receivedDatetime: 0)
         ]);
 
         GiftServiceImpl service = CreateService(userDb);
@@ -171,7 +174,7 @@ public class GiftServiceTests
             FakeServerCallContext.For(UserId));
 
         Assert.Equal(2, response.TotalPageCount);
-        Assert.Equal(0, response.NextCursor);
+        Assert.Equal(3, response.NextCursor);
         Assert.Equal(0, response.PreviousCursor);
         Assert.Equal(2, response.Gift.Count);
 
@@ -182,7 +185,7 @@ public class GiftServiceTests
         Assert.Equal(1, firstGift.GiftCommon.Count);
         Assert.Equal(1000, firstGift.GiftCommon.DescriptionGiftTextId);
         Assert.Equal(1000, firstGift.GiftCommon.GrantDatetime.ToDateTimeOffset().ToUnixTimeMilliseconds());
-        Assert.Equal(10000, firstGift.ExpirationDatetime.ToDateTimeOffset().ToUnixTimeMilliseconds());
+        Assert.Equal(Far + 10000, firstGift.ExpirationDatetime.ToDateTimeOffset().ToUnixTimeMilliseconds());
         Assert.Empty(firstGift.GiftCommon.EquipmentData.ToByteArray());
 
         NotReceivedGift secondGift = response.Gift[1];
@@ -192,8 +195,70 @@ public class GiftServiceTests
         Assert.Equal(2, secondGift.GiftCommon.Count);
         Assert.Equal(2000, secondGift.GiftCommon.DescriptionGiftTextId);
         Assert.Equal(2000, secondGift.GiftCommon.GrantDatetime.ToDateTimeOffset().ToUnixTimeMilliseconds());
-        Assert.Equal(20000, secondGift.ExpirationDatetime.ToDateTimeOffset().ToUnixTimeMilliseconds());
+        Assert.Equal(Far + 20000, secondGift.ExpirationDatetime.ToDateTimeOffset().ToUnixTimeMilliseconds());
         Assert.Equal([1, 2, 3], secondGift.GiftCommon.EquipmentData.ToByteArray());
+    }
+
+    [Fact]
+    public async Task GetGiftList_NextCursor_ReachesTheSecondPage_AndPreviousCursorComesBack()
+    {
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        for (int i = 1; i <= 5; i++)
+        {
+            userDb.EntitySUserGift.Add(CreateGift($"g{i}", grantDatetime: i, expirationDatetime: Far + i));
+        }
+        GiftServiceImpl service = CreateService(userDb);
+
+        GetGiftListResponse first = await service.GetGiftList(new GetGiftListRequest { IsAscendingSort = false, GetCount = 2 }, FakeServerCallContext.For(UserId));
+        GetGiftListResponse second = await service.GetGiftList(new GetGiftListRequest { IsAscendingSort = false, GetCount = 2, NextCursor = first.NextCursor }, FakeServerCallContext.For(UserId));
+        GetGiftListResponse third = await service.GetGiftList(new GetGiftListRequest { IsAscendingSort = false, GetCount = 2, NextCursor = second.NextCursor }, FakeServerCallContext.For(UserId));
+        GetGiftListResponse back = await service.GetGiftList(new GetGiftListRequest { IsAscendingSort = false, GetCount = 2, PreviousCursor = third.PreviousCursor }, FakeServerCallContext.For(UserId));
+
+        Assert.Equal(["g5", "g4"], first.Gift.Select(g => g.UserGiftUuid));
+        Assert.Equal(["g3", "g2"], second.Gift.Select(g => g.UserGiftUuid));
+        Assert.Equal(["g1"], third.Gift.Select(g => g.UserGiftUuid));
+        Assert.Equal(0, third.NextCursor);
+        Assert.Equal(["g3", "g2"], back.Gift.Select(g => g.UserGiftUuid));
+        Assert.Equal(3, first.TotalPageCount);
+    }
+
+    [Fact]
+    public async Task ExpiredGifts_AreNotListedOrCounted_AndComeBackAsExpiredWhenClaimed()
+    {
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntitySUserGift.AddRange(
+        [
+            CreateGift("expired", possessionType: (int)PossessionType.MATERIAL, possessionId: 100, count: 1, expirationDatetime: 1000),
+            CreateGift("live", possessionType: (int)PossessionType.MATERIAL, possessionId: 100, count: 2, expirationDatetime: Far)
+        ]);
+        GiftServiceImpl service = CreateService(userDb);
+
+        GetGiftListResponse list = await service.GetGiftList(new GetGiftListRequest { GetCount = 10 }, FakeServerCallContext.For(UserId));
+        ReceiveGiftResponse received = await service.ReceiveGift(new ReceiveGiftRequest { UserGiftUuid = { "expired", "live" } }, FakeServerCallContext.For(UserId));
+
+        Assert.Equal(["live"], list.Gift.Select(g => g.UserGiftUuid));
+        Assert.Equal(["live"], received.ReceivedGiftUuid);
+        Assert.Equal(["expired"], received.ExpiredGiftUuid);
+        Assert.Equal(2, Assert.Single(userDb.EntityIUserMaterial).Count);
+    }
+
+    [Fact]
+    public async Task GetGiftList_FiltersByRewardKindAndTimeLimit()
+    {
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntitySUserGift.AddRange(
+        [
+            CreateGift("gems", possessionType: (int)PossessionType.FREE_GEM, possessionId: 0, count: 10, expirationDatetime: Far),
+            CreateGift("material", possessionType: (int)PossessionType.MATERIAL, possessionId: 100, count: 1, expirationDatetime: Far),
+            CreateGift("forever", possessionType: (int)PossessionType.MATERIAL, possessionId: 100, count: 1, expirationDatetime: 0)
+        ]);
+        GiftServiceImpl service = CreateService(userDb);
+
+        GetGiftListResponse materials = await service.GetGiftList(new GetGiftListRequest { GetCount = 10, RewardKindType = { (int)GiftRewardKindFilterType.MATERIAL } }, FakeServerCallContext.For(UserId));
+        GetGiftListResponse noLimit = await service.GetGiftList(new GetGiftListRequest { GetCount = 10, ExpirationType = (int)GiftExpirationFilterType.ONLY_NOT_EXPIRE }, FakeServerCallContext.For(UserId));
+
+        Assert.Equal(["forever", "material"], materials.Gift.Select(g => g.UserGiftUuid).Order());
+        Assert.Equal(["forever"], noLimit.Gift.Select(g => g.UserGiftUuid));
     }
 
     [Fact]
@@ -227,7 +292,7 @@ public class GiftServiceTests
                 possessionId: 101,
                 count: 1,
                 grantDatetime: 1111,
-                expirationDatetime: 2222,
+                expirationDatetime: Far + 2222,
                 descriptionGiftTextId: 3333,
                 equipmentData: [5],
                 receivedDatetime: 4444),
@@ -238,7 +303,7 @@ public class GiftServiceTests
                 possessionId: 303,
                 count: 3,
                 grantDatetime: 5555,
-                expirationDatetime: 6666,
+                expirationDatetime: Far + 6666,
                 descriptionGiftTextId: 7777,
                 equipmentData: [7, 8],
                 receivedDatetime: 8888),

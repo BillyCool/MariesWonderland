@@ -28,6 +28,9 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     private readonly ConcurrentDictionary<string, long> _uuidToUserId = new();
     private readonly ConcurrentDictionary<string, UserSession> _sessions = new();
     private readonly ConcurrentDictionary<long, List<EntitySBattleDetail>> _battleLogs = new();
+
+    // Users whose last write failed: their saved rows are behind memory, so the next save writes them whole.
+    private readonly ConcurrentDictionary<long, byte> _unsaved = new();
     private readonly Dictionary<string, int> _sharedPrizeClaims = new(persistence?.SharedPrizeClaims() ?? new Dictionary<string, int>());
     private readonly Lock _sharedPrizeLock = new();
     private readonly Lock _registrationLock = new();
@@ -338,12 +341,19 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
     /// <summary>
     /// Writes what a request changed in the user's database, given snapshots from before and after it. Call it
     /// while holding the user's lock. If the write fails (say the saved rows had drifted), the whole user is
-    /// written again; if that fails too, it's logged and the in-memory user stays as it is.
+    /// written again. If that fails too, it's logged, the user is marked unsaved, and their next save (or their
+    /// eviction from memory) writes them whole, so the changes that only made it to memory aren't lost.
     /// </summary>
     public void SaveChanges(long userId, Dictionary<string, TableSnapshot> before, Dictionary<string, TableSnapshot> after, DarkUserMemoryDatabase userDb)
     {
         if (_persistence == null)
             return;
+
+        if (_unsaved.ContainsKey(userId))
+        {
+            TryReplaceUnsaved(userId, userDb);
+            return;
+        }
 
         UserChangeSet changes = UserDataDiffBuilder.Changes(before, after);
         if (changes.IsEmpty)
@@ -356,14 +366,24 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Saving the changes of user {UserId} failed; writing the whole user instead", userId);
-            try
-            {
-                _persistence.ReplaceUser(userDb);
-            }
-            catch (Exception replaceEx)
-            {
-                _logger?.LogError(replaceEx, "Writing user {UserId} failed; their latest changes are only in memory", userId);
-            }
+            _unsaved[userId] = 0;
+            TryReplaceUnsaved(userId, userDb);
+        }
+    }
+
+    /// <summary>Writes an unsaved user whole; true when that worked (they're saved again).</summary>
+    private bool TryReplaceUnsaved(long userId, DarkUserMemoryDatabase userDb)
+    {
+        try
+        {
+            _persistence!.ReplaceUser(userDb);
+            _unsaved.TryRemove(userId, out _);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Writing user {UserId} failed; their latest changes are only in memory until a later save works", userId);
+            return false;
         }
     }
 
@@ -392,6 +412,10 @@ public class UserDataStore(TimeProvider timeProvider, IUserPersistence? persiste
 
             using IDisposable? userLock = Locks.TryAcquire(userId, TimeSpan.Zero);
             if (userLock == null || _lastUsedTicks.GetValueOrDefault(userId) > cutoff)
+                continue;
+
+            // A user whose changes never reached the database stays in memory until they do.
+            if (_unsaved.ContainsKey(userId) && (!_users.TryGetValue(userId, out DarkUserMemoryDatabase? unsavedDb) || !TryReplaceUnsaved(userId, unsavedDb)))
                 continue;
 
             if (_users.TryRemove(userId, out _))

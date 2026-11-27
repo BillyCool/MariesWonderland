@@ -46,6 +46,17 @@ public sealed class TierPool(IReadOnlyList<PoolItem> rest, IReadOnlyList<(PoolIt
             }
         }
 
+        // Only featured items: with no shares at all they split the tier equally; otherwise a rounding left over at the
+        // very end of the roll lands on the last one.
+        if (Rest.Count == 0)
+        {
+            if (Featured.Count == 0)
+            {
+                throw new InvalidOperationException("The tier has no item to pick.");
+            }
+            return featuredTotal <= 0 ? Featured[random.Next(Featured.Count)].Item : Featured[^1].Item;
+        }
+
         return Rest[random.Next(Rest.Count)];
     }
 }

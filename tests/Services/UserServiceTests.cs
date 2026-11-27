@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using MariesWonderland.Missions;
 using MariesWonderland.Configuration;
 using MariesWonderland.Data;
@@ -349,6 +349,21 @@ public class UserServiceTests(MasterDatabaseFixture fixture) : ServiceTestBase(f
             ContextFor(UserId));
 
         Assert.Equal(30, response.PvpInfo.MaxSeasonRank);
+    }
+
+    [Fact]
+    public async Task GetUserProfile_MaxSeasonRank_IgnoresASeasonWithNoPlace()
+    {
+        var userDb = CreateUserDb();
+        userDb.EntityIUser.Add(new EntityIUser { UserId = UserId, PlayerId = 12345L });
+        userDb.EntityIUserPvpWeeklyResult.Add(new EntityIUserPvpWeeklyResult { UserId = UserId, PvpSeasonId = 1, PvpWeeklyVersion = 1, FinalRank = 40 });
+        // The running season's week has no place yet.
+        userDb.EntityIUserPvpWeeklyResult.Add(new EntityIUserPvpWeeklyResult { UserId = UserId, PvpSeasonId = 2, PvpWeeklyVersion = 2, FinalRank = 0 });
+        var service = CreateService(CreateStore(UserId, userDb));
+
+        var response = await service.GetUserProfile(new GetUserProfileRequest { PlayerId = 12345L }, ContextFor(UserId));
+
+        Assert.Equal(40, response.PvpInfo.MaxSeasonRank);
     }
 
     [Fact]

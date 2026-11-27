@@ -1,4 +1,4 @@
-﻿using Grpc.Core;
+using Grpc.Core;
 using MariesWonderland.Constants;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
@@ -127,13 +127,13 @@ public class ExploreService(UserDataStore store, DarkMasterMemoryDatabase master
         StaminaHelper.Settle(status, _masterDb, _gameConfig, nowMs);
         StaminaHelper.AddStamina(status, staminaReward, _gameConfig, nowMs);
 
-        // Grant EXP; max gain per run is 5.5% of a level so at most one level-up is possible
-        status.Exp += expReward;
-        int mapId = _gameConfig.UserLevelExpNumericalParameterMapId;
-        EntityMNumericalParameterMap? nextLevelEntry = _masterDb.EntityMNumericalParameterMap
-            .FirstOrDefault(x => x.NumericalParameterMapId == mapId && x.ParameterKey == status.Level + 1);
-        if (nextLevelEntry is not null && status.Exp >= nextLevelEntry.ParameterValue)
-            status.Level++;
+        // A level-up refills stamina to the new level's maximum.
+        int previousLevel = status.Level;
+        (status.Level, status.Exp) = LevelHelper.ApplyExp(_masterDb, LevelHelper.UserExpMapId, status.Exp + expReward);
+        if (status.Level > previousLevel && _masterDb.EntityMUserLevel.Find(status.Level) is { } userLevel)
+        {
+            StaminaHelper.RefillToMax(status, userLevel.MaxStamina, nowMs);
+        }
 
         // Resolve grade and compute per-draw stack size
         int gradeId = ResolveGradeId(request.ExploreId, request.Score);

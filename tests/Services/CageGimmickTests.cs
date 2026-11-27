@@ -179,7 +179,7 @@ public class CageGimmickTests
     }
 
     [Fact]
-    public async Task LostItems_GiveOneRollPerPiledItem_AndStartPilingAgain()
+    public async Task LostItems_GiveOneRollPerPiledItem_AndKeepTheTimeTowardsTheNext()
     {
         Schedule(1, 10);
         Gimmick(10, 200, GimmickType.CAGE_INTERVAL_DROP_ITEM);
@@ -194,7 +194,8 @@ public class CageGimmickTests
         Assert.Equal(3000, Assert.Single(pickup.GimmickOrnamentReward).Count);
         Assert.Empty(empty.GimmickOrnamentReward);
         Assert.Equal(3000, Gold());
-        Assert.Equal(NowMs, Ornament(200).BaseDatetime);
+        // The 5 minutes towards the fourth item are kept, and the empty visit doesn't lose them either.
+        Assert.Equal(NowMs - 5 * MinuteMs, Ornament(200).BaseDatetime);
     }
 
     [Fact]

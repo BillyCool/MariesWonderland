@@ -28,6 +28,21 @@ public static class CageGimmickHelper
         return (int)Math.Clamp(piled, 0, interval.MaxValue);
     }
 
+    /// <summary>
+    /// The base time after taking <paramref name="taken"/> items piled since <paramref name="baseMs"/>: moved on by the
+    /// items taken, so the minutes towards the next one still count. A full pile restarts from now, as time past the cap
+    /// earned nothing.
+    /// </summary>
+    public static long NextBaseDatetime(EntityMGimmickInterval interval, long baseMs, int taken, long nowMs)
+    {
+        if (interval.IntervalValue <= 0 || taken >= interval.MaxValue)
+        {
+            return nowMs;
+        }
+
+        return baseMs + (long)taken * interval.IntervalValue * MillisecondsPerMinute;
+    }
+
     /// <summary>The base time that gives an interval gimmick its initial pile (<c>InitialValue</c> items) right away.</summary>
     public static long InitialBaseDatetime(EntityMGimmickInterval? interval, long nowMs)
         => interval == null ? nowMs : nowMs - (long)interval.InitialValue * interval.IntervalValue * MillisecondsPerMinute;

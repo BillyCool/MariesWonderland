@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Arena;
 using MariesWonderland.Data;
@@ -67,7 +67,7 @@ public class RewardService(UserDataStore store, DarkMasterMemoryDatabase masterD
         {
             foreach (EntityMBigHuntBoss boss in _masterDb.EntityMBigHuntBoss)
             {
-                int rewardGroupId = BigHuntRewardHelper.ResolveWeeklyRewardGroupId(_masterDb, boss.AttributeType, nowMs);
+                int rewardGroupId = BigHuntRewardHelper.ResolveWeeklyRewardGroupId(_masterDb, boss.AttributeType, claimVersion);
                 if (rewardGroupId == 0) { continue; }
 
                 long maxScore = BigHuntRewardHelper.WeekScore(_masterDb, userDb, claimVersion, boss, nowMs);
@@ -144,10 +144,12 @@ public class RewardService(UserDataStore store, DarkMasterMemoryDatabase masterD
             .Where(r => r.UserId == userId && r.PvpWeeklyVersion > latestReceivedWeeklyVersion && r.PvpWeeklyVersion + WeekMs <= nowMs)
             .OrderBy(r => r.PvpWeeklyVersion))
         {
+            // A week of a season the master data doesn't have pays nothing, but it mustn't hold up the weeks after it.
             EntityMPvpSeason? season = _masterDb.EntityMPvpSeason.FirstOrDefault(s => s.PvpSeasonId == weeklyResult.PvpSeasonId);
             if (season is null)
             {
-                break;
+                newestClaimedWeeklyVersion = weeklyResult.PvpWeeklyVersion;
+                continue;
             }
 
             int gradeRewardGroupId = ResolvePvpGradeWeeklyRewardGroupId(season, weeklyResult.FinalPoint);
@@ -194,7 +196,8 @@ public class RewardService(UserDataStore store, DarkMasterMemoryDatabase masterD
             EntityMPvpSeason? season = _masterDb.EntityMPvpSeason.FirstOrDefault(s => s.PvpSeasonId == latestSeasonResult.PvpSeasonId);
             if (season is null)
             {
-                break;
+                newestClaimedSeasonId = latestSeasonResult.PvpSeasonId;
+                continue;
             }
 
             if (season.SeasonEndDatetime > nowMs)

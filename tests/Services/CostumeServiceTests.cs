@@ -391,7 +391,7 @@ public class CostumeServiceTests
     }
 
     [Fact]
-    public async Task Awaken_ItemAcquireEffect_DoesNotDuplicateExistingThought()
+    public async Task Awaken_ItemAcquireEffect_GrantsItsDebrisAsANewRow()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
         ConfigureCostume(masterDb, skillfulWeaponType: WeaponType.SWORD, rarityType: RarityType.RARE);
@@ -438,7 +438,7 @@ public class CostumeServiceTests
         userDb.EntityIUserThought.Add(new EntityIUserThought
         {
             UserId = UserId,
-            UserThoughtUuid = $"awaken-thought-{ThoughtId}",
+            UserThoughtUuid = "b1d6c5a2-3f0e-4c2a-9d1e-6f7a8b9c0d1e",
             ThoughtId = ThoughtId,
             AcquisitionDatetime = 123
         });
@@ -452,9 +452,9 @@ public class CostumeServiceTests
         Assert.NotNull(response);
         Assert.Equal(1, Assert.Single(userDb.EntityIUserCostume).AwakenCount);
         Assert.Equal(20, Assert.Single(userDb.EntityIUserConsumableItem).Count);
-        EntityIUserThought thought = Assert.Single(userDb.EntityIUserThought);
-        Assert.Equal($"awaken-thought-{ThoughtId}", thought.UserThoughtUuid);
-        Assert.Equal(123, thought.AcquisitionDatetime);
+        // The awakening gives its debris as a new row (a plain GUID) next to the one already held.
+        Assert.Equal(2, userDb.EntityIUserThought.Count(t => t.ThoughtId == ThoughtId));
+        Assert.All(userDb.EntityIUserThought, t => Assert.True(Guid.TryParse(t.UserThoughtUuid, out _)));
     }
 
     [Fact]
@@ -640,12 +640,31 @@ public class CostumeServiceTests
         Assert.Equal(7, Assert.Single(userDb.EntityIUserMaterial).Count);
     }
 
-    private static CostumeServiceImpl CreateService(
+    [Fact]
+    public async Task Awaken_AFullyAwakenedCostume_IsLeftAsItIs()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        ConfigureCostume(masterDb, skillfulWeaponType: WeaponType.SWORD, rarityType: RarityType.RARE);
+        masterDb.EntityMCostumeAwaken.Add(new EntityMCostumeAwaken { CostumeId = CostumeId, CostumeAwakenEffectGroupId = 42, CostumeAwakenPriceGroupId = 52 });
+        masterDb.EntityMCostumeAwakenPriceGroup.Add(new EntityMCostumeAwakenPriceGroup { CostumeAwakenPriceGroupId = 52, AwakenStepLowerLimit = 1, Gold = 50 });
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserCostume.Add(new EntityIUserCostume { UserId = UserId, UserCostumeUuid = "costume-1", CostumeId = CostumeId, AwakenCount = 5 });
+        userDb.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = UserId, ConsumableItemId = GoldItemId, Count = 70 });
+        CostumeServiceImpl service = CreateService(masterDb, userDb);
+
+        await service.Awaken(new AwakenRequest { UserCostumeUuid = "costume-1" }, FakeServerCallContext.For(UserId));
+
+        Assert.Equal(5, Assert.Single(userDb.EntityIUserCostume).AwakenCount);
+        Assert.Equal(70, Assert.Single(userDb.EntityIUserConsumableItem).Count);
+    }
+
+        private static CostumeServiceImpl CreateService(
         DarkMasterMemoryDatabase masterDb,
         DarkUserMemoryDatabase userDb,
         int sameWeaponExpCoefficientPermil = 1500,
         int costumeLimitBreakAvailableCount = 4,
-        int greatSuccessRoll = int.MaxValue)
+        int greatSuccessRoll = int.MaxValue,
+        int costumeAwakenAvailableCount = 5)
     {
         userDb.UserId = UserId;
         UserDataStore store = new(TimeProvider.System);
@@ -657,6 +676,7 @@ public class CostumeServiceTests
             {
                 ConsumableItemIdForGold = GoldItemId,
                 CostumeLimitBreakAvailableCount = costumeLimitBreakAvailableCount,
+                CostumeAwakenAvailableCount = costumeAwakenAvailableCount,
                 MaterialSameWeaponExpCoefficientPermil = sameWeaponExpCoefficientPermil
             }, new EnhanceCampaignHelper(masterDb, new FixedRandom(greatSuccessRoll)), new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), TimeProvider.System);
     }

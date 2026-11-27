@@ -135,18 +135,14 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         EntityIUser user = userDb.EntityIUser.GetOrCreate(userId);
         long previousGameStartMs = user.GameStartDatetime;
-        bool isFirstStartToday = GameDayHelper.IsBeforeToday(previousGameStartMs, nowMs);
         user.GameStartDatetime = nowMs;
 
         // Missions that became available since the last session, daily restarts, state conditions.
         _missions.Refresh(userDb, nowMs);
         _missions.RecordTitleTransition(userDb, previousGameStartMs, nowMs);
 
-        if (isFirstStartToday)
-        {
-            RecordDailyLogin(userDb, userId, nowMs);
-            RecordLoginMissions(userDb, nowMs);
-        }
+        // The day's login counts once, whichever of Auth and GameStart comes first.
+        CountDailyLogin(userDb, userId, nowMs);
 
         return Task.FromResult(new GameStartResponse());
     }
@@ -296,34 +292,35 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
         EntityIUserProfile? profile = targetDb.EntityIUserProfile.FirstOrDefault(p => p.UserId == targetDb.UserId);
         EntityIUserStatus? status = targetDb.EntityIUserStatus.FirstOrDefault(s => s.UserId == targetDb.UserId);
         bool isOwnProfile = targetDb.UserId == callerUserId;
-        int maxDeckPower = 0;
-
+        // The profile's deck: the first quest deck, all three of its characters, at the deck's own power.
         List<ProfileDeckCharacter> deckCharacters = [];
-
         EntityIUserDeck? deck = targetDb.EntityIUserDeck.FirstOrDefault(d =>
             d.DeckType == DeckType.QUEST && d.UserDeckNumber == 1);
-
-        if (deck != null && !string.IsNullOrEmpty(deck.UserDeckCharacterUuid01))
+        int deckPower = 0;
+        if (deck != null)
         {
-            EntityIUserDeckCharacter? dc = targetDb.EntityIUserDeckCharacter
-                .FirstOrDefault(c => c.UserDeckCharacterUuid == deck.UserDeckCharacterUuid01);
-
-            if (dc != null)
+            foreach (string? deckCharacterUuid in new[] { deck.UserDeckCharacterUuid01, deck.UserDeckCharacterUuid02, deck.UserDeckCharacterUuid03 })
             {
-                maxDeckPower = dc.Power;
-                int costumeId = targetDb.EntityIUserCostume
-                    .FirstOrDefault(c => c.UserCostumeUuid == dc.UserCostumeUuid)?.CostumeId ?? 0;
+                EntityIUserDeckCharacter? dc = string.IsNullOrEmpty(deckCharacterUuid)
+                    ? null
+                    : targetDb.EntityIUserDeckCharacter.FirstOrDefault(c => c.UserDeckCharacterUuid == deckCharacterUuid);
+                if (dc == null)
+                {
+                    continue;
+                }
 
-                EntityIUserWeapon? weapon = targetDb.EntityIUserWeapon
-                    .FirstOrDefault(w => w.UserWeaponUuid == dc.MainUserWeaponUuid);
-
+                int costumeId = targetDb.EntityIUserCostume.FirstOrDefault(c => c.UserCostumeUuid == dc.UserCostumeUuid)?.CostumeId ?? 0;
+                EntityIUserWeapon? weapon = targetDb.EntityIUserWeapon.FirstOrDefault(w => w.UserWeaponUuid == dc.MainUserWeaponUuid);
                 deckCharacters.Add(new ProfileDeckCharacter
                 {
                     CostumeId = costumeId,
                     MainWeaponId = weapon?.WeaponId ?? 0,
                     MainWeaponLevel = weapon?.Level ?? 0
                 });
+                deckPower += dc.Power;
             }
+
+            deckPower = deck.Power > 0 ? deck.Power : deckPower;
         }
 
         (ArenaStanding? arenaStanding, int arenaGradeId) = ArenaPlace(targetDb.UserId);
@@ -337,21 +334,30 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
             IsFriend = !isOwnProfile && _store.Friends.AreFriends(callerUserId, targetDb.UserId),
             LatestUsedDeck = new ProfileDeck
             {
-                Power = maxDeckPower,
+                Power = deckPower,
                 DeckCharacter = { deckCharacters }
             },
             PvpInfo = new ProfilePvpInfo()
             {
                 CurrentRank = arenaStanding?.Rank ?? 0,
                 CurrentGradeId = arenaGradeId,
-                MaxSeasonRank = targetDb.EntityIUserPvpWeeklyResult
-                    .GroupBy(x => x.PvpSeasonId)
-                    .DefaultIfEmpty()
-                    .Min(x => x?.OrderBy(y => y.PvpWeeklyVersion).Select(y => y.FinalRank).LastOrDefault() ?? 0),
+                MaxSeasonRank = BestSeasonRank(targetDb),
             },
             GamePlayHistory = PlayHistoryHelper.ForProfile(targetDb)
         });
     }
+
+    /// <summary>
+    /// The best place the player finished an Arena season in: the place of each season's last week, the best of them. A
+    /// week with no place (0: not ranked, or the week still running) doesn't count; 0 when none has one.
+    /// </summary>
+    private static int BestSeasonRank(DarkUserMemoryDatabase userDb)
+        => userDb.EntityIUserPvpWeeklyResult
+            .GroupBy(x => x.PvpSeasonId)
+            .Select(g => g.OrderBy(y => y.PvpWeeklyVersion).Last().FinalRank)
+            .Where(rank => rank > 0)
+            .DefaultIfEmpty(0)
+            .Min();
 
     /// <summary>The player's (or bot's) place and grade in the running Arena season; none when they aren't in it.</summary>
     private (ArenaStanding? Standing, int GradeId) ArenaPlace(long userId)
@@ -505,6 +511,11 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     /// </summary>
     public override Task<TransferUserResponse> TransferUser(TransferUserRequest request, ServerCallContext context)
     {
+        if (string.IsNullOrWhiteSpace(request.Uuid))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "The device id is missing."));
+        }
+
         long userId;
         long? linkedUserId = _accounts?.CompleteTransfer(request.Uuid);
         if (linkedUserId is long linked)
@@ -548,6 +559,12 @@ public class UserService(UserDataStore store, UserDataSeeder seeder, DarkMasterM
     /// </summary>
     private (long UserId, bool IsNew) RegisterOrRefuse(string uuid)
     {
+        // The device id is the account's key: an empty one would put every such device on one shared account.
+        if (string.IsNullOrWhiteSpace(uuid))
+        {
+            throw new RpcException(new Status(StatusCode.InvalidArgument, "The device id is missing."));
+        }
+
         if (_accounts != null && _accounts.RegistrationMode != RegistrationMode.Open && !_store.IsKnownDevice(uuid))
         {
             // Not PermissionDenied: the client shows its "present country or region" text for that status.

@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
@@ -131,9 +131,10 @@ public class GimmickService(UserDataStore store, DarkMasterMemoryDatabase master
                 }
                 break;
 
-            // Lost Items: the whole pile goes at once; the timer restarts from now (BaseDatetime above).
+            // Lost Items: the whole pile goes at once, and the time towards the next item is kept.
             case GimmickType.CAGE_INTERVAL_DROP_ITEM:
                 int piled = interval == null ? 0 : CageGimmickHelper.AvailableIntervalCount(interval, previousBase, nowMs);
+                ornament.BaseDatetime = interval == null ? nowMs : CageGimmickHelper.NextBaseDatetime(interval, previousBase, piled, nowMs);
                 if (piled > 0)
                 {
                     ornamentRewards.Add(GrantPlaceholderLoot(userDb, piled, nowMs));

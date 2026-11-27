@@ -77,7 +77,8 @@ public class ShopServiceTests
         Assert.Equal(2, reward.Count);
 
         EntityIUserStatus status = Assert.Single(userDb.EntityIUserStatus);
-        Assert.Equal(20000, status.StaminaMilliValue);
+        // 14 + 7 goes past the level's 20: only the 999 possession limit caps a recovery.
+        Assert.Equal(21000, status.StaminaMilliValue);
         Assert.InRange(status.StaminaUpdateDatetime, beforeMs, afterMs);
 
         EntityIUserShopItem purchased = Assert.Single(userDb.EntityIUserShopItem);
@@ -267,7 +268,7 @@ public class ShopServiceTests
             StaminaUpdateDatetime = now.AddMinutes(-30).ToUnixTimeMilliseconds()
         });
 
-        ShopServiceImpl service = CreateService(masterDb, userDb, new GameConfig { UserStaminaRecoverySecond = 180 }, new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now));
+        ShopServiceImpl service = CreateService(masterDb, userDb, new GameConfig { UserStaminaRecoverySecond = 180, StaminaMaxCount = 999 }, new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now));
         BuyRequest request = new();
         request.ShopItems.Add(GemShopItemId, 1);
         await service.Buy(request, FakeServerCallContext.For(UserId));
@@ -376,7 +377,7 @@ public class ShopServiceTests
         });
 
         DateTimeOffset now = new(2026, 10, 25, 12, 0, 0, TimeSpan.Zero);
-        ShopServiceImpl service = CreateService(masterDb, userDb, new GameConfig(), new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now));
+        ShopServiceImpl service = CreateService(masterDb, userDb, new GameConfig { StaminaMaxCount = 999 }, new Microsoft.Extensions.Time.Testing.FakeTimeProvider(now));
 
         await service.RefreshUserData(new RefreshRequest(), FakeServerCallContext.For(UserId));
 
@@ -463,7 +464,7 @@ public class ShopServiceTests
     {
         UserDataStore store = new(TimeProvider.System);
         store.Set(UserId, userDb);
-        return new ShopServiceImpl(store, masterDb, gameConfig ?? new GameConfig(), new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), timeProvider ?? TimeProvider.System);
+        return new ShopServiceImpl(store, masterDb, gameConfig ?? new GameConfig { StaminaMaxCount = 999 }, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), timeProvider ?? TimeProvider.System);
     }
 
     private static DarkMasterMemoryDatabase CreateMasterDb() => new();

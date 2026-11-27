@@ -29,10 +29,10 @@ public static class PossessionLimitHelper
                 return Exceeds(userDb.EntityIUserImportantItem.FirstOrDefault(i => i.ImportantItemId == id)?.Count ?? 0, count, config.ImportantItemCountLimit);
             case PossessionType.WEAPON:
             case PossessionType.WEAPON_ENHANCED:
-                return Exceeds(userDb.EntityIUserWeapon.Count, 1, config.WeaponCountLimit);
+                return Exceeds(userDb.EntityIUserWeapon.Count, count, config.WeaponCountLimit);
             case PossessionType.PARTS:
             case PossessionType.PARTS_ENHANCED:
-                return Exceeds(userDb.EntityIUserParts.Count, 1, config.PartsCountLimit);
+                return Exceeds(userDb.EntityIUserParts.Count, count, config.PartsCountLimit);
             default:
                 return false;
         }

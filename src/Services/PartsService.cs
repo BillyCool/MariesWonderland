@@ -91,6 +91,14 @@ public class PartsService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
             userDb.EntityIUserParts.Remove(part);
             userDb.EntityIUserPartsStatusSub.RemoveAll(s => s.UserPartsUuid == uuid);
+
+            // A sold memoir leaves the presets that held it: its slot becomes empty.
+            foreach (EntityIUserPartsPreset preset in userDb.EntityIUserPartsPreset)
+            {
+                preset.UserPartsUuid01 = preset.UserPartsUuid01 == uuid ? string.Empty : preset.UserPartsUuid01;
+                preset.UserPartsUuid02 = preset.UserPartsUuid02 == uuid ? string.Empty : preset.UserPartsUuid02;
+                preset.UserPartsUuid03 = preset.UserPartsUuid03 == uuid ? string.Empty : preset.UserPartsUuid03;
+            }
         }
 
         // Award total gold earned from the sale

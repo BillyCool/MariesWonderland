@@ -1,4 +1,4 @@
-﻿using MariesWonderland.Data;
+using MariesWonderland.Data;
 using MariesWonderland.Helpers;
 using MariesWonderland.Missions;
 using MariesWonderland.Models.Entities;
@@ -206,6 +206,33 @@ public class QuestServiceTests
         Assert.Equal(PlayableLastSceneId, replayFlowStatus.CurrentQuestSceneId);
         Assert.Equal(PlayableLastSceneId, replayFlowStatus.CurrentHeadQuestSceneId);
         Assert.Equal(QuestFlowType.REPLAY_FLOW, Assert.Single(userDb.EntityIUserMainQuestFlowStatus).CurrentQuestFlowType);
+    }
+
+    [Fact]
+    public async Task FinishMainQuest_ReplayFlowReward_IsPaidOnTheFirstReplayWinOnly()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        masterDb.EntityMQuest.Single(q => q.QuestId == PlayableQuestId).QuestReplayFlowRewardGroupId = 900;
+        masterDb.EntityMQuestReplayFlowRewardGroup.Add(new EntityMQuestReplayFlowRewardGroup
+        {
+            QuestReplayFlowRewardGroupId = 900,
+            SortOrder = 1,
+            PossessionType = PossessionType.MATERIAL,
+            PossessionId = 777,
+            Count = 3
+        });
+        DarkUserMemoryDatabase userDb = new();
+        userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = UserId, QuestId = PlayableQuestId, QuestStateType = (int)QuestStateType.ACTIVE, ClearCount = 1 });
+        userDb.EntityIUserMainQuestFlowStatus.Add(new EntityIUserMainQuestFlowStatus { UserId = UserId, CurrentQuestFlowType = QuestFlowType.REPLAY_FLOW });
+        QuestServiceImpl service = CreateService(masterDb, userDb);
+
+        FinishMainQuestResponse first = await service.FinishMainQuest(new FinishMainQuestRequest { QuestId = PlayableQuestId }, FakeServerCallContext.For(UserId));
+        FinishMainQuestResponse second = await service.FinishMainQuest(new FinishMainQuestRequest { QuestId = PlayableQuestId }, FakeServerCallContext.For(UserId));
+
+        Assert.Single(first.ReplayFlowFirstClearReward);
+        Assert.Empty(second.ReplayFlowFirstClearReward);
+        Assert.Equal(3, userDb.EntityIUserMaterial.Where(m => m.MaterialId == 777).Sum(m => m.Count));
+        Assert.Equal(900, Assert.Single(userDb.EntityIUserQuestReplayFlowRewardGroup).QuestReplayFlowRewardGroupId);
     }
 
     [Fact]

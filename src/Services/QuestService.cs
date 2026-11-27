@@ -1,4 +1,4 @@
-﻿using Google.Protobuf;
+using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Constants;
@@ -469,7 +469,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         EntityMQuest? quest = _questEngine.FindQuest(questId);
         if (quest == null) return Task.FromResult(new FinishMainQuestResponse());
 
-        // Replay flow rewards, granted on every replay win
+        // Replay flow rewards: once per reward group, on the first replay win.
         List<QuestReward> replayFlowFirstClearRewards = [];
         EntityIUserMainQuestFlowStatus? currentFlowStatus = userDb.EntityIUserMainQuestFlowStatus.FirstOrDefault(s => s.UserId == userId);
         EntitySQuestSession? finishSession = userDb.EntitySQuestSession.FirstOrDefault(s => s.UserId == userId && s.QuestId == questId);
@@ -478,8 +478,16 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         // A quest picked from the menu while the client browses the map in replay flow is still a menu pick: it clears
         // the quest itself, not a replay quest, and pays no replay rewards.
         bool wasReplayFlow = !wasMenuPick && currentFlowStatus?.CurrentQuestFlowType is QuestFlowType.REPLAY_FLOW or QuestFlowType.ANOTHER_ROUTE_REPLAY_FLOW;
-        if (isWin && wasReplayFlow && quest.QuestReplayFlowRewardGroupId > 0)
+        if (isWin && wasReplayFlow && quest.QuestReplayFlowRewardGroupId > 0
+            && !userDb.EntityIUserQuestReplayFlowRewardGroup.Any(r => r.QuestReplayFlowRewardGroupId == quest.QuestReplayFlowRewardGroupId))
         {
+            userDb.EntityIUserQuestReplayFlowRewardGroup.Add(new EntityIUserQuestReplayFlowRewardGroup
+            {
+                UserId = userId,
+                QuestReplayFlowRewardGroupId = quest.QuestReplayFlowRewardGroupId,
+                ReceiveDatetime = nowMs
+            });
+
             foreach (EntityMQuestReplayFlowRewardGroup reward in _masterDb.EntityMQuestReplayFlowRewardGroup
                 .Where(r => r.QuestReplayFlowRewardGroupId == quest.QuestReplayFlowRewardGroupId))
             {
@@ -1435,9 +1443,10 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         {
             QuestEngine.MarkActive(userQuest, nowMs);
         }
-        else if (userQuest.ClearCount == 0)
+        else if (userQuest.ClearCount == 0 && quest != null)
         {
-            QuestEngine.MarkCleared(userQuest, 1, nowMs);
+            // A story-only quest's first clear pays like the main flow's (EXP, gold, first-clear items).
+            _questEngine.FinalizePassedQuest(userDb, quest, nowMs);
             UserCampaignHelper.StartBeginnerCampaignOnFirstClear(_masterDb, userDb, request.QuestId, nowMs);
         }
 

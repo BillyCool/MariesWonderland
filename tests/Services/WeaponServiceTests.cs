@@ -1069,6 +1069,8 @@ public class WeaponServiceTests
                 .Select(ability => ability.SlotNumber));
         Assert.All(userDb.EntityIUserWeaponAbility, ability => Assert.Equal(1, ability.Level));
         Assert.Equal(5, Assert.Single(userDb.EntityIUserWeaponStory).ReleasedMaxStoryIndex);
+        EntityIUserWeaponNote evolvedNote = Assert.Single(userDb.EntityIUserWeaponNote, note => note.WeaponId == EvolvedWeaponId);
+        Assert.Equal(weapon.Level, evolvedNote.MaxLevel);
     }
 
     [Theory]

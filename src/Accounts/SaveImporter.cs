@@ -94,7 +94,8 @@ public static class SaveImporter
         using ZipArchive zip = new(buffer, ZipArchiveMode.Read);
         List<ZipArchiveEntry> tables = [.. zip.Entries.Where(e => e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))];
         // The sizes in the zip's directory; reading an entry also fails if it unpacks to more than its stated size.
-        if (tables.Sum(e => e.Length) > maxUnzippedBytes)
+        // Each entry is checked first, so the sum can't overflow.
+        if (tables.Any(e => e.Length > maxUnzippedBytes) || tables.Sum(e => e.Length) > maxUnzippedBytes)
         {
             throw new InvalidDataException($"It unpacks to more than {maxUnzippedBytes / (1024 * 1024)} MB.");
         }
@@ -104,7 +105,7 @@ public static class SaveImporter
         foreach (ZipArchiveEntry entry in tables)
         {
             using StreamReader reader = new(entry.Open());
-            TryReadTable(save, Path.GetFileNameWithoutExtension(entry.Name), JsonNode.Parse(reader.ReadToEnd()), warnings);
+            TryReadTable(save, Path.GetFileNameWithoutExtension(entry.Name), JsonNode.Parse(reader.ReadToEnd()), warnings, clientTablesOnly: true);
         }
         return Finish(save, masterDb, warnings);
     }
@@ -148,11 +149,18 @@ public static class SaveImporter
         }
     }
 
-    private static bool TryReadTable(DarkUserMemoryDatabase save, string name, JsonNode? value, List<string> warnings)
+    /// <param name="clientTablesOnly">The public upload: only the client's tables (<c>EntityI*</c>). Server-only state
+    /// (devices, sessions, gacha counters) is never taken from a player's file.</param>
+    private static bool TryReadTable(DarkUserMemoryDatabase save, string name, JsonNode? value, List<string> warnings, bool clientTablesOnly = false)
     {
         if (!TablesByName.TryGetValue(name, out UserTable? table))
         {
             return false;
+        }
+        if (clientTablesOnly && !table.RowType.Name.StartsWith("EntityI", StringComparison.Ordinal))
+        {
+            warnings.Add($"Ignored server table '{name}'.");
+            return true;
         }
 
         // GetUserData sends each table as a JSON string.
@@ -168,9 +176,12 @@ public static class SaveImporter
 
         IList rows = (IList)value.Deserialize(table.Property.PropertyType, Options)!;
         IList target = (IList)table.Property.GetValue(save)!;
-        foreach (object row in rows)
+        foreach (object? row in rows)
         {
-            target.Add(row);
+            if (row != null)
+            {
+                target.Add(row);
+            }
         }
         return true;
     }

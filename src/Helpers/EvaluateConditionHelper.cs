@@ -60,15 +60,23 @@ public static class EvaluateConditionHelper
         };
     }
 
-    /// <summary>AND / OR over the conditions listed; unknown if any of them is.</summary>
+    /// <summary>
+    /// AND / OR over the conditions listed. A known result decides when it can (any false fails an AND, any true passes
+    /// an OR); otherwise an unknown condition makes the whole unknown.
+    /// </summary>
     private static bool? Combine(List<long> conditionIds, bool all, DarkUserMemoryDatabase userDb, DarkMasterMemoryDatabase masterDb, int depth)
     {
         List<bool?> results = [.. conditionIds.Select(id => Evaluate((int)id, userDb, masterDb, depth + 1))];
+        bool decisive = !all;
+        if (results.Any(r => r == decisive))
+        {
+            return decisive;
+        }
         if (results.Any(r => r == null))
         {
             return null;
         }
 
-        return all ? results.All(r => r == true) : results.Any(r => r == true);
+        return all;
     }
 }

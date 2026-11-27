@@ -169,12 +169,24 @@ public class PartsServiceTests
             }
         ]);
 
+        userDb.EntityIUserPartsPreset.Add(new EntityIUserPartsPreset
+        {
+            UserId = UserId,
+            UserPartsPresetNumber = 1,
+            UserPartsUuid01 = "kept-part",
+            UserPartsUuid02 = "sold-part",
+            UserPartsUuid03 = "",
+            Name = "Preset"
+        });
+
         PartsService service = CreateService(masterDb, userDb);
 
         await service.Sell(
             new SellRequest { UserPartsUuid = { "sold-part" } },
             FakeServerCallContext.For(UserId));
 
+        EntityIUserPartsPreset preset = Assert.Single(userDb.EntityIUserPartsPreset);
+        Assert.Equal(("kept-part", "", ""), (preset.UserPartsUuid01, preset.UserPartsUuid02, preset.UserPartsUuid03));
         Assert.Single(userDb.EntityIUserParts);
         Assert.Equal("kept-part", userDb.EntityIUserParts.Single().UserPartsUuid);
         Assert.Single(userDb.EntityIUserPartsStatusSub);

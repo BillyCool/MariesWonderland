@@ -182,6 +182,24 @@ public class MissionTrackerTests(MasterDatabaseFixture fixture) : ServiceTestBas
     }
 
     [Fact]
+    public void DailyMissions_StartOverBeforeProgressMadeAfterTheDayTurned_WithoutARefresh()
+    {
+        (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();
+        tracker.Refresh(userDb, NowMs);
+        MissionDefinition dailyLogin = catalog.ByConditionType(MissionClearConditionType.USER_LOGIN_BY_COUNT).First(m => m.IsDaily && m.IsInTerm(NowMs));
+        EntityIUserMission daily = Row(userDb, dailyLogin.MissionId);
+        daily.ProgressValue = dailyLogin.ClearValue;
+        daily.MissionProgressStatusType = MissionProgressStatusType.REWARD_RECEIVED;
+
+        // Still in the game past 08:00: the next event, with no sign-in in between, counts for the new day.
+        long tomorrow = GameDayHelper.StartOfDay(NowMs) + (long)TimeSpan.FromDays(1).TotalMilliseconds;
+        tracker.Record(userDb, MissionClearConditionType.USER_LOGIN_BY_COUNT, 1, tomorrow + 1);
+
+        Assert.Equal(Math.Min(1, dailyLogin.ClearValue), daily.ProgressValue);
+        Assert.Equal(tomorrow + 1, daily.StartDatetime);
+    }
+
+    [Fact]
     public void ReceiveRewards_SendsClearedMissionsToTheGiftBoxOnce_AndReturnsEndedTermsAsExpired()
     {
         (MissionTracker tracker, MissionCatalog catalog, DarkUserMemoryDatabase userDb) = Create();

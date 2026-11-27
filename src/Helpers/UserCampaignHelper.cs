@@ -72,7 +72,7 @@ public static class UserCampaignHelper
     }
 
     private static bool IsQuestCleared(DarkUserMemoryDatabase userDb, int questId)
-        => questId == 0 || userDb.EntityIUserQuest.Any(q => q.QuestId == questId && q.QuestStateType == (int)QuestStateType.CLEARED);
+        => questId == 0 || userDb.EntityIUserQuest.Any(q => q.QuestId == questId && q.ClearCount > 0);
 }
 
 /// <summary>

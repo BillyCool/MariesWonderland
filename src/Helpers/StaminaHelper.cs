@@ -15,8 +15,10 @@ public static class StaminaHelper
     /// </summary>
     public static void AddStamina(EntityIUserStatus status, int amount, int staminaMaxCount, long nowMs)
     {
-        int capMilliValue = Math.Max(staminaMaxCount, 0) * 1000;
-        status.StaminaMilliValue = Math.Min(status.StaminaMilliValue + amount * 1000, capMilliValue);
+        // Adding never lowers what is already held, even above the cap.
+        long capMilliValue = Math.Max(staminaMaxCount, 0) * 1000L;
+        long added = Math.Min(status.StaminaMilliValue + amount * 1000L, capMilliValue);
+        status.StaminaMilliValue = (int)Math.Max(status.StaminaMilliValue, added);
         status.StaminaUpdateDatetime = nowMs;
     }
 

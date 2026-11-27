@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
@@ -331,7 +331,8 @@ public class ShopService(UserDataStore store, DarkMasterMemoryDatabase masterDb,
                 _ => 0
             };
 
-            userStatus.StaminaMilliValue = Math.Min(userStatus.StaminaMilliValue + effectMillis * qty, maxStaminaMillis);
+            // Recovery may go past the level's maximum, up to the stamina possession limit.
+            userStatus.StaminaMilliValue = (int)Math.Min((long)userStatus.StaminaMilliValue + (long)effectMillis * qty, _gameConfig.StaminaMaxCount * 1000L);
             userStatus.StaminaUpdateDatetime = nowMs;
         }
     }

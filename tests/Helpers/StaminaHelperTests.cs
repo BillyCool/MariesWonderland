@@ -9,6 +9,16 @@ public class StaminaHelperTests
     private static GameConfig ConfigWithCap(int cap) => new() { StaminaMaxCount = cap };
 
     [Fact]
+    public void AddStamina_AlreadyAboveTheCap_NeverLowersIt()
+    {
+        EntityIUserStatus status = new() { StaminaMilliValue = 120_000 };
+
+        StaminaHelper.AddStamina(status, 10, ConfigWithCap(100), 7);
+
+        Assert.Equal(120_000, status.StaminaMilliValue);
+    }
+
+    [Fact]
     public void AddStamina_BelowCap_AddsFullAmount()
     {
         var status = new EntityIUserStatus { StaminaMilliValue = 0 };

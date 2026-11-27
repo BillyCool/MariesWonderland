@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
@@ -17,12 +17,13 @@ public class NotificationService(UserDataStore store, TimeProvider timeProvider)
         long userId = context.GetUserId();
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
 
-        int giftNotReceiveCount = userDb.EntitySUserGift.Count(g => g.UserId == userId && g.ReceivedDatetime == 0);
+        long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+        int giftNotReceiveCount = GiftService.Listable(userDb, userId, nowMs).Count();
 
         return Task.FromResult(new GetHeaderNotificationResponse
         {
             GiftNotReceiveCount = giftNotReceiveCount,
-            FriendRequestReceiveCount = _store.Friends.PendingRequestCount(userId, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds()),
+            FriendRequestReceiveCount = _store.Friends.PendingRequestCount(userId, nowMs),
             IsExistUnreadInformation = false
         });
     }

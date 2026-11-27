@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using MariesWonderland.Data;
 using MariesWonderland.Models.Entities;
 using MariesWonderland.Models.Type;
@@ -158,7 +158,7 @@ public class PortalCageServiceTests
     }
 
     [Fact]
-    public async Task GetDropItem_GivesOneRollPerFruit_AndRestartsTheTimer()
+    public async Task GetDropItem_GivesOneRollPerFruit_AndKeepsTheTimeTowardsTheNext()
     {
         DarkUserMemoryDatabase userDb = new() { UserId = UserId };
         userDb.EntityIUserPortalCageStatus.Add(new EntityIUserPortalCageStatus { UserId = UserId, IsCurrentProgress = true, DropItemStartDatetime = NowMs - 17 * HourMs });
@@ -170,7 +170,8 @@ public class PortalCageServiceTests
         Assert.Equal(((int)PossessionType.CONSUMABLE_ITEM, GoldId, 2000), (drop.PossessionType, drop.PossessionId, drop.Count));
         Assert.Equal(2000, Assert.Single(userDb.EntityIUserConsumableItem).Count);
         EntityIUserPortalCageStatus status = Assert.Single(userDb.EntityIUserPortalCageStatus);
-        Assert.Equal((NowMs, 0, true), (status.DropItemStartDatetime, status.CurrentDropItemCount, status.IsCurrentProgress));
+        // Two fruit took 16 of the 17 hours; the hour towards the third is kept.
+        Assert.Equal((NowMs - HourMs, 0, true), (status.DropItemStartDatetime, status.CurrentDropItemCount, status.IsCurrentProgress));
     }
 
     [Fact]

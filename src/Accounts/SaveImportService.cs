@@ -16,6 +16,9 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
 {
     private static readonly JsonSerializerOptions SaveJson = new();
 
+    // Approving and rejecting run one at a time, so a double click can't make two accounts from one import.
+    private readonly Lock _decideLock = new();
+
     /// <summary>Queues a parsed save. Returns the ticket the uploader checks the result with (shown once).</summary>
     public string Submit(ParsedSave parsed, string fileName, string submitter)
     {
@@ -59,6 +62,14 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
     /// <summary>Approves a queued save: it becomes a new account. Returns the new user id and its transfer code.</summary>
     public (long UserId, string Code) Approve(long id, string admin)
     {
+        lock (_decideLock)
+        {
+            return ApproveLocked(id, admin);
+        }
+    }
+
+    private (long UserId, string Code) ApproveLocked(long id, string admin)
+    {
         using UserDbContext db = createContext();
         SaveImportRequest request = db.SaveImports.AsTracking().FirstOrDefault(r => r.Id == id)
             ?? throw new InvalidOperationException($"No import {id}.");
@@ -84,9 +95,22 @@ public sealed class SaveImportService(UserDataStore store, AccountStore accounts
 
     public void Reject(long id, string admin, string reason)
     {
+        lock (_decideLock)
+        {
+            RejectLocked(id, admin, reason);
+        }
+    }
+
+    private void RejectLocked(long id, string admin, string reason)
+    {
         using UserDbContext db = createContext();
         SaveImportRequest request = db.SaveImports.AsTracking().FirstOrDefault(r => r.Id == id)
             ?? throw new InvalidOperationException($"No import {id}.");
+        if (request.Status != SaveImportStatus.Pending)
+        {
+            throw new InvalidOperationException($"Import {id} was already {request.Status.ToString().ToLowerInvariant()}.");
+        }
+
         request.Status = SaveImportStatus.Rejected;
         request.DecidedAt = timeProvider.GetUtcNow().UtcDateTime;
         request.DecidedBy = admin;

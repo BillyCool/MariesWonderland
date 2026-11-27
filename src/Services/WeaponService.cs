@@ -781,6 +781,8 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
             }
         }
 
+        UpdateWeaponNote(userDb, weapon);
+
         // Check if the evolution unlocks new weapon story pages
         CheckWeaponStoryUnlocks(userDb, evolvedId, weapon.Level);
 
@@ -1004,6 +1006,7 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
 
         int maxLevel = LevelHelper.WeaponMaxLevel(_masterDb, userDb, weapon, wm);
         (weapon.Level, weapon.Exp) = LevelHelper.ApplyExp(_masterDb, leveling.RequiredExpForLevelUpNumericalParameterMapId, weapon.Exp, maxLevel);
+        UpdateWeaponNote(userDb, weapon);
     }
 
     /// <summary>
@@ -1026,24 +1029,25 @@ public class WeaponService(DarkMasterMemoryDatabase masterDb, UserDataStore stor
     /// Updates the weapon note's max limit break count if the weapon exceeds it.
     /// </summary>
     /// <summary>
-    /// Updates the weapon note to track the highest limit break count ever achieved for this weapon.
+    /// Keeps the weapon's encyclopedia note (one per weapon id) up to date: made when missing (an evolved form is a new
+    /// entry), with the highest level and limit break any copy reached.
     /// </summary>
-    private static void UpdateWeaponNote(DarkUserMemoryDatabase userDb, EntityIUserWeapon weapon)
+    private void UpdateWeaponNote(DarkUserMemoryDatabase userDb, EntityIUserWeapon weapon)
     {
-        EntityIUserWeaponNote? note = null;
-        foreach (EntityIUserWeaponNote n in userDb.EntityIUserWeaponNote)
+        EntityIUserWeaponNote? note = userDb.EntityIUserWeaponNote.FirstOrDefault(n => n.WeaponId == weapon.WeaponId);
+        if (note == null)
         {
-            if (n.WeaponId == weapon.WeaponId)
+            note = new EntityIUserWeaponNote
             {
-                note = n;
-                break;
-            }
+                UserId = userDb.UserId,
+                WeaponId = weapon.WeaponId,
+                FirstAcquisitionDatetime = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds()
+            };
+            userDb.EntityIUserWeaponNote.Add(note);
         }
 
-        if (note != null && note.MaxLimitBreakCount < weapon.LimitBreakCount)
-        {
-            note.MaxLimitBreakCount = weapon.LimitBreakCount;
-        }
+        note.MaxLevel = Math.Max(note.MaxLevel, weapon.Level);
+        note.MaxLimitBreakCount = Math.Max(note.MaxLimitBreakCount, weapon.LimitBreakCount);
     }
 
     /// <summary>

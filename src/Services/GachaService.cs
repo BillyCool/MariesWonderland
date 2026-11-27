@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Configuration;
 using MariesWonderland.Data;
@@ -188,6 +188,12 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         if (phase.PriceType != PriceType.CONSUMABLE_ITEM && execCount != 1)
         {
             return Refuse(request, "only a ticket phase can be repeated in one draw");
+        }
+
+        // A step-up moves on one step per draw, so not even a ticket step can be taken more than once at a time.
+        if (entry.ModeType == GachaModeType.STEPUP && execCount != 1)
+        {
+            return Refuse(request, "a step-up step is drawn once at a time");
         }
 
         int totalCost = PriceOf(entry, phase) * execCount;
@@ -722,7 +728,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         int tickets = userDb.EntityIUserConsumableItem.FirstOrDefault(c => c.ConsumableItemId == summon.TicketItemId)?.Count ?? 0;
         int draws = _devMode.IsFreeGachaEnabled ? requestedDraws : Math.Min(requestedDraws, tickets);
         EntitySGachaBannerState bannerState = GetOrCreateBannerState(userDb, entry.GachaId);
-        if (summon.Kind == BoxSummonKind.CHAPTER && bannerState.BoxRefillDatetime < GameDayHelper.StartOfMonth(nowMs))
+        if (summon.Kind == BoxSummonKind.CHAPTER && IsBoxRefillDue(bannerState, nowMs))
         {
             bannerState.BoxDrewCounts = [];
             bannerState.BoxRefillDatetime = nowMs;
@@ -839,13 +845,19 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
 
     #region Proto Conversion
 
+    /// <summary>Whether a chapter box summon's monthly refill hasn't happened yet this month.</summary>
+    private static bool IsBoxRefillDue(EntitySGachaBannerState bannerState, long nowMs)
+        => bannerState.BoxRefillDatetime < GameDayHelper.StartOfMonth(nowMs);
+
     /// <summary>
     /// What the client's box screen lists: the box's featured (limited) prizes as targets with how many can be won
     /// and how many were (per player for chapter summons, server-wide for Mama's Dream).
     /// </summary>
-    private List<GachaOddsItem> BuildBoxPromotionItems(BoxSummon box, EntitySGachaBannerState? bannerState)
+    private List<GachaOddsItem> BuildBoxPromotionItems(BoxSummon box, EntitySGachaBannerState? bannerState, long nowMs)
     {
         bool isShared = box.Kind == BoxSummonKind.MAMAS_DREAM;
+        // The monthly refill shows before the month's first draw applies it.
+        bool isRefillDue = box.Kind == BoxSummonKind.CHAPTER && bannerState != null && IsBoxRefillDue(bannerState, nowMs);
         return [.. box.Pool.Limited.Select((prize, index) => new GachaOddsItem
         {
             GachaItem = new GachaItem
@@ -857,7 +869,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             },
             GachaItemBonus = new GachaItem(),
             MaxDrawableCount = prize.Stock,
-            DrewCount = isShared ? _store.SharedPrizeClaimed(box.GachaId, index) : bannerState?.BoxDrewCounts.GetValueOrDefault(index) ?? 0,
+            DrewCount = isShared ? _store.SharedPrizeClaimed(box.GachaId, index) : isRefillDue ? 0 : bannerState?.BoxDrewCounts.GetValueOrDefault(index) ?? 0,
             IsTarget = true
         })];
     }
@@ -1006,7 +1018,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
                 };
                 if (entry.BoxSummon is BoxSummon box)
                 {
-                    gacha.GachaModeBoxComposition.PromotionGachaOddsItem.AddRange(BuildBoxPromotionItems(box, bannerState));
+                    gacha.GachaModeBoxComposition.PromotionGachaOddsItem.AddRange(BuildBoxPromotionItems(box, bannerState, nowMs));
                 }
 
                 break;
@@ -1065,6 +1077,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         Dictionary<TierKey, TierPool> tiers = new(pools.UnboostedTiers ?? pools.Tiers);
         TierPool? held = pools.Held(phase.Guarantee);
         TierKey costumeTier = new(RarityType.SS_RARE, TierKind.COSTUME);
+        TierPool? fullCostumePool = tiers.GetValueOrDefault(costumeTier);
         int batch = Math.Max(1, phase.DrawCount);
 
         List<PoolItem> result = new(count);
@@ -1073,14 +1086,15 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
             bool isGuaranteeSlot = phase.FixedCount > 0 && i % batch >= batch - phase.FixedCount;
             RateTier tier = profile.Roll(Random.Shared.NextDouble(), isGuaranteeSlot ? (RarityType)phase.FixedRarityMin : 0, isGuaranteeSlot ? phase.Guarantee?.Kind : null);
 
-            // An "unacquired 4-star" banner: the costume tier leaves out what the user owns (or has just drawn), unless
-            // that is every costume in it.
-            if (ownedCostumes != null && tiers.TryGetValue(costumeTier, out TierPool? costumePool))
+            // An "unacquired 4-star" banner leaves out owned and just-drawn costumes (all of them again once none are
+            // left), always worked out from the full pool.
+            if (ownedCostumes != null && fullCostumePool != null)
             {
-                tiers[costumeTier] = costumePool.ExceptOwned(ownedCostumes);
+                tiers[costumeTier] = fullCostumePool.ExceptOwned(ownedCostumes);
             }
 
-            PoolItem? item = isGuaranteeSlot && held != null ? held.Pick(Random.Shared.NextDouble(), Random.Shared) : PickFromPool(tier, tiers);
+            TierPool? slotHeld = isGuaranteeSlot && held != null ? (ownedCostumes != null ? held.ExceptOwned(ownedCostumes) : held) : null;
+            PoolItem? item = slotHeld != null ? slotHeld.Pick(Random.Shared.NextDouble(), Random.Shared) : PickFromPool(tier, tiers);
             if (item is not { } picked)
             {
                 return null;

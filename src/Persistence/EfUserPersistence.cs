@@ -32,11 +32,18 @@ public sealed class EfUserPersistence(Func<UserDbContext> createContext) : IUser
             (db, userId) => db.Set<T>().AsNoTracking().Where(r => r.UserId == userId).ToList(),
             (db, userId) => db.Set<T>().Where(r => r.UserId == userId).ExecuteDelete());
 
-    /// <summary>Creates the database or brings its schema up to date.</summary>
+    /// <summary>
+    /// Creates the database or brings its schema up to date. On SQLite it also turns on write-ahead logging (kept in
+    /// the file), so reads don't wait for a write and parallel users' writes block each other less.
+    /// </summary>
     public void Migrate()
     {
         using UserDbContext db = createContext();
         db.Database.Migrate();
+        if (db.Database.IsSqlite())
+        {
+            db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL;");
+        }
     }
 
     public DarkUserMemoryDatabase? LoadUser(long userId)

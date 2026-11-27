@@ -58,7 +58,7 @@ public class PortalCageService(UserDataStore store, DarkMasterMemoryDatabase mas
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
 
         EntityIUserPortalCageStatus status = userDb.EntityIUserPortalCageStatus.GetOrCreate(userId);
-        RefreshFruit(status, nowMs);
+        EntityMGimmickInterval? interval = RefreshFruit(status, nowMs);
 
         GetDropItemResponse response = new();
         if (status.CurrentDropItemCount > 0)
@@ -69,8 +69,11 @@ public class PortalCageService(UserDataStore store, DarkMasterMemoryDatabase mas
             response.PortalCageDropItem.Add(new PortalCageDropItem { PossessionType = (int)possessionType, PossessionId = possessionId, Count = total });
         }
 
+        // The time towards the next fruit is kept.
+        status.DropItemStartDatetime = interval == null
+            ? nowMs
+            : CageGimmickHelper.NextBaseDatetime(interval, status.DropItemStartDatetime, status.CurrentDropItemCount, nowMs);
         status.CurrentDropItemCount = 0;
-        status.DropItemStartDatetime = nowMs;
         return Task.FromResult(response);
     }
 
@@ -78,7 +81,7 @@ public class PortalCageService(UserDataStore store, DarkMasterMemoryDatabase mas
     /// Sets the fruit count from the time since the last pickup. The timer starts the first time the user is in
     /// Mama's Room (a new account doesn't find a full tree straight away).
     /// </summary>
-    private void RefreshFruit(EntityIUserPortalCageStatus status, long nowMs)
+    private EntityMGimmickInterval? RefreshFruit(EntityIUserPortalCageStatus status, long nowMs)
     {
         if (status.DropItemStartDatetime == 0)
         {
@@ -94,5 +97,6 @@ public class PortalCageService(UserDataStore store, DarkMasterMemoryDatabase mas
         {
             status.CurrentDropItemCount = count;
         }
+        return interval;
     }
 }

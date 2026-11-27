@@ -73,15 +73,17 @@ public class ConsumableItemService(DarkMasterMemoryDatabase masterDb, UserDataSt
             return false;
         }
 
-        int staminaCap = ResolveStaminaCap(userStatus.Level);
-        int recoverAmount = RecoverAmount(effect, staminaCap);
-        if (recoverAmount <= 0 || staminaCap <= 0)
+        // A percentage potion is a share of the level's maximum; the result may go past that maximum, up to the
+        // stamina possession limit (POSSESSION_COUNT_LIMIT_STAMINA).
+        int levelMax = ResolveStaminaCap(userStatus.Level);
+        int recoverAmount = RecoverAmount(effect, levelMax);
+        if (recoverAmount <= 0 || levelMax <= 0)
         {
             return false;
         }
 
         StaminaHelper.Settle(userStatus, _masterDb, _gameConfig, nowMs);
-        StaminaHelper.AddStamina(userStatus, recoverAmount * count, staminaCap, nowMs);
+        StaminaHelper.AddStamina(userStatus, recoverAmount * count, _gameConfig, nowMs);
         return true;
     }
 

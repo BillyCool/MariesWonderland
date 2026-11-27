@@ -23,7 +23,8 @@ public class ExploreServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         {
             UserId = UserId,
             QuestId = questId,
-            QuestStateType = (int)QuestStateType.CLEARED
+            QuestStateType = (int)QuestStateType.CLEARED,
+            ClearCount = 1
         });
 
     private static EntityIUserExplore AddUserExplore(DarkUserMemoryDatabase userDb,

@@ -18,7 +18,7 @@ public class RewardServiceTests
     private const int MaterialId = 400;
 
     [Fact]
-    public async Task ReceiveBigHuntReward_WhenPending_UsesLatestActiveScheduleAndGrantsEligibleRewards()
+    public async Task ReceiveBigHuntReward_WhenPending_UsesTheClaimedWeeksScheduleAndGrantsEligibleRewards()
     {
         long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         long weeklyVersion = GetWeeklyVersion(nowMs);
@@ -383,7 +383,7 @@ public class RewardServiceTests
                 AttributeType = AttributeType.FIRE,
                 GroupIndex = 2,
                 BigHuntScoreRewardGroupId = 100,
-                StartDatetime = nowMs - 1_000
+                StartDatetime = GetWeeklyVersion(nowMs) - 1_000
             },
             new EntityMBigHuntWeeklyAttributeScoreRewardGroupSchedule
             {
@@ -391,7 +391,16 @@ public class RewardServiceTests
                 AttributeType = AttributeType.FIRE,
                 GroupIndex = 1,
                 BigHuntScoreRewardGroupId = 101,
-                StartDatetime = nowMs - 10_000
+                StartDatetime = GetWeeklyVersion(nowMs) - 10_000
+            },
+            // Starts after the claimed week began: that week still pays by the group it started with.
+            new EntityMBigHuntWeeklyAttributeScoreRewardGroupSchedule
+            {
+                BigHuntWeeklyAttributeScoreRewardGroupScheduleId = 1,
+                AttributeType = AttributeType.FIRE,
+                GroupIndex = 3,
+                BigHuntScoreRewardGroupId = 101,
+                StartDatetime = nowMs - 1_000
             }
         ]);
         masterDb.EntityMBigHuntScoreRewardGroup.AddRange(

@@ -56,10 +56,12 @@ public sealed class EnhanceCampaignHelper
     /// <summary>Memoir enhance success rate (permil) with the best active campaign for the memoir applied, capped at 1000.</summary>
     public int ApplyPartsSuccessRate(int ratePermil, EntityMParts parts, DarkUserMemoryDatabase userDb, long nowMs)
     {
+        // The series is on the memoir's group (m_parts_group), not the memoir itself.
+        int seriesId = _masterDb.EntityMPartsGroup.FirstOrDefault(g => g.PartsGroupId == parts.PartsGroupId)?.PartsSeriesId ?? 0;
         bool Matches(EntityMEnhanceCampaignTargetGroup t) => t.EnhanceCampaignTargetType switch
         {
             EnhanceCampaignTargetType.PARTS_ALL => true,
-            EnhanceCampaignTargetType.PARTS_SERIES_ID => t.EnhanceCampaignTargetValue == parts.PartsGroupId,
+            EnhanceCampaignTargetType.PARTS_SERIES_ID => t.EnhanceCampaignTargetValue == seriesId,
             EnhanceCampaignTargetType.PARTS_ID => t.EnhanceCampaignTargetValue == parts.PartsId,
             _ => false
         };

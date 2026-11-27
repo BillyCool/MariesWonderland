@@ -40,13 +40,18 @@ public class CharacterBoardService(DarkMasterMemoryDatabase masterDb, UserDataSt
                 continue;
             }
 
-            ConsumeCosts(userDb, panel);
+            // A panel already unlocked costs and gives nothing again.
             bool isNew = SetReleaseBit(userDb, panel);
+            if (!isNew)
+            {
+                continue;
+            }
+
+            ConsumeCosts(userDb, panel);
             ApplyEffects(userDb, panel);
 
-            // Only panels unlocked for the first time count for the Mythic Slab missions.
             int groupId = _masterDb.EntityMCharacterBoard.FirstOrDefault(b => b.CharacterBoardId == panel.CharacterBoardId)?.CharacterBoardGroupId ?? 0;
-            if (isNew && groupId != 0)
+            if (groupId != 0)
             {
                 newPanelsByGroup[groupId] = newPanelsByGroup.GetValueOrDefault(groupId) + 1;
             }

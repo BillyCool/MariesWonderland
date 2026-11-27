@@ -72,18 +72,37 @@ public static class PossessionHelper
                 }
             case PossessionType.WEAPON:
             case PossessionType.WEAPON_ENHANCED:
-                WeaponHelper.GrantWeapon(userDb, id, masterDb, nowMs);
+                for (int i = 0; i < count; i++)
+                {
+                    WeaponHelper.GrantWeapon(userDb, id, masterDb, nowMs);
+                }
                 break;
             case PossessionType.COSTUME:
-            case PossessionType.COSTUME_ENHANCED:
                 GrantCostume(userDb, id, masterDb, nowMs);
+                break;
+            // An enhanced costume or companion: the id is an m_*_enhanced row, naming the item and the state it comes in.
+            case PossessionType.COSTUME_ENHANCED:
+                GrantEnhancedCostume(userDb, id, masterDb, nowMs);
                 break;
             case PossessionType.COMPANION:
                 GrantCompanion(userDb, id, nowMs);
                 break;
+            case PossessionType.COMPANION_ENHANCED:
+                EntityMCompanionEnhanced? enhancedCompanion = masterDb.EntityMCompanionEnhanced.FirstOrDefault(c => c.CompanionEnhancedId == id);
+                GrantCompanion(userDb, enhancedCompanion?.CompanionId ?? id, nowMs, enhancedCompanion?.Level ?? 1);
+                break;
             case PossessionType.PARTS:
             case PossessionType.PARTS_ENHANCED:
-                GrantParts(userDb, id, masterDb, nowMs);
+                for (int i = 0; i < count; i++)
+                {
+                    GrantParts(userDb, id, masterDb, nowMs);
+                }
+                break;
+            case PossessionType.THOUGHT:
+                for (int i = 0; i < count; i++)
+                {
+                    userDb.EntityIUserThought.Add(new EntityIUserThought { UserId = userDb.UserId, UserThoughtUuid = Guid.NewGuid().ToString(), ThoughtId = id, AcquisitionDatetime = nowMs });
+                }
                 break;
         }
     }
@@ -120,9 +139,55 @@ public static class PossessionHelper
     }
 
     /// <summary>
+    /// Grants an enhanced costume (<c>m_costume_enhanced</c>): the costume at the row's level, limit breaks, skill level
+    /// and awakening (each awakening step's effect applied). An owned costume is left as it is, like a plain grant.
+    /// </summary>
+    public static void GrantEnhancedCostume(DarkUserMemoryDatabase userDb, int costumeEnhancedId, DarkMasterMemoryDatabase masterDb, long nowMs)
+    {
+        EntityMCostumeEnhanced? enhanced = masterDb.EntityMCostumeEnhanced.FirstOrDefault(c => c.CostumeEnhancedId == costumeEnhancedId);
+        int costumeId = enhanced?.CostumeId ?? costumeEnhancedId;
+        if (enhanced == null || userDb.EntityIUserCostume.Any(c => c.CostumeId == costumeId))
+        {
+            GrantCostume(userDb, costumeId, masterDb, nowMs);
+            return;
+        }
+
+        GrantCostume(userDb, costumeId, masterDb, nowMs);
+        EntityIUserCostume costume = userDb.EntityIUserCostume.First(c => c.CostumeId == costumeId);
+        costume.LimitBreakCount = enhanced.LimitBreakCount;
+        costume.Level = Math.Max(enhanced.Level, 1);
+        costume.Exp = CostumeExpForLevel(masterDb, costumeId, costume.Level);
+        EntityIUserCostumeActiveSkill? skill = userDb.EntityIUserCostumeActiveSkill.FirstOrDefault(s => s.UserCostumeUuid == costume.UserCostumeUuid);
+        if (skill != null)
+        {
+            skill.Level = Math.Max(enhanced.ActiveSkillLevel, 1);
+        }
+
+        for (int step = 1; step <= enhanced.AwakenCount; step++)
+        {
+            costume.AwakenCount = step;
+            Costumes.CostumeAwakenHelper.ApplyStep(masterDb, userDb, costume, step, nowMs);
+        }
+    }
+
+    /// <summary>The EXP a costume of its rarity needs to be at <paramref name="level"/> (0 at level 1 or when unknown).</summary>
+    private static int CostumeExpForLevel(DarkMasterMemoryDatabase masterDb, int costumeId, int level)
+    {
+        EntityMCostume? costume = masterDb.EntityMCostume.FirstOrDefault(c => c.CostumeId == costumeId);
+        EntityMCostumeRarity? rarity = costume == null ? null : masterDb.EntityMCostumeRarity.FirstOrDefault(r => r.RarityType == costume.RarityType);
+        if (rarity == null || level <= 1)
+        {
+            return 0;
+        }
+
+        return masterDb.EntityMNumericalParameterMap
+            .FirstOrDefault(p => p.NumericalParameterMapId == rarity.RequiredExpForLevelUpNumericalParameterMapId && p.ParameterKey == level)?.ParameterValue ?? 0;
+    }
+
+    /// <summary>
     /// Grants a companion to the user. Skips if the companion is already owned.
     /// </summary>
-    public static void GrantCompanion(DarkUserMemoryDatabase userDb, int companionId, long nowMs)
+    public static void GrantCompanion(DarkUserMemoryDatabase userDb, int companionId, long nowMs, int level = 1)
     {
         if (userDb.EntityIUserCompanion.Any(c => c.CompanionId == companionId)) return;
 
@@ -131,7 +196,7 @@ public static class PossessionHelper
             UserId = userDb.UserId,
             UserCompanionUuid = Guid.NewGuid().ToString(),
             CompanionId = companionId,
-            Level = 1,
+            Level = level,
             HeadupDisplayViewId = 1,
             AcquisitionDatetime = nowMs
         });

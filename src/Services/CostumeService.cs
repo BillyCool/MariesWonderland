@@ -315,6 +315,11 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
             return Task.FromResult(new AwakenResponse());
         }
 
+        if (_gameConfig.CostumeAwakenAvailableCount > 0 && costume.AwakenCount >= _gameConfig.CostumeAwakenAvailableCount)
+        {
+            return Task.FromResult(new AwakenResponse());
+        }
+
         int nextStep = costume.AwakenCount + 1;
 
         // Find gold cost from the price tier matching this awaken step
@@ -357,33 +362,7 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
         }
 
         costume.AwakenCount = nextStep;
-
-        // Apply the awaken step's effect (stat boost, ability unlock, or item grant)
-        EntityMCostumeAwakenEffectGroup? effect = null;
-        foreach (EntityMCostumeAwakenEffectGroup eg in _masterDb.EntityMCostumeAwakenEffectGroup)
-        {
-            if (eg.CostumeAwakenEffectGroupId == awakenRow.CostumeAwakenEffectGroupId
-                && eg.AwakenStep == nextStep)
-            {
-                effect = eg;
-                break;
-            }
-        }
-
-        if (effect != null)
-        {
-            switch (effect.CostumeAwakenEffectType)
-            {
-                case CostumeAwakenEffectType.STATUS_UP:
-                    ApplyAwakenStatusUp(userDb, request.UserCostumeUuid, effect.CostumeAwakenEffectId);
-                    break;
-                case CostumeAwakenEffectType.ABILITY:
-                    break;
-                case CostumeAwakenEffectType.ITEM_ACQUIRE:
-                    ApplyAwakenItemAcquire(userDb, effect.CostumeAwakenEffectId);
-                    break;
-            }
-        }
+        CostumeAwakenHelper.ApplyStep(_masterDb, userDb, costume, nextStep, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
 
         _missions.RecordCostume(userDb, MissionClearConditionType.COSTUME_AWAKEN_COUNT, costume.CostumeId, 1, _timeProvider.GetUtcNow().ToUnixTimeMilliseconds());
 
@@ -587,106 +566,6 @@ public class CostumeService(DarkMasterMemoryDatabase masterDb, UserDataStore sto
         return Task.FromResult(new ConfirmLotteryEffectResponse());
     }
 
-    /// <summary>
-    /// Applies stat increases from a costume awaken status-up effect.
-    /// </summary>
-    /// <summary>
-    /// Applies awakening stat bonuses (HP, ATK, VIT, AGI, CRIT, etc.) to the costume's awaken status record.
-    /// </summary>
-    private void ApplyAwakenStatusUp(DarkUserMemoryDatabase userDb, string userCostumeUuid, int statusUpGroupId)
-    {
-        foreach (EntityMCostumeAwakenStatusUpGroup row in _masterDb.EntityMCostumeAwakenStatusUpGroup)
-        {
-            if (row.CostumeAwakenStatusUpGroupId != statusUpGroupId)
-            {
-                continue;
-            }
-
-            EntityIUserCostumeAwakenStatusUp? state = null;
-            foreach (EntityIUserCostumeAwakenStatusUp s in userDb.EntityIUserCostumeAwakenStatusUp)
-            {
-                if (s.UserCostumeUuid == userCostumeUuid && s.StatusCalculationType == row.StatusCalculationType)
-                {
-                    state = s;
-                    break;
-                }
-            }
-
-            if (state == null)
-            {
-                state = new EntityIUserCostumeAwakenStatusUp
-                {
-                    UserId = userDb.UserId,
-                    UserCostumeUuid = userCostumeUuid,
-                    StatusCalculationType = row.StatusCalculationType,
-                };
-                userDb.EntityIUserCostumeAwakenStatusUp.Add(state);
-            }
-
-            switch (row.StatusKindType)
-            {
-                case StatusKindType.HP:
-                    state.Hp += row.EffectValue;
-                    break;
-                case StatusKindType.ATTACK:
-                    state.Attack += row.EffectValue;
-                    break;
-                case StatusKindType.VITALITY:
-                    state.Vitality += row.EffectValue;
-                    break;
-                case StatusKindType.AGILITY:
-                    state.Agility += row.EffectValue;
-                    break;
-                case StatusKindType.CRITICAL_RATIO:
-                    state.CriticalRatio += row.EffectValue;
-                    break;
-                case StatusKindType.CRITICAL_ATTACK:
-                    state.CriticalAttack += row.EffectValue;
-                    break;
-            }
-        }
-    }
-
-    /// <summary>
-    /// Grants a thought item from a costume awaken item-acquire effect.
-    /// </summary>
-    /// <summary>
-    /// Grants a thought item as an awakening reward, creating a new inventory entry if not already owned.
-    /// </summary>
-    private void ApplyAwakenItemAcquire(DarkUserMemoryDatabase userDb, int itemAcquireId)
-    {
-        EntityMCostumeAwakenItemAcquire? acq = null;
-        foreach (EntityMCostumeAwakenItemAcquire a in _masterDb.EntityMCostumeAwakenItemAcquire)
-        {
-            if (a.CostumeAwakenItemAcquireId == itemAcquireId)
-            {
-                acq = a;
-                break;
-            }
-        }
-
-        if (acq == null)
-        {
-            return;
-        }
-
-        string uuid = $"awaken-thought-{acq.PossessionId}";
-        foreach (EntityIUserThought t in userDb.EntityIUserThought)
-        {
-            if (t.UserThoughtUuid == uuid)
-            {
-                return;
-            }
-        }
-
-        userDb.EntityIUserThought.Add(new EntityIUserThought
-        {
-            UserId = userDb.UserId,
-            UserThoughtUuid = uuid,
-            ThoughtId = acq.PossessionId,
-            AcquisitionDatetime = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds(),
-        });
-    }
 
     /// <summary>
     /// Finds a user's material record by material ID.

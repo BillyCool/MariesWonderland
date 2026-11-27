@@ -42,7 +42,7 @@ public class UserCampaignHelperTests
         userDb.EntityIUser.Add(new EntityIUser { UserId = 9, RegisterDatetime = registeredMs });
         if (unlockQuestCleared)
         {
-            userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = 9, QuestId = UnlockQuestId, QuestStateType = (int)QuestStateType.CLEARED });
+            userDb.EntityIUserQuest.Add(new EntityIUserQuest { UserId = 9, QuestId = UnlockQuestId, QuestStateType = (int)QuestStateType.CLEARED, ClearCount = 1 });
         }
         return userDb;
     }

@@ -92,7 +92,7 @@ public class ConsumableItemServiceTests
         Assert.Empty(userDb.EntityIUserConsumableItem);
 
         EntityIUserStatus status = Assert.Single(userDb.EntityIUserStatus);
-        Assert.Equal(20_000, status.StaminaMilliValue);
+        Assert.Equal(25_000, status.StaminaMilliValue);
     }
 
     [Fact]

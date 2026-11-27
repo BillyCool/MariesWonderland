@@ -348,7 +348,8 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
             {
                 return new LinkResult(LinkOutcome.TokenUnknown);
             }
-            if (token.UsedAt != null)
+            // A token links one account once: linking again would use up the first account's code for nothing.
+            if (token.UsedAt != null || token.LinkedAt != null)
             {
                 return new LinkResult(LinkOutcome.TokenUsed);
             }
@@ -398,7 +399,7 @@ public sealed class AccountStore(Func<UserDbContext> createContext, TimeProvider
 
         BridgeToken? token = FindToken(tokenValue);
         return token == null || token.Kind != BridgeTokenKind.Transfer ? LinkOutcome.TokenUnknown
-            : token.UsedAt != null ? LinkOutcome.TokenUsed
+            : token.UsedAt != null || token.LinkedAt != null ? LinkOutcome.TokenUsed
             : token.ExpiresAt <= Now ? LinkOutcome.TokenExpired
             : null;
     }

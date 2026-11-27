@@ -189,6 +189,43 @@ public class CharacterBoardServiceTests(MasterDatabaseFixture fixture) : Service
     }
 
     [Fact]
+    public async Task ReleasePanel_AnAlreadyUnlockedPanel_CostsAndGivesNothingAgain()
+    {
+        const int panelId = 1101;
+        const int boardId = 2101;
+        const int costGroupId = 3101;
+        const int effectGroupId = 4101;
+        const int materialId = 5101;
+        const int characterId = 7101;
+        const int statusUpId = 8301;
+        const int targetGroupId = 9301;
+
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        AddPanel(masterDb, panelId, boardId, sortOrder: 1, possessionGroupId: costGroupId, effectGroupId: effectGroupId);
+        AddCost(masterDb, costGroupId, PossessionType.MATERIAL, materialId, count: 2, sortOrder: 1);
+        AddStatusEffect(masterDb, effectGroupId, statusUpId, effectValue: 10);
+        masterDb.EntityMCharacterBoardStatusUp.Add(new EntityMCharacterBoardStatusUp
+        {
+            CharacterBoardStatusUpId = statusUpId,
+            CharacterBoardStatusUpType = CharacterBoardStatusUpType.ATTACK_ADD,
+            CharacterBoardEffectTargetGroupId = targetGroupId
+        });
+        AddTargetGroup(masterDb, targetGroupId, characterId);
+
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = UserId, MaterialId = materialId, Count = 10 });
+        UserDataStore store = CreateStore(UserId, userDb);
+        CharacterBoardService service = CreateService(masterDb, store);
+
+        // Sent twice in one call, then again (a retry after a lost response).
+        await service.ReleasePanel(new ReleasePanelRequest { CharacterBoardPanelId = { panelId, panelId } }, ContextFor(UserId));
+        await service.ReleasePanel(new ReleasePanelRequest { CharacterBoardPanelId = { panelId } }, ContextFor(UserId));
+
+        Assert.Equal(8, Assert.Single(userDb.EntityIUserMaterial).Count);
+        Assert.Equal(10, Assert.Single(userDb.EntityIUserCharacterBoardStatusUp).Attack);
+    }
+
+    [Fact]
     public async Task ReleasePanel_WithMultiplePanels_ReusesExistingBoardAndCreatesNewStates()
     {
         const int boardId = 2002;

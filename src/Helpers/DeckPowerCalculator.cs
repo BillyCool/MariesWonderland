@@ -190,8 +190,10 @@ public static class DeckPowerCalculator
         }
 
         EntityIUserCostumeActiveSkill? activeSkill = userDb.EntityIUserCostumeActiveSkill.FirstOrDefault(s => s.UserCostumeUuid == costume.UserCostumeUuid);
-        EntityMCostumeActiveSkillGroup? activeSkillGroup = masterDb.EntityMCostumeActiveSkillGroup
-            .FirstOrDefault(g => g.CostumeActiveSkillGroupId == costumeMaster.CostumeActiveSkillGroupId && g.CostumeLimitBreakCountLowerLimit == 0);
+        // A costume's skill can change with its limit breaks.
+        EntityMCostumeActiveSkillGroup? activeSkillGroup = Closest(
+            masterDb.EntityMCostumeActiveSkillGroup.Where(g => g.CostumeActiveSkillGroupId == costumeMaster.CostumeActiveSkillGroupId),
+            g => g.CostumeLimitBreakCountLowerLimit, costume.LimitBreakCount);
         if (activeSkill != null && activeSkillGroup != null)
         {
             actor.ActiveSkill = context.Skill(activeSkillGroup.CostumeActiveSkillId, activeSkill.Level);

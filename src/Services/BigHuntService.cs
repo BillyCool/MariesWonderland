@@ -1,4 +1,4 @@
-﻿using Google.Protobuf.WellKnownTypes;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
@@ -37,9 +37,13 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
         EntityMBigHuntQuest? bhQuest = _masterDb.EntityMBigHuntQuest
             .FirstOrDefault(q => q.BigHuntQuestId == request.BigHuntQuestId);
 
+        // A practice run is free: no stamina and no daily attempt.
         if (bhQuest is not null)
         {
-            _questEngine.ConsumeStamina(userDb, _questEngine.FindQuest(bhQuest.QuestId), _questCampaignHelper.GetBigHuntQuestTarget(bhQuest.QuestId), 1, nowMs);
+            if (!request.IsDryRun)
+            {
+                _questEngine.ConsumeStamina(userDb, _questEngine.FindQuest(bhQuest.QuestId), _questCampaignHelper.GetBigHuntQuestTarget(bhQuest.QuestId), 1, nowMs);
+            }
             HandleBigHuntQuestStart(userDb, bhQuest.QuestId, request.UserDeckNumber, nowMs);
         }
 
@@ -58,7 +62,10 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
         session.DeckNumber = request.UserDeckNumber;
 
         // Update per-boss-quest status
-        CountChallenges(GetOrCreateStatus(userDb, request.BigHuntBossQuestId), 1, nowMs);
+        if (!request.IsDryRun)
+        {
+            CountChallenges(GetOrCreateStatus(userDb, request.BigHuntBossQuestId), 1, nowMs);
+        }
 
         return Task.FromResult(new StartBigHuntQuestResponse());
     }
@@ -96,13 +103,14 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
             ? _masterDb.EntityMBigHuntBoss.FirstOrDefault(b => b.BigHuntBossId == bossQuest.BigHuntBossId)
             : null;
 
-        if (bhQuest is not null)
-        {
-            HandleBigHuntQuestFinish(userDb, bhQuest.QuestId, request.IsRetired, nowMs);
-        }
-
         EntityIUserBigHuntProgressStatus progress = GetOrCreateProgress(userDb);
         EntitySBigHuntSession session = GetOrCreateSession(userDb);
+
+        // Only a finished real run clears the quest and pays its drops.
+        if (bhQuest is not null)
+        {
+            HandleBigHuntQuestFinish(userDb, bhQuest.QuestId, request.IsRetired || progress.IsDryRun, nowMs);
+        }
 
         // Retired or dry run — clear progress and return empty score info. Quitting a real run counts for missions.
         if (request.IsRetired || progress.IsDryRun)
@@ -308,8 +316,7 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
         EntityIUserBigHuntProgressStatus progress = GetOrCreateProgress(userDb);
         progress.CurrentQuestSceneId = 0;
 
-        // Increment daily challenge count
-        CountChallenges(GetOrCreateStatus(userDb, request.BigHuntBossQuestId), 1, nowMs);
+        // A restart resumes the run that was started (and counted) already: no new daily attempt.
 
         RestartBigHuntQuestResponse response= new()
         {
@@ -489,8 +496,8 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
     }
 
     /// <summary>
-    /// Marks the quest cleared, applies first-clear and drop rewards on success,
-    /// and clears quest missions.
+    /// A finished real run marks the quest cleared, applies first-clear and drop rewards and clears quest missions.
+    /// A retire or practice run (<paramref name="isRetired"/>) pays nothing and puts a cleared quest back to cleared.
     /// </summary>
     private void HandleBigHuntQuestFinish(DarkUserMemoryDatabase userDb, int questId, bool isRetired, long nowMs)
     {
@@ -516,9 +523,12 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
             }
 
             QuestEngine.MarkCleared(userQuest, 1, nowMs);
+            _questEngine.ClearQuestMissions(userDb, questId, nowMs);
         }
-
-        _questEngine.ClearQuestMissions(userDb, questId, nowMs);
+        else if (userQuest is not null && userQuest.ClearCount > 0 && userQuest.QuestStateType == (int)QuestStateType.ACTIVE)
+        {
+            userQuest.QuestStateType = (int)QuestStateType.CLEARED;
+        }
     }
 
     // ────────── Catalog resolution helpers ──────────
@@ -601,7 +611,7 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
 
         foreach (EntityMBigHuntBoss boss in _masterDb.EntityMBigHuntBoss)
         {
-            int rewardGroupId = BigHuntRewardHelper.ResolveWeeklyRewardGroupId(_masterDb, boss.AttributeType, nowMs);
+            int rewardGroupId = BigHuntRewardHelper.ResolveWeeklyRewardGroupId(_masterDb, boss.AttributeType, weeklyVersion);
             if (rewardGroupId == 0)
             {
                 continue;
