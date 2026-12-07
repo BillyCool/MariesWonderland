@@ -15,7 +15,11 @@ public class CharacterViewerService(UserDataStore store, DarkMasterMemoryDatabas
     private readonly DarkMasterMemoryDatabase _masterDb = masterDb;
     private readonly TimeProvider _timeProvider = timeProvider;
 
-    /// <summary>Returns the character viewer top screen with all unlocked field IDs based on quest clear conditions.</summary>
+    /// <summary>
+    /// Opens the character viewer: tracks the fields whose quest clear condition is met and answers with the ones released
+    /// by this call only. The client shows a "Field Unlocked" notice for every id in the answer, so a field already
+    /// tracked must not be sent again (it was sent on every open, with a notice for every field).
+    /// </summary>
     public override Task<CharacterViewerTopResponse> CharacterViewerTop(Empty request, ServerCallContext context)
     {
         long userId = context.GetUserId();
@@ -34,7 +38,7 @@ public class CharacterViewerService(UserDataStore store, DarkMasterMemoryDatabas
         }
 
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-        List<int> releasedFieldIds = [];
+        List<int> newlyReleasedFieldIds = [];
 
         // Check each field's release condition and track newly unlocked ones
         foreach (EntityMCharacterViewerField field in _masterDb.EntityMCharacterViewerField)
@@ -58,13 +62,12 @@ public class CharacterViewerService(UserDataStore store, DarkMasterMemoryDatabas
                 continue;
             }
 
-            releasedFieldIds.Add(field.CharacterViewerFieldId);
-
             bool alreadyTracked = userDb.EntityIUserCharacterViewerField
                 .Any(f => f.CharacterViewerFieldId == field.CharacterViewerFieldId);
 
             if (!alreadyTracked)
             {
+                newlyReleasedFieldIds.Add(field.CharacterViewerFieldId);
                 userDb.EntityIUserCharacterViewerField.Add(new EntityIUserCharacterViewerField
                 {
                     UserId = userId,
@@ -74,10 +77,10 @@ public class CharacterViewerService(UserDataStore store, DarkMasterMemoryDatabas
             }
         }
 
-        releasedFieldIds.Sort();
+        newlyReleasedFieldIds.Sort();
 
         CharacterViewerTopResponse response = new();
-        response.ReleaseCharacterViewerFieldId.AddRange(releasedFieldIds);
+        response.ReleaseCharacterViewerFieldId.AddRange(newlyReleasedFieldIds);
 
         return Task.FromResult(response);
     }

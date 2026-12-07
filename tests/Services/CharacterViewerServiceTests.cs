@@ -13,7 +13,7 @@ public class CharacterViewerServiceTests
     private const long UserId = 1L;
 
     [Fact]
-    public async Task CharacterViewerTop_ReturnsSortedReleasedFieldsAndPersistsNewUnlocks()
+    public async Task CharacterViewerTop_ReturnsOnlyTheFieldsReleasedByThisCall_AndPersistsThem()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
         AddField(masterDb, fieldId: 20, releaseConditionId: 0);
@@ -35,7 +35,7 @@ public class CharacterViewerServiceTests
             new Empty(),
             FakeServerCallContext.For(UserId));
 
-        Assert.Equal([10, 20], response.ReleaseCharacterViewerFieldId);
+        Assert.Equal([10], response.ReleaseCharacterViewerFieldId);
 
         EntityIUserCharacterViewerField existingField = Assert.Single(
             userDb.EntityIUserCharacterViewerField,
@@ -87,7 +87,7 @@ public class CharacterViewerServiceTests
     }
 
     [Fact]
-    public async Task CharacterViewerTop_RepeatedCallsDoNotCreateDuplicateUnlockRows()
+    public async Task CharacterViewerTop_RepeatedCallsDoNotCreateDuplicateUnlockRows_AndAnnounceEachFieldOnce()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
         AddField(masterDb, fieldId: 7, releaseConditionId: 0);
@@ -107,7 +107,7 @@ public class CharacterViewerServiceTests
             FakeServerCallContext.For(UserId));
 
         Assert.Equal([7, 9], firstResponse.ReleaseCharacterViewerFieldId);
-        Assert.Equal([7, 9], secondResponse.ReleaseCharacterViewerFieldId);
+        Assert.Empty(secondResponse.ReleaseCharacterViewerFieldId);   // already released: no second "Field Unlocked" notice
         Assert.Equal(2, userDb.EntityIUserCharacterViewerField.Count);
         Assert.Single(userDb.EntityIUserCharacterViewerField, f => f.CharacterViewerFieldId == 7);
         Assert.Single(userDb.EntityIUserCharacterViewerField, f => f.CharacterViewerFieldId == 9);
