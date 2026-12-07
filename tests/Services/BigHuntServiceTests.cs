@@ -323,7 +323,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
             .Select(t => t.NecessaryScore)
             .DefaultIfEmpty(0)
             .Max();
-        long totalDamage = Math.Max(highestThreshold, 1000);
+        long totalDamage = Math.Max(highestThreshold, 1000) * BigHuntScoreHelper.TotalDamagePerBaseScore;
         int comboBonusPermil = 1800; // max combo 55
         long expectedScore = CalculateScore(totalDamage, scenario.Coefficient.ScoreDifficultBonusPermil, comboBonusPermil);
         string[] expectedRewards = HighestTierRewards(rewardGroupId, expectedScore)
@@ -369,7 +369,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         Assert.Equal(expectedScore, response.ScoreInfo.UserScore);
         Assert.True(response.ScoreInfo.IsHighScore);
         Assert.Equal(totalDamage, response.ScoreInfo.TotalDamage);
-        Assert.Equal(totalDamage, response.ScoreInfo.BaseScore);
+        Assert.Equal(totalDamage / BigHuntScoreHelper.TotalDamagePerBaseScore, response.ScoreInfo.BaseScore);
         Assert.Equal(scenario.Coefficient.ScoreDifficultBonusPermil, response.ScoreInfo.DifficultyBonusPermil);
         Assert.Equal(BigHuntScoreHelper.MaxAliveBonusPermil, response.ScoreInfo.AliveBonusPermil);
         Assert.Equal(comboBonusPermil, response.ScoreInfo.MaxComboBonusPermil);
@@ -416,7 +416,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         long weeklyVersion = WeeklyVersion(nowMs);
         int activeScheduleId = ResolveActiveScheduleId(nowMs);
         long existingHighScore = 50_000;
-        long totalDamage = 10;
+        long totalDamage = 1000;
         long expectedScore = CalculateScore(totalDamage, scenario.Coefficient.ScoreDifficultBonusPermil, 0);
 
         var userDb = CreateUserDb();
@@ -746,6 +746,51 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
         Assert.Empty(Assert.Single(userDb.EntitySBigHuntSession).BattleReportCostume);
     }
 
+    [Fact]
+    public async Task SaveBigHuntBattleInfo_SavesThatEachCarryOneWave_AddUpEveryWave_AndScoreIsAHundredthOfIt()
+    {
+        BigHuntScenario scenario = ResolveScenario();
+        var userDb = CreateUserDb();
+        SeedUserGem(userDb);
+        userDb.EntityIUserBigHuntProgressStatus.Add(new EntityIUserBigHuntProgressStatus
+        {
+            UserId = UserId,
+            CurrentBigHuntBossQuestId = scenario.BossQuest.BigHuntBossQuestId,
+            CurrentBigHuntQuestId = scenario.HuntQuest.BigHuntQuestId
+        });
+        userDb.EntitySBigHuntSession.Add(new EntitySBigHuntSession { UserId = UserId, DeckNumber = 101 });
+        var service = CreateService(CreateStore(UserId, userDb));
+
+        async Task SaveWave(int userDeckNumber, params long[] damages)
+        {
+            BigHuntBattleDetail detail = new() { MaxComboCount = 31 };
+            foreach (long damage in damages)
+            {
+                detail.CostumeBattleInfo.Add(new CostumeBattleInfo { UserDeckNumber = userDeckNumber, TotalDamage = damage, IsAlive = true });
+            }
+
+            await service.SaveBigHuntBattleInfo(new SaveBigHuntBattleInfoRequest { BattleBinary = ByteString.CopyFrom([1]), BigHuntBattleDetail = detail }, ContextFor(UserId));
+        }
+
+        await SaveWave(101, 5_000_000, 100_000_000);
+        await SaveWave(101, 5_000_000, 102_000_000);   // the same wave saved again later: it replaces itself
+        await SaveWave(102, 6_000_000, 108_000_000);
+        await SaveWave(103, 9_000_000, 99_000_000);
+
+        EntitySBigHuntSession session = Assert.Single(userDb.EntitySBigHuntSession);
+        Assert.Equal(329_000_000, session.TotalDamage);
+        Assert.Equal([0, 1, 2], session.BattleReportCostume.Select(c => c.WaveIndex).Distinct().Order());
+
+        FinishBigHuntQuestResponse response = await service.FinishBigHuntQuest(
+            new FinishBigHuntQuestRequest { BigHuntBossQuestId = scenario.BossQuest.BigHuntBossQuestId, BigHuntQuestId = scenario.HuntQuest.BigHuntQuestId },
+            ContextFor(UserId));
+
+        Assert.Equal(329_000_000, response.ScoreInfo.TotalDamage);
+        Assert.Equal(3_290_000, response.ScoreInfo.BaseScore);
+        Assert.Equal(3, response.BattleReport.BattleReportWave.Count);
+        Assert.Equal(CalculateScore(329_000_000, scenario.Coefficient.ScoreDifficultBonusPermil, 1200), response.ScoreInfo.UserScore);
+    }
+
     private BigHuntScenario ResolveScenario(bool requireScoreRewards = false)
     {
         var huntQuestMatch = MasterDb.EntityMBigHuntQuest
@@ -817,7 +862,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
 
     // No battle report rows in these sessions, so nobody died: the full 200% survival bonus.
     private static long CalculateScore(long totalDamage, int difficultyBonusPermil, int comboBonusPermil)
-        => totalDamage * (1000 + difficultyBonusPermil + BigHuntScoreHelper.MaxAliveBonusPermil + comboBonusPermil) / 1000;
+        => totalDamage / BigHuntScoreHelper.TotalDamagePerBaseScore * (1000 + difficultyBonusPermil + BigHuntScoreHelper.MaxAliveBonusPermil + comboBonusPermil) / 1000;
 
     private int ResolveActiveScheduleId(long nowMs)
     {

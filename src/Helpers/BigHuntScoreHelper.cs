@@ -1,11 +1,14 @@
 namespace MariesWonderland.Helpers;
 
 /// <summary>
-/// Big Hunt score bonuses. Neither the client nor master data has these values (the client only shows what the
+/// Big Hunt score bonuses. Neither the client nor master data has the survival and combo values (the client only shows what the
 /// server sends); they come from the owner's memory of the real game, and the help page confirms what each depends on.
 /// </summary>
 public static class BigHuntScoreHelper
 {
+    /// <summary>The base score is the total damage divided by this (a real result screen: 953,846,461 damage, base score 9,538,464).</summary>
+    public const int TotalDamagePerBaseScore = 100;
+
     /// <summary>Survival bonus with nobody down (permil).</summary>
     public const int MaxAliveBonusPermil = 2000;
 

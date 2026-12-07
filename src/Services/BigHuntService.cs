@@ -131,7 +131,7 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
 
         // --- Scoring engine ---
         long totalDamage = session.TotalDamage;
-        long baseScore = totalDamage;
+        long baseScore = totalDamage / BigHuntScoreHelper.TotalDamagePerBaseScore;
 
         int difficultyBonusPermil = 0;
         if (bhQuest is not null)
@@ -385,18 +385,20 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
         {
             BigHuntBattleDetail detail = request.BigHuntBattleDetail;
 
-            // Each save covers every deck played so far, with the run's totals up to now (the client's battle log
-            // isn't reset between waves), so it replaces what earlier saves stored.
+            // A save carries the costumes of the wave being played (its deck number); a repeat save of the same wave
+            // holds that wave's totals up to now. Each deck's latest numbers replace its earlier ones, every other wave
+            // stays, so the run's total is every wave added up (a real result: nine costumes over three waves summed to
+            // the screen's Total Damage).
             session.DeckType = detail.DeckType;
             session.UserTripleDeckNumber = detail.UserTripleDeckNumber;
-            session.TotalDamage = detail.CostumeBattleInfo.Where(ci => ci is not null).Sum(ci => ci.TotalDamage);
             // The run's highest combo; kept at its best in case a save only covers its own wave.
             session.MaxComboCount = Math.Max(session.MaxComboCount, detail.MaxComboCount);
             // Whether the boss was knocked down in this save's wave (at most once per wave).
             session.BossKnockDownCount += detail.BossKnockDownCount;
 
-            List<int> deckOrder = [];
-            session.BattleReportCostume.Clear();
+            List<int> deckOrder = [.. session.BattleReportCostume.OrderBy(c => c.WaveIndex).Select(c => c.UserDeckNumber).Distinct()];
+            HashSet<int> decksInThisSave = [.. detail.CostumeBattleInfo.Where(ci => ci is not null).Select(ci => ci.UserDeckNumber)];
+            session.BattleReportCostume.RemoveAll(c => decksInThisSave.Contains(c.UserDeckNumber));
             foreach (CostumeBattleInfo ci in detail.CostumeBattleInfo)
             {
                 if (ci is null)
@@ -421,6 +423,8 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
                     RandomDisplayValue = ci.BattleReportRandomDisplay?.RandomDisplayValue ?? 0
                 });
             }
+
+            session.TotalDamage = session.BattleReportCostume.Sum(c => c.TotalDamage);
         }
 
         return Task.FromResult(new SaveBigHuntBattleInfoResponse());
