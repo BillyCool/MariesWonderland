@@ -1027,10 +1027,40 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
 
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
-        int questId = request.QuestId;
 
-        // Consume skip tickets
-        foreach (UseEffectItem item in request.UseEffectItem)
+        ConsumeSkipItems(userDb, request.UseEffectItem);
+
+        SkipQuestResponse response = new();
+        response.DropReward.AddRange(SkipQuestRuns(userDb, userId, request.QuestId, request.SkipCount, nowMs));
+        return Task.FromResult(response);
+    }
+
+    /// <summary>
+    /// Skips several quests at once (EX Character Quests' "Skip All"): each listed quest is skipped as
+    /// <see cref="SkipQuest"/> does, and the drops of every quest come back in one list.
+    /// </summary>
+    public override Task<SkipQuestBulkResponse> SkipQuestBulk(SkipQuestBulkRequest request, ServerCallContext context)
+    {
+        long userId = context.GetUserId();
+        DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
+
+        long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
+
+        ConsumeSkipItems(userDb, request.UseEffectItem);
+
+        SkipQuestBulkResponse response = new();
+        foreach (SkipQuestInfo skipQuest in request.SkipQuestInfo)
+        {
+            response.DropReward.AddRange(SkipQuestRuns(userDb, userId, skipQuest.QuestId, skipQuest.SkipCount, nowMs));
+        }
+
+        return Task.FromResult(response);
+    }
+
+    /// <summary>Takes the skip tickets (or other items) a skip request names out of the inventory, never below zero.</summary>
+    private static void ConsumeSkipItems(DarkUserMemoryDatabase userDb, IEnumerable<UseEffectItem> itemsToUse)
+    {
+        foreach (UseEffectItem item in itemsToUse)
         {
             EntityIUserConsumableItem? consumable = userDb.EntityIUserConsumableItem.FirstOrDefault(c => c.ConsumableItemId == item.ConsumableItemId);
             if (consumable != null)
@@ -1038,35 +1068,33 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
                 consumable.Count = Math.Max(consumable.Count - item.Count, 0);
             }
         }
-
-        EntityMQuest? quest = _questEngine.FindQuest(questId);
-        EntityIUserQuest userQuest = QuestEngine.GetOrCreateUserQuest(userDb, questId);
-
-        // Simulate clearing the quest SkipCount times, awarding EXP/gold on each iteration
-        List<QuestReward> dropRewards = [];
-        if (quest != null)
-        {
-            _questEngine.ConsumeStamina(userDb, quest, ResolveEventQuestCampaignTarget(userDb, userId, questId), request.SkipCount, nowMs);
-            for (int i = 0; i < request.SkipCount; i++)
-            {
-                dropRewards.AddRange(_questEngine.ApplySkippedClear(userDb, quest, ResolveEventQuestCampaignTarget(userDb, userId, questId), nowMs));
-            }
-
-            QuestEngine.ResetStaleDailyClearCount(userQuest, nowMs);
-            userQuest.ClearCount += request.SkipCount;
-            userQuest.DailyClearCount += request.SkipCount;
-            userQuest.LastClearDatetime = nowMs;
-        }
-
-        SkipQuestResponse response = new();
-        response.DropReward.AddRange(dropRewards);
-        return Task.FromResult(response);
     }
 
-    /// <summary>Stub for bulk quest skip; returns empty response.</summary>
-    public override Task<SkipQuestBulkResponse> SkipQuestBulk(SkipQuestBulkRequest request, ServerCallContext context)
+    /// <summary>
+    /// Clears the quest <paramref name="skipCount"/> times without playing it: spends the stamina, applies EXP and gold
+    /// and collects the drops of every run, then counts the runs as clears (and daily clears). An unknown quest does nothing.
+    /// </summary>
+    private List<QuestReward> SkipQuestRuns(DarkUserMemoryDatabase userDb, long userId, int questId, int skipCount, long nowMs)
     {
-        return Task.FromResult(new SkipQuestBulkResponse());
+        List<QuestReward> dropRewards = [];
+        EntityMQuest? quest = _questEngine.FindQuest(questId);
+        if (quest == null)
+        {
+            return dropRewards;
+        }
+
+        EntityIUserQuest userQuest = QuestEngine.GetOrCreateUserQuest(userDb, questId);
+        _questEngine.ConsumeStamina(userDb, quest, ResolveEventQuestCampaignTarget(userDb, userId, questId), skipCount, nowMs);
+        for (int run = 0; run < skipCount; run++)
+        {
+            dropRewards.AddRange(_questEngine.ApplySkippedClear(userDb, quest, ResolveEventQuestCampaignTarget(userDb, userId, questId), nowMs));
+        }
+
+        QuestEngine.ResetStaleDailyClearCount(userQuest, nowMs);
+        userQuest.ClearCount += skipCount;
+        userQuest.DailyClearCount += skipCount;
+        userQuest.LastClearDatetime = nowMs;
+        return dropRewards;
     }
 
     /// <summary>Replaces the user's auto-sale settings with the provided item filter list.</summary>

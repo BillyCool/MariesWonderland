@@ -737,6 +737,54 @@ public class QuestServiceTests
     }
 
     [Fact]
+    public async Task SkipQuestBulk_SkipsEveryListedQuest_CountsItsClears_AndReturnsTheDropsOfAllOfThem()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        DarkUserMemoryDatabase userDb = new();
+
+        Assert.Single(masterDb.EntityMQuest, q => q.QuestId == EventQuestId).QuestPickupRewardGroupId = 9400;
+        Assert.Single(masterDb.EntityMQuest, q => q.QuestId == ExtraQuestId).QuestPickupRewardGroupId = 9401;
+        masterDb.EntityMQuestPickupRewardGroup.AddRange(
+        [
+            new EntityMQuestPickupRewardGroup { QuestPickupRewardGroupId = 9400, BattleDropRewardId = 9402 },
+            new EntityMQuestPickupRewardGroup { QuestPickupRewardGroupId = 9401, BattleDropRewardId = 9403 }
+        ]);
+        masterDb.EntityMBattleDropReward.AddRange(
+        [
+            new EntityMBattleDropReward { BattleDropRewardId = 9402, PossessionType = PossessionType.MATERIAL, PossessionId = 9404, Count = 2 },
+            new EntityMBattleDropReward { BattleDropRewardId = 9403, PossessionType = PossessionType.MATERIAL, PossessionId = 9405, Count = 5 }
+        ]);
+
+        QuestServiceImpl service = CreateService(masterDb, userDb);
+
+        SkipQuestBulkResponse response = await service.SkipQuestBulk(
+            new SkipQuestBulkRequest
+            {
+                UserDeckNumber = 1,
+                SkipQuestInfo =
+                {
+                    new SkipQuestInfo { QuestId = EventQuestId, QuestType = 2, QuestChapterId = EventQuestChapterId, SkipCount = 2 },
+                    new SkipQuestInfo { QuestId = ExtraQuestId, QuestType = 2, QuestChapterId = EventQuestChapterId, SkipCount = 1 }
+                }
+            },
+            FakeServerCallContext.For(UserId));
+
+        Assert.Equal(
+            ["5:9404:2", "5:9404:2", "5:9405:5"],
+            response.DropReward.Select(reward => $"{reward.PossessionType}:{reward.PossessionId}:{reward.Count}").ToArray());
+        Assert.Equal(
+            ["9404:4", "9405:5"],
+            userDb.EntityIUserMaterial.OrderBy(material => material.MaterialId).Select(material => $"{material.MaterialId}:{material.Count}").ToArray());
+
+        EntityIUserQuest eventQuest = Assert.Single(userDb.EntityIUserQuest, q => q.QuestId == EventQuestId);
+        Assert.Equal(2, eventQuest.ClearCount);
+        Assert.Equal(2, eventQuest.DailyClearCount);
+        EntityIUserQuest extraQuest = Assert.Single(userDb.EntityIUserQuest, q => q.QuestId == ExtraQuestId);
+        Assert.Equal(1, extraQuest.ClearCount);
+        Assert.Equal(1, extraQuest.DailyClearCount);
+    }
+
+    [Fact]
     public async Task FinishMainQuest_AutoSellsConfiguredMemoirDrops()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
