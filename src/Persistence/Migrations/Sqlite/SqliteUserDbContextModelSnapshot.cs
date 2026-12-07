@@ -3516,6 +3516,19 @@ namespace MariesWonderland.Persistence.Migrations.Sqlite
                     b.ToTable("SUserOmikuji", (string)null);
                 });
 
+            modelBuilder.Entity("MariesWonderland.Models.Entities.EntitySWatchedPicturebookScene", b =>
+                {
+                    b.Property<long>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("QuestSceneId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId", "QuestSceneId");
+
+                    b.ToTable("SWatchedPicturebookScene", (string)null);
+                });
+
             modelBuilder.Entity("MariesWonderland.Persistence.DeviceAccount", b =>
                 {
                     b.Property<string>("Uuid")

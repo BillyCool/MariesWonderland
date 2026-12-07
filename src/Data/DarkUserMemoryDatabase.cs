@@ -249,4 +249,6 @@ public class DarkUserMemoryDatabase
 
     public List<EntitySPlayHistory> EntitySPlayHistory { get; set; } = [];
 
+    public List<EntitySWatchedPicturebookScene> EntitySWatchedPicturebookScene { get; set; } = [];
+
 }

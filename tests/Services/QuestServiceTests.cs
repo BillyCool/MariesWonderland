@@ -428,6 +428,28 @@ public class QuestServiceTests
     }
 
     [Fact]
+    public async Task SceneProgress_PicturebookScenesCountOnceEachAcrossEveryFlow_OtherScenesNeverCount()
+    {
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        DarkUserMemoryDatabase userDb = new() { UserId = UserId };
+        QuestServiceImpl service = CreateService(masterDb, userDb);
+
+        await service.UpdateMainFlowSceneProgress(new UpdateMainFlowSceneProgressRequest { QuestSceneId = PlayableFirstSceneId }, FakeServerCallContext.For(UserId));
+        await service.UpdateMainQuestSceneProgress(new UpdateMainQuestSceneProgressRequest { QuestSceneId = PlayableFirstSceneId }, FakeServerCallContext.For(UserId));
+        await service.UpdateReplayFlowSceneProgress(new UpdateReplayFlowSceneProgressRequest { QuestSceneId = PlayableFirstSceneId }, FakeServerCallContext.For(UserId));
+        await service.UpdateMainQuestSceneProgress(new UpdateMainQuestSceneProgressRequest { QuestSceneId = PlayableLastSceneId }, FakeServerCallContext.For(UserId));
+        Assert.Equal(1, PlayHistoryHelper.GetCounter(userDb, GamePlayHistoryType.PICTUREBOOKS_WATCHED));
+
+        await service.UpdateExtraQuestSceneProgress(new UpdateExtraQuestSceneProgressRequest { QuestSceneId = ExtraSecondSceneId }, FakeServerCallContext.For(UserId));
+        await service.UpdateEventQuestSceneProgress(new UpdateEventQuestSceneProgressRequest { QuestSceneId = EventSecondSceneId }, FakeServerCallContext.For(UserId));
+        await service.UpdateEventQuestSceneProgress(new UpdateEventQuestSceneProgressRequest { QuestSceneId = EventSecondSceneId }, FakeServerCallContext.For(UserId));
+        await service.UpdateMainQuestSceneProgress(new UpdateMainQuestSceneProgressRequest { QuestSceneId = 999999 }, FakeServerCallContext.For(UserId));
+
+        Assert.Equal(3, PlayHistoryHelper.GetCounter(userDb, GamePlayHistoryType.PICTUREBOOKS_WATCHED));
+        Assert.Equal([PlayableFirstSceneId, ExtraSecondSceneId, EventSecondSceneId], userDb.EntitySWatchedPicturebookScene.Select(w => w.QuestSceneId).Order());
+    }
+
+    [Fact]
     public async Task ReplayStart_ThenMainQuestSceneProgress_KeepsTheReplayFlow()
     {
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
@@ -1201,13 +1223,13 @@ public class QuestServiceTests
 
         masterDb.EntityMQuestScene.AddRange(
         [
-            new EntityMQuestScene { QuestSceneId = PlayableFirstSceneId, QuestId = PlayableQuestId, SortOrder = 1 },
-            new EntityMQuestScene { QuestSceneId = PlayableLastSceneId, QuestId = PlayableQuestId, SortOrder = 2 },
+            new EntityMQuestScene { QuestSceneId = PlayableFirstSceneId, QuestId = PlayableQuestId, SortOrder = 1, QuestSceneType = QuestSceneType.PICTURE_BOOK },
+            new EntityMQuestScene { QuestSceneId = PlayableLastSceneId, QuestId = PlayableQuestId, SortOrder = 2, QuestSceneType = QuestSceneType.FIELD },
             new EntityMQuestScene { QuestSceneId = BackgroundSceneId, QuestId = BackgroundQuestId, SortOrder = 1 },
             new EntityMQuestScene { QuestSceneId = ExtraFirstSceneId, QuestId = ExtraQuestId, SortOrder = 1 },
-            new EntityMQuestScene { QuestSceneId = ExtraSecondSceneId, QuestId = ExtraQuestId, SortOrder = 2 },
+            new EntityMQuestScene { QuestSceneId = ExtraSecondSceneId, QuestId = ExtraQuestId, SortOrder = 2, QuestSceneType = QuestSceneType.PICTURE_BOOK },
             new EntityMQuestScene { QuestSceneId = EventBattleSceneId, QuestId = EventQuestId, SortOrder = 1, IsBattleOnlyTarget = true },
-            new EntityMQuestScene { QuestSceneId = EventSecondSceneId, QuestId = EventQuestId, SortOrder = 2 }
+            new EntityMQuestScene { QuestSceneId = EventSecondSceneId, QuestId = EventQuestId, SortOrder = 2, QuestSceneType = QuestSceneType.PICTURE_BOOK }
         ]);
 
         masterDb.EntityMQuestSceneChoice.AddRange(

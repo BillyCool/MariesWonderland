@@ -53,6 +53,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         portalCageStatus.IsCurrentProgress = false;
 
         EntityMQuestScene? scene = _masterDb.EntityMQuestScene.FirstOrDefault(s => s.QuestSceneId == questSceneId);
+        PlayHistoryHelper.RecordPicturebookScene(userDb, scene);
         if (scene != null)
         {
             EntitySQuestSession? session = userDb.EntitySQuestSession.FirstOrDefault(s => s.UserId == userId && s.QuestId == scene.QuestId);
@@ -84,6 +85,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
             : QuestFlowType.REPLAY_FLOW;
 
         EntityMQuestScene? scene = _masterDb.EntityMQuestScene.FirstOrDefault(s => s.QuestSceneId == questSceneId);
+        PlayHistoryHelper.RecordPicturebookScene(userDb, scene);
         if (scene != null)
         {
             // A story-only point is replayed with no StartMainQuest, so this call is where the replay flow begins.
@@ -122,6 +124,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
         EntityMQuestScene? scene = _masterDb.EntityMQuestScene.FirstOrDefault(s => s.QuestSceneId == questSceneId);
         EntityMQuest? quest = scene != null ? _questEngine.FindQuest(scene.QuestId) : null;
         MainQuestSceneContext? sceneContext = scene != null ? ResolveMainQuestSceneContext(questSceneId) : null;
+        PlayHistoryHelper.RecordPicturebookScene(userDb, scene);
 
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         if (quest != null)
@@ -189,6 +192,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
             progressStatus.HeadQuestSceneId = questSceneId;
 
         EntityMQuestScene? scene = _masterDb.EntityMQuestScene.FirstOrDefault(s => s.QuestSceneId == questSceneId);
+        PlayHistoryHelper.RecordPicturebookScene(userDb, scene);
         if (scene != null)
         {
             EntitySQuestSession session = GetOrCreateQuestSession(userDb, userId, scene.QuestId);
@@ -215,6 +219,7 @@ public class QuestService(UserDataStore store, DarkMasterMemoryDatabase masterDb
             progressStatus.HeadQuestSceneId = questSceneId;
 
         EntityMQuestScene? scene = _masterDb.EntityMQuestScene.FirstOrDefault(s => s.QuestSceneId == questSceneId);
+        PlayHistoryHelper.RecordPicturebookScene(userDb, scene);
         if (scene != null)
         {
             EntitySQuestSession session = GetOrCreateQuestSession(userDb, userId, scene.QuestId);

@@ -70,8 +70,22 @@ public static class PlayHistoryHelper
     }
 
     /// <summary>
-    /// The counter's value; 0 when nothing was recorded. Days logged in and the "types collected" counters are
-    /// read off the account, so they are right for an imported save too.
+    /// A quest scene was reported by the client. Each picture-book scene counts once, the first time it is reached
+    /// (replays and Recall add nothing); other scene types and unknown scenes are ignored.
+    /// </summary>
+    public static void RecordPicturebookScene(DarkUserMemoryDatabase userDb, EntityMQuestScene? scene)
+    {
+        if (scene?.QuestSceneType != QuestSceneType.PICTURE_BOOK || userDb.EntitySWatchedPicturebookScene.Any(w => w.QuestSceneId == scene.QuestSceneId))
+        {
+            return;
+        }
+
+        userDb.EntitySWatchedPicturebookScene.Add(new EntitySWatchedPicturebookScene { UserId = userDb.UserId, QuestSceneId = scene.QuestSceneId });
+    }
+
+    /// <summary>
+    /// The counter's value; 0 when nothing was recorded. Days logged in and the "types collected" counters are read
+    /// off the account, so they are right for an imported save too.
     /// </summary>
     public static long GetCounter(DarkUserMemoryDatabase userDb, GamePlayHistoryType type) => type switch
     {
@@ -80,6 +94,7 @@ public static class PlayHistoryHelper
         GamePlayHistoryType.WEAPON_TYPES_COLLECTED => userDb.EntityIUserWeaponNote.Count,
         GamePlayHistoryType.COMPANION_TYPES_COLLECTED => userDb.EntityIUserCompanion.Select(c => c.CompanionId).Distinct().Count(),
         GamePlayHistoryType.MEMOIR_TYPES_COLLECTED => userDb.EntityIUserPartsGroupNote.Count,
+        GamePlayHistoryType.PICTUREBOOKS_WATCHED => userDb.EntitySWatchedPicturebookScene.Count,
         _ => userDb.EntitySPlayHistory.FirstOrDefault(h => h.GamePlayHistoryType == type)?.Count ?? 0,
     };
 
