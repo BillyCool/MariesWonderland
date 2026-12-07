@@ -1,4 +1,5 @@
 using Google.Protobuf;
+using Grpc.Core;
 using MariesWonderland.Data;
 using MariesWonderland.Missions;
 using MariesWonderland.Models.Entities;
@@ -193,9 +194,53 @@ public class BattleServiceTests
         Assert.Equal("YmF0dGxl", battleRecord.BattleBinary);
     }
 
+    [Theory]
+    [InlineData(1_500_001, 1, 1)]
+    [InlineData(100, 8_000_000, 1)]
+    [InlineData(100, 1, 0)]
+    [InlineData(100, -1, 1)]
+    public async Task FinishWave_RefusesDamageTheGameCannotDeal_AndRecordsNothing(int maxDamage, long costumeDamage, int costumeHitCount)
+    {
+        UserDataStore store = CreateStore(new DarkUserMemoryDatabase { UserId = UserId });
+        BattleServiceImpl service = CreateService(store);
+        FinishWaveRequest request = new()
+        {
+            BattleDetail = new BattleDetail
+            {
+                MaxDamage = maxDamage,
+                CostumeBattleInfo = { new CostumeBattleInfo { TotalDamage = costumeDamage, HitCount = costumeHitCount, UserDeckNumber = 1 } }
+            }
+        };
+
+        RpcException refusal = await Assert.ThrowsAsync<RpcException>(() => service.FinishWave(request, FakeServerCallContext.For(UserId)));
+
+        Assert.Equal(StatusCode.FailedPrecondition, refusal.StatusCode);
+        Assert.Empty(store.BattleDetails(UserId));
+    }
+
+    [Fact]
+    public async Task FinishWave_AcceptsTheDamageOfARealRun()
+    {
+        UserDataStore store = CreateStore(new DarkUserMemoryDatabase { UserId = UserId });
+        BattleServiceImpl service = CreateService(store);
+        FinishWaveRequest request = new()
+        {
+            BattleDetail = new BattleDetail
+            {
+                MaxDamage = 1_500_000,
+                CostumeBattleInfo = { new CostumeBattleInfo { TotalDamage = 103_471_617, HitCount = 52, UserDeckNumber = 1 } }
+            }
+        };
+
+        await service.FinishWave(request, FakeServerCallContext.For(UserId));
+
+        Assert.Single(store.BattleDetails(UserId));
+    }
+
     private static BattleServiceImpl CreateService(UserDataStore store)
     {
         DarkMasterMemoryDatabase masterDb = new();
+        masterDb.EntityMSkillDetail.Add(new EntityMSkillDetail { SkillDetailId = 1, SkillHitCount = 5 });
         return new(store, masterDb, new MissionTracker(masterDb, new MissionCatalog(masterDb, MissionFilterTable.Empty)), TimeProvider.System);
     }
 

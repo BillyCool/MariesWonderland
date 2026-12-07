@@ -1,4 +1,5 @@
 ﻿using Grpc.Core;
+using MariesWonderland.AntiCheat;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
 using MariesWonderland.Missions;
@@ -14,6 +15,7 @@ public class BattleService(UserDataStore store, DarkMasterMemoryDatabase masterD
     private readonly DarkMasterMemoryDatabase _masterDb = masterDb;
     private readonly MissionTracker _missions = missions;
     private readonly TimeProvider _timeProvider = timeProvider;
+    private readonly Lazy<BattleReportLimits> _reportLimits = new(() => BattleReportLimits.CreateFromMasterData(masterDb));
 
     /// <summary>Initializes a battle wave; currently a no-op that returns empty response.</summary>
     public override Task<StartWaveResponse> StartWave(StartWaveRequest request, ServerCallContext context)
@@ -32,6 +34,11 @@ public class BattleService(UserDataStore store, DarkMasterMemoryDatabase masterD
 
         long nowMs = _timeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         BattleDetail? detail = request.BattleDetail;
+
+        if (detail is not null)
+        {
+            BattleReportValidator.RefuseIfInconsistent(new BattleReport(detail.MaxDamage, [.. detail.CostumeBattleInfo]), _reportLimits.Value);
+        }
 
         // Find the currently active quest so we can associate this battle with it: the one started last, as an
         // abandoned run leaves its quest active.

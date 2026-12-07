@@ -107,8 +107,8 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
                     MaxComboCount = 55,
                     CostumeBattleInfo =
                     {
-                        new CostumeBattleInfo { TotalDamage = 125 },
-                        new CostumeBattleInfo { TotalDamage = 375 }
+                        new CostumeBattleInfo { TotalDamage = 125, HitCount = 1 },
+                        new CostumeBattleInfo { TotalDamage = 375, HitCount = 1 }
                     }
                 }
             },
@@ -747,6 +747,22 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
     }
 
     [Fact]
+    public async Task SaveBigHuntBattleInfo_RefusesDamageTheGameCannotDeal_AndKeepsTheSavedBattle()
+    {
+        var userDb = CreateUserDb();
+        userDb.EntitySBigHuntSession.Add(new EntitySBigHuntSession { UserId = UserId, DeckNumber = 101, TotalDamage = 5 });
+        var service = CreateService(CreateStore(UserId, userDb));
+        BigHuntBattleDetail detail = new();
+        detail.CostumeBattleInfo.Add(new CostumeBattleInfo { UserDeckNumber = 101, TotalDamage = 900_000_000, HitCount = 3, IsAlive = true });
+
+        RpcException refusal = await Assert.ThrowsAsync<RpcException>(() => service.SaveBigHuntBattleInfo(
+            new SaveBigHuntBattleInfoRequest { BattleBinary = ByteString.CopyFrom([1]), BigHuntBattleDetail = detail }, ContextFor(UserId)));
+
+        Assert.Equal(StatusCode.FailedPrecondition, refusal.StatusCode);
+        Assert.Equal(5, Assert.Single(userDb.EntitySBigHuntSession).TotalDamage);
+    }
+
+    [Fact]
     public async Task SaveBigHuntBattleInfo_SavesThatEachCarryOneWave_AddUpEveryWave_AndScoreIsAHundredthOfIt()
     {
         BigHuntScenario scenario = ResolveScenario();
@@ -766,7 +782,7 @@ public class BigHuntServiceTests(MasterDatabaseFixture fixture) : ServiceTestBas
             BigHuntBattleDetail detail = new() { MaxComboCount = 31 };
             foreach (long damage in damages)
             {
-                detail.CostumeBattleInfo.Add(new CostumeBattleInfo { UserDeckNumber = userDeckNumber, TotalDamage = damage, IsAlive = true });
+                detail.CostumeBattleInfo.Add(new CostumeBattleInfo { UserDeckNumber = userDeckNumber, TotalDamage = damage, HitCount = 100, IsAlive = true });
             }
 
             await service.SaveBigHuntBattleInfo(new SaveBigHuntBattleInfoRequest { BattleBinary = ByteString.CopyFrom([1]), BigHuntBattleDetail = detail }, ContextFor(UserId));

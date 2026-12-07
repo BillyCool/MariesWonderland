@@ -1,5 +1,6 @@
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
+using MariesWonderland.AntiCheat;
 using MariesWonderland.Data;
 using MariesWonderland.Extensions;
 using MariesWonderland.Helpers;
@@ -23,6 +24,7 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
     private readonly ImportantItemEffectHelper _importantItems = importantItems;
     private readonly MissionTracker _missions = missions;
     private readonly TimeProvider _timeProvider = timeProvider;
+    private readonly Lazy<BattleReportLimits> _reportLimits = new(() => BattleReportLimits.CreateFromMasterData(masterDb));
 
     /// <summary>
     /// Begins a BigHunt quest run: deducts stamina for the selected quest, records the player's deck choice,
@@ -377,6 +379,11 @@ public class BigHuntService(UserDataStore store, DarkMasterMemoryDatabase master
     {
         long userId = context.GetUserId();
         DarkUserMemoryDatabase userDb = _store.GetOrCreate(userId);
+
+        if (request.BigHuntBattleDetail is { } reportedDetail)
+        {
+            BattleReportValidator.RefuseIfInconsistent(new BattleReport(0, [.. reportedDetail.CostumeBattleInfo]), _reportLimits.Value);
+        }
 
         EntitySBigHuntSession session = GetOrCreateSession(userDb);
         session.BattleBinary= request.BattleBinary.ToByteArray();
