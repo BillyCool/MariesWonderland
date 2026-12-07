@@ -38,7 +38,7 @@ public partial class GachaTableTests
         GachaServiceImpl service = CreateService(masterDb, new DarkUserMemoryDatabase { UserId = UserId }, new DevModeOptions { FreeGacha = true }, gachas);
 
         Assert.Empty((await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId))).Gacha);
-        Assert.Empty((await service.Draw(TenGemRequest(), FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, TenGemRequest());
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public partial class GachaTableTests
         Assert.Equal((1, 1), (phase.DrawCount, phase.LimitExecCount));
         DrawRequest request = new() { GachaId = PremiumBannerId, GachaPricePhaseId = phase.GachaPricePhaseId };
         Assert.Single((await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult);
-        Assert.Empty((await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, request);
         Assert.Equal(600, userDb.EntityIUserGem.Single().FreeGem);
     }
 

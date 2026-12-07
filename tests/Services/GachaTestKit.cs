@@ -1,8 +1,12 @@
+using Grpc.Core;
 using MariesWonderland.Configuration;
 using MariesWonderland.Data;
+using MariesWonderland.Helpers;
 using MariesWonderland.Missions;
 using MariesWonderland.Models.Entities;
 using MariesWonderland.Models.Type;
+using MariesWonderland.Proto.Gacha;
+using MariesWonderland.Tests.Infrastructure;
 using MariesWonderland.Summons;
 using Microsoft.Extensions.Options;
 using GachaServiceImpl = MariesWonderland.Services.GachaService;
@@ -12,6 +16,8 @@ namespace MariesWonderland.Tests.Services;
 /// <summary>Builds gacha services over a test master database.</summary>
 internal static class GachaTestKit
 {
+    private const long UserId = 1L;
+
     /// <summary>The pairing a test master database implies: every shop item selling exactly one costume and one weapon.</summary>
     public static CostumeWeaponPairs PairsFromShop(DarkMasterMemoryDatabase db)
     {
@@ -59,6 +65,15 @@ internal static class GachaTestKit
             CreateCatalogs(masterDb, gachas, pool, pairs), time ?? TimeProvider.System, Options.Create(devMode ?? new DevModeOptions()));
 
     /// <summary>The general pool the seed file describes (every seeded item out).</summary>
+    /// <summary>Asserts a draw is refused with the client's error trailers and changes nothing the caller has not checked.</summary>
+    public static async Task AssertDrawRefusedAsync(GachaServiceImpl service, DrawRequest request)
+    {
+        RpcException error = await Assert.ThrowsAsync<RpcException>(() => service.Draw(request, FakeServerCallContext.For(UserId)));
+        Assert.Equal(StatusCode.FailedPrecondition, error.StatusCode);
+        Assert.Equal(((int)ScreenTransition.FunctionTop).ToString(), error.Trailers.GetValue("x-apb-screen-transition-type"));
+        Assert.Equal(NetworkCode.ProcessFailed.ToString(), error.Trailers.GetValue("x-apb-message-code"));
+    }
+
     public static GeneralPool SeededPool()
     {
         using System.Text.Json.JsonDocument seed = System.Text.Json.JsonDocument.Parse(File.ReadAllText(GeneralPoolStore.DefaultSeedPath));

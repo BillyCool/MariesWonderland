@@ -199,12 +199,12 @@ public class GachaServiceTests
 
         // Step 2 is free: it can't be run before step 1, nor twice.
         DrawRequest step2 = new() { GachaId = StepUpBannerId, GachaPricePhaseId = StepUpBannerId * 10 + 2 };
-        Assert.Empty((await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, step2);
         Assert.Empty(userDb.EntityIUserWeapon);
 
         await service.Draw(new DrawRequest { GachaId = StepUpBannerId, GachaPricePhaseId = StepUpBannerId * 10 + 1 }, FakeServerCallContext.For(UserId));
         Assert.Equal(10, (await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult.Count);
-        Assert.Empty((await service.Draw(step2, FakeServerCallContext.For(UserId))).GachaResult);   // back at step 1 after the last step
+        await GachaTestKit.AssertDrawRefusedAsync(service, step2);   // back at step 1 after the last step
     }
 
     [Fact]

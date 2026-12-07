@@ -131,7 +131,7 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
     /// <summary>
     /// Executes a gacha draw. Everything is checked before anything changes: the banner runs, the phase is one of its
     /// phases (the current step of a step-up), the limit allows it, the user can pay, and every summon has an item. A
-    /// failed check returns an empty response.
+    /// failed check refuses the call with the client's "Process failed." dialog.
     /// </summary>
     public override Task<DrawResponse> Draw(DrawRequest request, ServerCallContext context)
     {
@@ -426,10 +426,11 @@ public class GachaService(DarkMasterMemoryDatabase masterDb, UserDataStore store
         phases.AddRange(list.Where(p => !chosen.Contains(p)));
     }
 
+    /// <summary>Fails the call so the client shows its own error dialog; an empty success played the door animation and ended on a blank result screen.</summary>
     private Task<DrawResponse> RefuseDraw(DrawRequest request, string reason)
     {
         logger?.LogWarning("Draw refused (gacha {GachaId}, phase {PhaseId}, x{ExecCount}): {Reason}", request.GachaId, request.GachaPricePhaseId, request.ExecCount, reason);
-        return Task.FromResult(new DrawResponse());
+        throw GameError.Refuse(reason, transition: ScreenTransition.FunctionTop);
     }
 
     /// <summary>

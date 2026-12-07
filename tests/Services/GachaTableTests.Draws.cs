@@ -1,3 +1,4 @@
+using Grpc.Core;
 using MariesWonderland.Configuration;
 using MariesWonderland.Data;
 using MariesWonderland.Models.Entities;
@@ -52,7 +53,7 @@ public partial class GachaTableTests
         }
 
         // A gem button is never repeated: the client always sends one.
-        Assert.Empty((await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = tenSummon.GachaPricePhaseId, ExecCount = 3 }, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = tenSummon.GachaPricePhaseId, ExecCount = 3 });
     }
 
     [Fact]
@@ -164,8 +165,7 @@ public partial class GachaTableTests
         }
 
         Assert.Equal((9000, 1000), (userDb.EntityIUserGem.Single().FreeGem, userDb.EntityIUserGem.Single().PaidGem));
-        DrawResponse third = await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = phase.GachaPricePhaseId }, FakeServerCallContext.For(UserId));
-        Assert.Empty(third.GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = phase.GachaPricePhaseId });
         Assert.Equal(1000, userDb.EntityIUserGem.Single().PaidGem);
 
         GachaPricePhase after = (await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId))).Gacha.Single().GachaPricePhase.Single();
@@ -179,6 +179,15 @@ public partial class GachaTableTests
         DarkMasterMemoryDatabase masterDb = BannerWithOneWeapon();
         GachaTable gachas = new([new BannerSetup { GachaId = PremiumBannerId, Phases = [.. PhasePresets.Regular, new(5, PhaseKind.SINGLE, PriceType.PAID_GEM, 0, 300, 300, 1)] }]);
 
+        async Task<DarkUserMemoryDatabase> TryDrawRefusedWith(int slot, Action<DarkUserMemoryDatabase> give)
+        {
+            DarkUserMemoryDatabase userDb = new() { UserId = UserId };
+            give(userDb);
+            GachaServiceImpl service = CreateService(masterDb, userDb, new DevModeOptions(), gachas);
+            await GachaTestKit.AssertDrawRefusedAsync(service, new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = PremiumBannerId * 10 + slot });
+            return userDb;
+        }
+
         async Task<(DrawResponse Response, DarkUserMemoryDatabase User)> TryDrawWith(int slot, Action<DarkUserMemoryDatabase> give)
         {
             DarkUserMemoryDatabase userDb = new() { UserId = UserId };
@@ -189,20 +198,16 @@ public partial class GachaTableTests
         }
 
         // No gem row at all, too few gems (free and paid together), too few paid gems, too few tickets.
-        (DrawResponse none, DarkUserMemoryDatabase noneUser) = await TryDrawWith(2, _ => { });
-        Assert.Empty(none.GachaResult);
+        DarkUserMemoryDatabase noneUser = await TryDrawRefusedWith(2, _ => { });
         Assert.Empty(noneUser.EntityIUserWeapon);
 
-        (DrawResponse poor, DarkUserMemoryDatabase poorUser) = await TryDrawWith(2, u => u.EntityIUserGem.Add(new EntityIUserGem { UserId = UserId, FreeGem = 1500, PaidGem = 1499 }));
-        Assert.Empty(poor.GachaResult);
+        DarkUserMemoryDatabase poorUser = await TryDrawRefusedWith(2, u => u.EntityIUserGem.Add(new EntityIUserGem { UserId = UserId, FreeGem = 1500, PaidGem = 1499 }));
         Assert.Equal((1500, 1499), (poorUser.EntityIUserGem.Single().FreeGem, poorUser.EntityIUserGem.Single().PaidGem));
         Assert.Empty(poorUser.EntitySGachaBannerState);
 
-        (DrawResponse paidOnly, _) = await TryDrawWith(5, u => u.EntityIUserGem.Add(new EntityIUserGem { UserId = UserId, FreeGem = 3000, PaidGem = 299 }));
-        Assert.Empty(paidOnly.GachaResult);
+        await TryDrawRefusedWith(5, u => u.EntityIUserGem.Add(new EntityIUserGem { UserId = UserId, FreeGem = 3000, PaidGem = 299 }));
 
-        (DrawResponse ticket, DarkUserMemoryDatabase ticketUser) = await TryDrawWith(4, u => u.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = UserId, ConsumableItemId = 1003, Count = 0 }));
-        Assert.Empty(ticket.GachaResult);
+        DarkUserMemoryDatabase ticketUser = await TryDrawRefusedWith(4, u => u.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = UserId, ConsumableItemId = 1003, Count = 0 }));
         Assert.Equal(0, ticketUser.EntityIUserConsumableItem.Single().Count);
 
         // Enough: free gems first, then paid.
@@ -220,18 +225,18 @@ public partial class GachaTableTests
         DarkUserMemoryDatabase userDb = new() { UserId = UserId };
         userDb.EntityIUserGem.Add(new EntityIUserGem { UserId = UserId, FreeGem = 99999 });
 
-        Assert.Empty((await CreateService(ended, userDb, new DevModeOptions()).Draw(TenGemRequest(), FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(CreateService(ended, userDb, new DevModeOptions()), TenGemRequest());
         Assert.Equal(10, (await CreateService(ended, userDb, new DevModeOptions { AllBanners = true }).Draw(TenGemRequest(), FakeServerCallContext.For(UserId))).GachaResult.Count);
 
         DarkMasterMemoryDatabase running = BannerWithOneWeapon();
         GachaServiceImpl service = CreateService(running, userDb, new DevModeOptions());
-        Assert.Empty((await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = 999 }, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = 999 });
 
         // A banner with no weapon at all: never a weapon id 0, the draw is refused and nothing is charged.
         DarkMasterMemoryDatabase empty = new();
         AddBanner(empty, PremiumBannerId, start: DateTimeOffset.UtcNow.AddDays(-1), end: DateTimeOffset.UtcNow.AddDays(1));
         int gems = userDb.EntityIUserGem.Single().FreeGem;
-        Assert.Empty((await CreateService(empty, userDb, new DevModeOptions()).Draw(TenGemRequest(), FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(CreateService(empty, userDb, new DevModeOptions()), TenGemRequest());
         Assert.Equal(gems, userDb.EntityIUserGem.Single().FreeGem);
         Assert.DoesNotContain(userDb.EntityIUserWeapon, w => w.WeaponId == 0);
     }
@@ -256,7 +261,7 @@ public partial class GachaTableTests
         DrawResponse tenDraw = await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = ten.GachaPricePhaseId }, FakeServerCallContext.For(UserId));
 
         // The single ticket never pays a 10-pull (ten tickets), and nothing is taken when it is refused.
-        Assert.Empty((await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = single.GachaPricePhaseId, ExecCount = 10 }, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = single.GachaPricePhaseId, ExecCount = 10 });
         Assert.Equal((1, 10), (one.GachaResult.Count, tenDraw.GachaResult.Count));
         Assert.Equal((2, 1), (userDb.EntityIUserConsumableItem.Single(c => c.ConsumableItemId == 1002).Count, userDb.EntityIUserConsumableItem.Single(c => c.ConsumableItemId == 1003).Count));
     }
@@ -382,7 +387,7 @@ public partial class GachaTableTests
 
         DrawRequest request = new() { GachaId = PremiumBannerId, GachaPricePhaseId = phase.GachaPricePhaseId };
         Assert.Equal(10, (await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult.Count);
-        Assert.Empty((await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, request);
         GachaPricePhase used = Assert.Single((await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId))).Gacha.Single().GachaPricePhase);
         Assert.Equal((1, false), (used.UserExecCount, used.IsEnabled));
 
@@ -391,7 +396,7 @@ public partial class GachaTableTests
         GachaPricePhase fresh = Assert.Single((await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId))).Gacha.Single().GachaPricePhase);
         Assert.Equal((0, true), (fresh.UserExecCount, fresh.IsEnabled));
         Assert.Equal(10, (await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult.Count);
-        Assert.Empty((await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, request);
     }
 
     [Fact]
@@ -409,11 +414,11 @@ public partial class GachaTableTests
         Assert.Equal(8, TicketsHeld());
 
         // 2 used + 2 asked passes the limit of 3: refused, nothing charged; 1 more still fits.
-        Assert.Empty((await service.Draw(DrawRequestFor(2), FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, DrawRequestFor(2));
         Assert.Equal(8, TicketsHeld());
         Assert.Equal(10, (await service.Draw(DrawRequestFor(1), FakeServerCallContext.For(UserId))).GachaResult.Count);
         Assert.Equal(7, TicketsHeld());
-        Assert.Empty((await service.Draw(DrawRequestFor(1), FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, DrawRequestFor(1));
     }
 
     [Fact]
@@ -424,7 +429,17 @@ public partial class GachaTableTests
         FakeTimeProvider time = new(new DateTimeOffset(DateTimeOffset.UtcNow.UtcDateTime.Date, TimeSpan.Zero).AddHours(7).AddMinutes(59));
         GachaServiceImpl service = CreateService(masterDb, new DarkUserMemoryDatabase { UserId = UserId }, new DevModeOptions(), gachas, time: time);
         DrawRequest request = new() { GachaId = PremiumBannerId, GachaPricePhaseId = PremiumBannerId * 10 + 2 };
-        async Task<int> DrawAndCountResults() => (await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult.Count;
+        async Task<int> DrawAndCountResults()
+        {
+            try
+            {
+                return (await service.Draw(request, FakeServerCallContext.For(UserId))).GachaResult.Count;
+            }
+            catch (RpcException)
+            {
+                return 0;
+            }
+        }
 
         Assert.Equal(10, await DrawAndCountResults());      // 07:59
         Assert.Equal(0, await DrawAndCountResults());
@@ -455,7 +470,7 @@ public partial class GachaTableTests
 
         Assert.Equal(10, (await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = free.GachaPricePhaseId }, FakeServerCallContext.For(UserId))).GachaResult.Count);
         Assert.Equal(4000, userDb.EntityIUserGem.Single().FreeGem);
-        Assert.Empty((await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = free.GachaPricePhaseId }, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = free.GachaPricePhaseId });
 
         // Using the free one doesn't use up the paid 10x, and paying doesn't give the free one back.
         Assert.Equal(10, (await service.Draw(new DrawRequest { GachaId = PremiumBannerId, GachaPricePhaseId = paid.GachaPricePhaseId }, FakeServerCallContext.For(UserId))).GachaResult.Count);
@@ -558,7 +573,7 @@ public partial class GachaTableTests
 
         // Step 2 can't be played first.
         DrawRequest StepRequest(int slot) => new() { GachaId = stepUpId + slot - 1, GachaPricePhaseId = stepUpId * 10 + slot };
-        Assert.Empty((await service.Draw(StepRequest(2), FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, StepRequest(2));
 
         for (int round = 1; round <= 30; round++)
         {
@@ -600,7 +615,7 @@ public partial class GachaTableTests
         Assert.Equal(10, (await service.Draw(StepRequest(1), FakeServerCallContext.For(UserId))).GachaResult.Count);
         DrawRequest repeatedFreeStep = StepRequest(2);
         repeatedFreeStep.ExecCount = 5;
-        Assert.Empty((await service.Draw(repeatedFreeStep, FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, repeatedFreeStep);
         Assert.Equal(2, userDb.EntitySGachaBannerState.Single().StepNumber);
         Assert.Equal(10, (await service.Draw(StepRequest(2), FakeServerCallContext.For(UserId))).GachaResult.Count);
 
@@ -609,7 +624,7 @@ public partial class GachaTableTests
             Assert.Equal(10, (await service.Draw(StepRequest(i % 2 + 1), FakeServerCallContext.For(UserId))).GachaResult.Count);
         }
 
-        Assert.Empty((await service.Draw(StepRequest(1), FakeServerCallContext.For(UserId))).GachaResult);
+        await GachaTestKit.AssertDrawRefusedAsync(service, StepRequest(1));
 
         GetGachaListResponse list = await service.GetGachaList(new GetGachaListRequest(), FakeServerCallContext.For(UserId));
         List<Gacha> listed = [.. list.Gacha.Where(g => g.GachaModeType == (int)GachaModeType.STEPUP)];
