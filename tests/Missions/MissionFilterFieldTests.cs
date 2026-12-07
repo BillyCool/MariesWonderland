@@ -222,8 +222,25 @@ public class MissionFilterFieldTests(MasterDatabaseFixture fixture) : ServiceTes
         MariesWonderland.Services.CharacterBoardService service = new(MasterDb, store, tracker, new FakeTimeProvider(DateTimeOffset.FromUnixTimeMilliseconds(atMs)));
 
         int[] boards = [.. MasterDb.EntityMCharacterBoard.Where(b => b.CharacterBoardGroupId == 100401).Select(b => b.CharacterBoardId)];
-        int[] panels = [.. MasterDb.EntityMCharacterBoardPanel.Where(p => boards.Contains(p.CharacterBoardId)).Take(2).Select(p => p.CharacterBoardPanelId)];
-        int otherGroupPanel = MasterDb.EntityMCharacterBoardPanel.First(p => !boards.Contains(p.CharacterBoardId)).CharacterBoardPanelId;
+        EntityMCharacterBoardPanel entryPanel = MasterDb.EntityMCharacterBoardPanel.First(p => p.CharacterBoardId == boards[0] && p.ParentCharacterBoardPanelId == 0);
+        EntityMCharacterBoardPanel secondPanel = MasterDb.EntityMCharacterBoardPanel.First(p => p.ParentCharacterBoardPanelId == entryPanel.CharacterBoardPanelId);
+        int[] panels = [entryPanel.CharacterBoardPanelId, secondPanel.CharacterBoardPanelId];
+        EntityMCharacterBoardPanel otherGroupEntryPanel = MasterDb.EntityMCharacterBoardPanel.First(p => !boards.Contains(p.CharacterBoardId) && p.ParentCharacterBoardPanelId == 0);
+        int otherGroupPanel = otherGroupEntryPanel.CharacterBoardPanelId;
+        foreach (EntityMCharacterBoardPanel panel in new[] { entryPanel, secondPanel, otherGroupEntryPanel })
+        {
+            foreach (EntityMCharacterBoardPanelReleasePossessionGroup cost in MasterDb.EntityMCharacterBoardPanelReleasePossessionGroup.Where(c => c.CharacterBoardPanelReleasePossessionGroupId == panel.CharacterBoardPanelReleasePossessionGroupId))
+            {
+                if (cost.PossessionType == PossessionType.MATERIAL)
+                {
+                    userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = 1, MaterialId = cost.PossessionId, Count = 1_000_000 });
+                }
+                else if (!userDb.EntityIUserConsumableItem.Any(c => c.ConsumableItemId == cost.PossessionId))
+                {
+                    userDb.EntityIUserConsumableItem.Add(new EntityIUserConsumableItem { UserId = 1, ConsumableItemId = cost.PossessionId, Count = 1_000_000 });
+                }
+            }
+        }
 
         await service.ReleasePanel(new Proto.CharacterBoard.ReleasePanelRequest { CharacterBoardPanelId = { panels[0], panels[1], otherGroupPanel } }, ContextFor(1));
         Assert.Equal(2, Progress(userDb, rion));

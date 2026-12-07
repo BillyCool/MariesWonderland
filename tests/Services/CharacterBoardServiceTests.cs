@@ -1,3 +1,4 @@
+using Grpc.Core;
 using MariesWonderland.Data;
 using MariesWonderland.Missions;
 using MariesWonderland.Models.Entities;
@@ -23,7 +24,8 @@ public class CharacterBoardServiceTests(MasterDatabaseFixture fixture) : Service
         int boardId,
         int sortOrder,
         int possessionGroupId = 0,
-        int effectGroupId = 0)
+        int effectGroupId = 0,
+        int parentPanelId = 0)
     {
         masterDb.EntityMCharacterBoardPanel.Add(new EntityMCharacterBoardPanel
         {
@@ -31,6 +33,7 @@ public class CharacterBoardServiceTests(MasterDatabaseFixture fixture) : Service
             CharacterBoardId = boardId,
             CharacterBoardPanelReleasePossessionGroupId = possessionGroupId,
             CharacterBoardPanelReleaseEffectGroupId = effectGroupId,
+            ParentCharacterBoardPanelId = parentPanelId,
             SortOrder = sortOrder
         });
     }
@@ -295,9 +298,9 @@ public class CharacterBoardServiceTests(MasterDatabaseFixture fixture) : Service
     }
 
     [Fact]
-    public async Task ReleasePanel_UnknownPanelsAndUnresolvableEffects_AreIgnored()
+    public async Task ReleasePanel_EffectsThatResolveToNoCharacterOrNoRow_AreIgnored()
     {
-        const int validPanelId = 1004;
+        const int panelId = 1004;
         const int boardId = 2003;
         const int costGroupId = 3004;
         const int effectGroupId = 4004;
@@ -306,7 +309,7 @@ public class CharacterBoardServiceTests(MasterDatabaseFixture fixture) : Service
         const int emptyTargetGroupId = 9104;
 
         DarkMasterMemoryDatabase masterDb = CreateMasterDb();
-        AddPanel(masterDb, validPanelId, boardId, sortOrder: 2, possessionGroupId: costGroupId, effectGroupId: effectGroupId);
+        AddPanel(masterDb, panelId, boardId, sortOrder: 2, possessionGroupId: costGroupId, effectGroupId: effectGroupId);
         AddCost(masterDb, costGroupId, PossessionType.MATERIAL, materialId, count: 1, sortOrder: 1);
         AddAbilityEffect(masterDb, effectGroupId, characterBoardAbilityId: 9999, effectValue: 3);
         AddStatusEffect(masterDb, effectGroupId, characterBoardStatusUpId: 8888, effectValue: 4);
@@ -321,21 +324,112 @@ public class CharacterBoardServiceTests(MasterDatabaseFixture fixture) : Service
 
         DarkUserMemoryDatabase userDb = CreateUserDb();
         userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = UserId, MaterialId = materialId, Count = 1 });
+        CharacterBoardService service = CreateService(masterDb, CreateStore(UserId, userDb));
 
-        UserDataStore store = CreateStore(UserId, userDb);
-        CharacterBoardService service = CreateService(masterDb, store);
-
-        await service.ReleasePanel(
-            new ReleasePanelRequest { CharacterBoardPanelId = { 999_999, validPanelId } },
-            ContextFor(UserId));
+        await service.ReleasePanel(new ReleasePanelRequest { CharacterBoardPanelId = { panelId } }, ContextFor(UserId));
 
         Assert.Empty(userDb.EntityIUserMaterial);
-
-        EntityIUserCharacterBoard board = Assert.Single(userDb.EntityIUserCharacterBoard);
-        Assert.Equal(boardId, board.CharacterBoardId);
-        Assert.Equal(2, board.PanelReleaseBit1);
-
+        Assert.Equal(2, Assert.Single(userDb.EntityIUserCharacterBoard).PanelReleaseBit1);
         Assert.Empty(userDb.EntityIUserCharacterBoardAbility);
         Assert.Empty(userDb.EntityIUserCharacterBoardStatusUp);
+    }
+
+    [Fact]
+    public async Task ReleasePanel_AnUnknownPanel_IsRefusedAndNothingChanges()
+    {
+        const int panelId = 1201;
+        const int boardId = 2201;
+        const int costGroupId = 3201;
+        const int materialId = 5201;
+
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        AddPanel(masterDb, panelId, boardId, sortOrder: 1, possessionGroupId: costGroupId);
+        AddCost(masterDb, costGroupId, PossessionType.MATERIAL, materialId, count: 1, sortOrder: 1);
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = UserId, MaterialId = materialId, Count = 4 });
+        CharacterBoardService service = CreateService(masterDb, CreateStore(UserId, userDb));
+
+        await Assert.ThrowsAsync<RpcException>(() => service.ReleasePanel(
+            new ReleasePanelRequest { CharacterBoardPanelId = { panelId, 999_999 } }, ContextFor(UserId)));
+
+        Assert.Equal(4, Assert.Single(userDb.EntityIUserMaterial).Count);
+        Assert.Empty(userDb.EntityIUserCharacterBoard);
+    }
+
+    [Fact]
+    public async Task ReleasePanel_APanelWhoseParentIsNotReleased_IsRefused()
+    {
+        const int boardId = 2301;
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        AddPanel(masterDb, panelId: 1301, boardId, sortOrder: 1);
+        AddPanel(masterDb, panelId: 1302, boardId, sortOrder: 2, parentPanelId: 1301);
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        CharacterBoardService service = CreateService(masterDb, CreateStore(UserId, userDb));
+
+        await Assert.ThrowsAsync<RpcException>(() => service.ReleasePanel(
+            new ReleasePanelRequest { CharacterBoardPanelId = { 1302 } }, ContextFor(UserId)));
+
+        Assert.Empty(userDb.EntityIUserCharacterBoard);
+    }
+
+    [Fact]
+    public async Task ReleasePanel_AChildSentBeforeItsParentInTheSameRequest_IsAccepted()
+    {
+        const int boardId = 2302;
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        AddPanel(masterDb, panelId: 1311, boardId, sortOrder: 1);
+        AddPanel(masterDb, panelId: 1312, boardId, sortOrder: 2, parentPanelId: 1311);
+        AddPanel(masterDb, panelId: 1313, boardId, sortOrder: 3, parentPanelId: 1312);
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        CharacterBoardService service = CreateService(masterDb, CreateStore(UserId, userDb));
+
+        await service.ReleasePanel(new ReleasePanelRequest { CharacterBoardPanelId = { 1313, 1312, 1311 } }, ContextFor(UserId));
+
+        Assert.Equal(0b111, Assert.Single(userDb.EntityIUserCharacterBoard).PanelReleaseBit1);
+    }
+
+    [Fact]
+    public async Task ReleasePanel_ASecondBoardOpensOnlyOnceEveryPanelOfTheFirstIsReleased()
+    {
+        const int groupId = 2400;
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        masterDb.EntityMCharacterBoard.Add(new EntityMCharacterBoard { CharacterBoardId = 2401, CharacterBoardGroupId = groupId, ReleaseRank = 1 });
+        masterDb.EntityMCharacterBoard.Add(new EntityMCharacterBoard { CharacterBoardId = 2402, CharacterBoardGroupId = groupId, ReleaseRank = 2 });
+        AddPanel(masterDb, panelId: 1401, boardId: 2401, sortOrder: 1);
+        AddPanel(masterDb, panelId: 1402, boardId: 2401, sortOrder: 2, parentPanelId: 1401);
+        AddPanel(masterDb, panelId: 1403, boardId: 2402, sortOrder: 1, parentPanelId: 1402);
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserCharacterBoard.Add(new EntityIUserCharacterBoard { UserId = UserId, CharacterBoardId = 2401, PanelReleaseBit1 = 0b01 });
+        CharacterBoardService service = CreateService(masterDb, CreateStore(UserId, userDb));
+
+        await Assert.ThrowsAsync<RpcException>(() => service.ReleasePanel(
+            new ReleasePanelRequest { CharacterBoardPanelId = { 1403 } }, ContextFor(UserId)));
+
+        // The first board's last panel in the same request completes it, so the second board's entry panel follows.
+        await service.ReleasePanel(new ReleasePanelRequest { CharacterBoardPanelId = { 1403, 1402 } }, ContextFor(UserId));
+
+        Assert.Equal(0b11, userDb.EntityIUserCharacterBoard.Single(b => b.CharacterBoardId == 2401).PanelReleaseBit1);
+        Assert.Equal(0b1, userDb.EntityIUserCharacterBoard.Single(b => b.CharacterBoardId == 2402).PanelReleaseBit1);
+    }
+
+    [Fact]
+    public async Task ReleasePanel_WhenTheTotalCostOfAllPanelsIsNotHeld_IsRefusedAndNothingIsSpent()
+    {
+        const int boardId = 2501;
+        const int materialId = 5501;
+        DarkMasterMemoryDatabase masterDb = CreateMasterDb();
+        AddPanel(masterDb, panelId: 1501, boardId, sortOrder: 1, possessionGroupId: 3501);
+        AddPanel(masterDb, panelId: 1502, boardId, sortOrder: 2, possessionGroupId: 3502);
+        AddCost(masterDb, 3501, PossessionType.MATERIAL, materialId, count: 3, sortOrder: 1);
+        AddCost(masterDb, 3502, PossessionType.MATERIAL, materialId, count: 3, sortOrder: 1);
+        DarkUserMemoryDatabase userDb = CreateUserDb();
+        userDb.EntityIUserMaterial.Add(new EntityIUserMaterial { UserId = UserId, MaterialId = materialId, Count = 5 });
+        CharacterBoardService service = CreateService(masterDb, CreateStore(UserId, userDb));
+
+        await Assert.ThrowsAsync<RpcException>(() => service.ReleasePanel(
+            new ReleasePanelRequest { CharacterBoardPanelId = { 1501, 1502 } }, ContextFor(UserId)));
+
+        Assert.Equal(5, Assert.Single(userDb.EntityIUserMaterial).Count);
+        Assert.Empty(userDb.EntityIUserCharacterBoard);
     }
 }
